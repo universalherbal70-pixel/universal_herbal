@@ -143,6 +143,8 @@ export default function ReportsPage() {
             hint: rangeCopy[range],
             spark: sparkFor("revenue"),
             accent: "#2f7a54",
+            icon: <BarChart3 className="size-4" />,
+            tone: "bg-mint/50 text-forest",
           },
           {
             label: "Average order",
@@ -151,6 +153,8 @@ export default function ReportsPage() {
             hint: `${number(summary.orderCount)} orders in the ledger`,
             spark: sparkFor("revenue"),
             accent: "#4e7a8a",
+            icon: <Sparkles className="size-4" />,
+            tone: "bg-sky/10 text-sky",
           },
           {
             label: "Repeat customers",
@@ -159,6 +163,8 @@ export default function ReportsPage() {
             hint: `${number(summary.repeatCustomerCount)} ordered more than once`,
             spark: sparkFor("customers"),
             accent: "#c9a24b",
+            icon: <Users className="size-4" />,
+            tone: "bg-gold-soft/60 text-amber-800",
           },
           {
             label: "Live order value",
@@ -167,6 +173,8 @@ export default function ReportsPage() {
             hint: `${number(summary.liveOrderCount)} non-cancelled orders`,
             spark: sparkFor("revenue"),
             accent: "#8a6bbe",
+            icon: <Leaf className="size-4" />,
+            tone: "bg-emerald/10 text-emerald",
           },
         ].map((stat, index) => (
           <motion.div
@@ -176,8 +184,13 @@ export default function ReportsPage() {
             transition={{ duration: 0.45, delay: index * 0.05 }}
             className="card p-4"
           >
-            <div className="flex items-start justify-between">
-              <p className="eyebrow">{stat.label}</p>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-xl", stat.tone)}>
+                  {stat.icon}
+                </span>
+                <p className="eyebrow">{stat.label}</p>
+              </div>
               <span className="chip shrink-0 bg-emerald/10 text-emerald ring-emerald/15">{stat.delta}</span>
             </div>
             <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
