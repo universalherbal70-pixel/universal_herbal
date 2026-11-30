@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
+  ArrowDownRight,
   ArrowUpRight,
   BarChart3,
   Download,
@@ -143,8 +144,7 @@ export default function ReportsPage() {
             hint: rangeCopy[range],
             spark: sparkFor("revenue"),
             accent: "#2f7a54",
-            icon: <BarChart3 className="size-4" />,
-            tone: "bg-mint/50 text-forest",
+            negative: summary.ytdRevenueDelta < 0,
           },
           {
             label: "Average order",
@@ -153,8 +153,7 @@ export default function ReportsPage() {
             hint: `${number(summary.orderCount)} orders in the ledger`,
             spark: sparkFor("revenue"),
             accent: "#4e7a8a",
-            icon: <Sparkles className="size-4" />,
-            tone: "bg-sky/10 text-sky",
+            negative: false,
           },
           {
             label: "Repeat customers",
@@ -163,8 +162,7 @@ export default function ReportsPage() {
             hint: `${number(summary.repeatCustomerCount)} ordered more than once`,
             spark: sparkFor("customers"),
             accent: "#c9a24b",
-            icon: <Users className="size-4" />,
-            tone: "bg-gold-soft/60 text-amber-800",
+            negative: false,
           },
           {
             label: "Live order value",
@@ -173,8 +171,7 @@ export default function ReportsPage() {
             hint: `${number(summary.liveOrderCount)} non-cancelled orders`,
             spark: sparkFor("revenue"),
             accent: "#8a6bbe",
-            icon: <Leaf className="size-4" />,
-            tone: "bg-emerald/10 text-emerald",
+            negative: false,
           },
         ].map((stat, index) => (
           <motion.div
@@ -182,21 +179,37 @@ export default function ReportsPage() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: index * 0.05 }}
-            className="card p-4"
+            className="card card-hover group overflow-hidden p-4 sm:p-5"
           >
+            <div
+              className="pointer-events-none absolute -right-8 -top-8 size-24 rounded-full opacity-[0.08] blur-xl transition-opacity group-hover:opacity-[0.14]"
+              style={{ backgroundColor: stat.accent }}
+            />
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-xl", stat.tone)}>
-                  {stat.icon}
-                </span>
+              <div>
                 <p className="eyebrow">{stat.label}</p>
+                <p className="display mt-2 text-[27px] leading-none text-ink tabular">{stat.value}</p>
               </div>
-              <span className="chip shrink-0 bg-emerald/10 text-emerald ring-emerald/15">{stat.delta}</span>
+              <span
+                className={cn(
+                  "chip shrink-0",
+                  stat.negative
+                    ? "bg-rose/10 text-rose ring-rose/15"
+                    : "bg-emerald/10 text-emerald ring-emerald/15",
+                )}
+              >
+                {stat.delta !== "—" &&
+                  (stat.negative ? (
+                    <ArrowDownRight className="size-3" />
+                  ) : (
+                    <ArrowUpRight className="size-3" />
+                  ))}
+                {stat.delta}
+              </span>
             </div>
-            <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
-            <div className="mt-2 flex items-end justify-between gap-2">
-              <p className="text-[10px] leading-snug text-muted">{stat.hint}</p>
-              <Sparkline data={stat.spark} color={stat.accent} width={72} height={26} className="h-[26px] w-[72px]" />
+            <div className="mt-3 flex items-end justify-between gap-2">
+              <p className="text-[10.5px] leading-snug text-muted">{stat.hint}</p>
+              <Sparkline data={stat.spark} color={stat.accent} width={84} height={30} className="h-[30px] w-[84px]" />
             </div>
           </motion.div>
         ))}
