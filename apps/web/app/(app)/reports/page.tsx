@@ -198,12 +198,11 @@ export default function ReportsPage() {
                     : "bg-emerald/10 text-emerald ring-emerald/15",
                 )}
               >
-                {stat.delta !== "—" &&
-                  (stat.negative ? (
-                    <ArrowDownRight className="size-3" />
-                  ) : (
-                    <ArrowUpRight className="size-3" />
-                  ))}
+                {stat.negative ? (
+                  <ArrowDownRight className="size-3" />
+                ) : (
+                  <ArrowUpRight className="size-3" />
+                )}
                 {stat.delta}
               </span>
             </div>
