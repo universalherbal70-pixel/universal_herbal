@@ -1,0 +1,295 @@
+import { Injectable, Logger } from "@nestjs/common";
+import type { Job } from "bullmq";
+import type { Prisma } from "@prisma/client";
+import type { ImportJobData } from "../queue/queue.types";
+import { DataJobsService } from "./data-jobs.service";
+import { normalizeEnumValue, parseImportContent, type CsvRow } from "./csv.util";
+import { PrismaService } from "../prisma/prisma.service";
+
+type RowOutcome = "created" | "updated";
+
+const CUSTOMER_TYPES = ["retail", "clinic", "distributor", "wellness"];
+const CUSTOMER_STATUSES = ["active", "vip", "at-risk", "new", "inactive"];
+const LEAD_STAGES = ["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"];
+const LEAD_SOURCES = ["website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"];
+const PRODUCT_CATEGORIES = ["adaptogens", "immunity", "digestive", "skin-hair", "women", "mens", "bulk"];
+const PRODUCT_FORMS = ["capsules", "powder", "tincture", "tea", "oil", "syrup"];
+
+const pick = (row: CsvRow, ...keys: string[]) => {
+  for (const key of keys) {
+    const value = row[key];
+    if (value !== undefined && String(value).trim()) return String(value).trim();
+  }
+  return "";
+};
+
+const required = (row: CsvRow, label: string, ...keys: string[]) => {
+  const value = pick(row, ...keys);
+  if (!value) throw new Error(`${label} is required`);
+  return value;
+};
+
+const number = (value: string, fallback = 0) => {
+  if (!value) return fallback;
+  const parsed = Number(value.replace(/[₹,\s%]/g, ""));
+  if (!Number.isFinite(parsed)) throw new Error(`"${value}" is not a number`);
+  return Math.round(parsed);
+};
+
+const date = (value: string, label: string) => {
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error(`${label} is required`);
+
+  let parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    const dayMonthYear = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(trimmed);
+    if (dayMonthYear) {
+      parsed = new Date(
+        Number(dayMonthYear[3]),
+        Number(dayMonthYear[2]) - 1,
+        Number(dayMonthYear[1]),
+      );
+    } else if (/^\d{5,6}$/.test(trimmed)) {
+      parsed = new Date(Date.UTC(1899, 11, 30) + Number(trimmed) * 86_400_000);
+    }
+  }
+  if (Number.isNaN(parsed.getTime())) throw new Error(`${label} must be a valid date`);
+  return parsed;
+};
+
+const list = (value: string) =>
+  value
+    .split(/[|;]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+@Injectable()
+export class ImportProcessor {
+  private readonly logger = new Logger(ImportProcessor.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobs: DataJobsService,
+  ) {}
+
+  async process(job: Job<ImportJobData>) {
+    const { jobId, userId, resource, content, fileName, encoding } = job.data;
+    await this.prisma.importJob.update({
+      where: { id: jobId },
+      data: { status: "active", startedAt: new Date(), error: null },
+    });
+
+    let rows: CsvRow[];
+    try {
+      const buffer = encoding === "base64" ? Buffer.from(content, "base64") : Buffer.from(content, "utf8");
+      rows = parseImportContent(buffer, fileName);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The file could not be parsed.";
+      await this.finish(jobId, 0, 0, 0, 0, [{ row: 0, message }], message);
+      throw error;
+    }
+
+    const errors: Array<{ row: number; message: string }> = [];
+    let created = 0;
+    let updated = 0;
+
+    for (let index = 0; index < rows.length; index += 1) {
+      try {
+        const outcome = await this.applyRow(resource, rows[index], userId);
+        if (outcome === "created") created += 1;
+        else updated += 1;
+      } catch (error) {
+        errors.push({
+          row: index + 1,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+
+      const processed = index + 1;
+      const progress = { processed, created, updated, failed: errors.length };
+      await job.updateProgress(progress);
+      if (processed % 10 === 0 || processed === rows.length) {
+        await this.prisma.importJob.update({
+          where: { id: jobId },
+          data: {
+            processed,
+            created,
+            updated,
+            failed: errors.length,
+            errors,
+          },
+        });
+      }
+    }
+
+    const succeeded = created + updated;
+    const failedMessage = succeeded === 0 && rows.length > 0 ? "No rows could be imported." : null;
+    await this.finish(jobId, rows.length, created, updated, errors.length, errors, failedMessage);
+
+    if (succeeded > 0) {
+      await this.jobs.jobNotification(userId, {
+        title: "Import complete",
+        body: `${succeeded} ${resource} record${succeeded === 1 ? "" : "s"} imported from ${fileName}${errors.length ? ` · ${errors.length} row${errors.length === 1 ? "" : "s"} skipped` : ""}.`,
+        href: "/settings?tab=data",
+      });
+    }
+
+    this.logger.log(`Import ${jobId}: ${created} created, ${updated} updated, ${errors.length} failed`);
+    return { created, updated, failed: errors.length, total: rows.length };
+  }
+
+  private async finish(
+    jobId: string,
+    processed: number,
+    created: number,
+    updated: number,
+    failed: number,
+    errors: Array<{ row: number; message: string }>,
+    error: string | null,
+  ) {
+    await this.prisma.importJob.update({
+      where: { id: jobId },
+      data: {
+        status: error ? "failed" : "completed",
+        processed,
+        created,
+        updated,
+        failed,
+        errors,
+        error,
+        completedAt: new Date(),
+      },
+    });
+  }
+
+  private async applyRow(
+    resource: ImportJobData["resource"],
+    row: CsvRow,
+    userId: string,
+  ): Promise<RowOutcome> {
+    if (resource === "customers") return this.customer(row, userId);
+    if (resource === "leads") return this.lead(row, userId);
+    return this.product(row);
+  }
+
+  private async customer(row: CsvRow, userId: string): Promise<RowOutcome> {
+    const email = required(row, "Email", "email").toLowerCase();
+    const name = required(row, "Name", "name");
+    const type = normalizeEnumValue(pick(row, "type"), "retail");
+    if (!CUSTOMER_TYPES.includes(type)) throw new Error(`Unknown customer type "${type}"`);
+    const status = normalizeEnumValue(pick(row, "status"), "new");
+    if (!CUSTOMER_STATUSES.includes(status)) throw new Error(`Unknown customer status "${status}"`);
+
+    const data = {
+      name,
+      company: pick(row, "company") || null,
+      email,
+      phone: required(row, "Phone", "phone"),
+      type,
+      status,
+      city: required(row, "City", "city"),
+      state: required(row, "State", "state"),
+      line1: pick(row, "line1"),
+      postalCode: pick(row, "postal_code", "postalcode"),
+      country: pick(row, "country") || "India",
+      tags: list(pick(row, "tags")),
+      notes: pick(row, "notes") || null,
+      initials: initialsOf(name),
+    };
+
+    const existing = await this.prisma.customer.findUnique({ where: { email } });
+    if (existing) {
+      await this.prisma.customer.update({ where: { id: existing.id }, data });
+      return "updated";
+    }
+    await this.prisma.customer.create({
+      data: { ...data, ownerId: userId, accent: "#3F7D5B" },
+    });
+    return "created";
+  }
+
+  private async lead(row: CsvRow, userId: string): Promise<RowOutcome> {
+    const name = required(row, "Name", "name");
+    const email = required(row, "Email", "email").toLowerCase();
+    const stage = normalizeEnumValue(pick(row, "stage"), "new");
+    if (!LEAD_STAGES.includes(stage)) throw new Error(`Unknown lead stage "${stage}"`);
+    const source = normalizeEnumValue(pick(row, "source"), "website");
+    if (!LEAD_SOURCES.includes(source)) throw new Error(`Unknown lead source "${source}"`);
+
+    const data = {
+      name,
+      company: pick(row, "company") || null,
+      email,
+      phone: required(row, "Phone", "phone"),
+      stage,
+      source,
+      value: number(pick(row, "value")),
+      probability: number(pick(row, "probability"), 20),
+      city: required(row, "City", "city"),
+      expectedCloseAt: date(
+        required(row, "Expected close", "expected_close_at"),
+        "Expected close",
+      ),
+      tags: list(pick(row, "tags")),
+      notes: pick(row, "notes") || null,
+      initials: initialsOf(name),
+    };
+
+    const existing = await this.prisma.lead.findFirst({
+      where: { email, name, ownerId: userId },
+    });
+    if (existing) {
+      await this.prisma.lead.update({ where: { id: existing.id }, data });
+      return "updated";
+    }
+    await this.prisma.lead.create({
+      data: { ...data, ownerId: userId, accent: "#3F7D5B" },
+    });
+    return "created";
+  }
+
+  private async product(row: CsvRow): Promise<RowOutcome> {
+    const sku = required(row, "SKU", "sku").toUpperCase();
+    const name = required(row, "Name", "name");
+    const category = normalizeEnumValue(pick(row, "category"));
+    if (!PRODUCT_CATEGORIES.includes(category)) {
+      throw new Error(`Unknown product category "${category}"`);
+    }
+    const form = normalizeEnumValue(pick(row, "form"));
+    if (!PRODUCT_FORMS.includes(form)) throw new Error(`Unknown product form "${form}"`);
+
+    const data = {
+      sku,
+      name,
+      botanicalName: required(row, "Botanical name", "botanical_name"),
+      category,
+      form,
+      price: number(required(row, "Price", "price")),
+      cost: number(pick(row, "cost")),
+      stock: number(pick(row, "stock")),
+      reorderLevel: number(pick(row, "reorder_level", "reorderlevel")),
+      warehouse: pick(row, "warehouse") || "Pune — Main",
+      status: pick(row, "status") || "active",
+      description: pick(row, "description") || name,
+      benefits: list(pick(row, "benefits")),
+      accent: ["#3F7D5B", "#C58A2C"] as Prisma.ProductCreateInput["accent"],
+      unit: pick(row, "unit") || "pack",
+    };
+
+    const existing = await this.prisma.product.findUnique({ where: { sku } });
+    if (existing) {
+      await this.prisma.product.update({ where: { id: existing.id }, data });
+      return "updated";
+    }
+    await this.prisma.product.create({ data });
+    return "created";
+  }
+}

@@ -1,0 +1,454 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  ArrowUpRight,
+  Boxes,
+  Check,
+  Download,
+  FlaskConical,
+  Leaf,
+  Package,
+  Plus,
+  Search,
+  Sparkles,
+  Star,
+  TrendingUp,
+  X,
+} from "lucide-react";
+import type { Product } from "@herbal/types";
+import { currency, stockHealthOf } from "@herbal/shared";
+import { productCategories } from "@herbal/config";
+import { useCrm } from "@/lib/crm-store";
+import { PageHeader } from "@/components/ui/page-header";
+import { Tabs } from "@/components/ui/tabs";
+import { Modal } from "@/components/ui/modal";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { AddProductModal } from "@/components/products/add-product-modal";
+import { ProductArt } from "@/components/products/product-art";
+import { useToast } from "@/components/ui/toast";
+import { cn, downloadCsv } from "@/lib/utils";
+
+type SortKey = "bestselling" | "price" | "stock" | "name";
+
+export default function ProductsPage() {
+  const { state, restock } = useCrm();
+  const { toast } = useToast();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [sort, setSort] = useState<SortKey>("bestselling");
+  const [addOpen, setAddOpen] = useState(false);
+  const [selected, setSelected] = useState<Product | null>(null);
+  const [restockQty, setRestockQty] = useState("");
+
+  const stats = useMemo(() => {
+    const active = state.products.filter((product) => product.status === "active");
+    const retailValue = active.reduce((sum, product) => sum + product.price * product.stock, 0);
+    const margin = active.length
+      ? active.reduce((sum, product) => sum + (product.price - product.cost) / product.price, 0) /
+        active.length
+      : null;
+    const low = active.filter((product) => product.stock <= product.reorderLevel).length;
+    const categories = new Set(active.map((product) => product.category).filter(Boolean)).size;
+    const maxSold = active.reduce((max, product) => Math.max(max, product.soldThisMonth), 0);
+    return { total: active.length, retailValue, margin, low, categories, maxSold };
+  }, [state.products]);
+
+  const categoryMix = useMemo(() => {
+    const sorted = [...state.insights.categories].sort((a, b) => b.revenue - a.revenue);
+    const totalRevenue = sorted.reduce((sum, item) => sum + item.revenue, 0);
+    const top = sorted.slice(0, 2);
+    const share = totalRevenue > 0
+      ? Math.round((top.reduce((sum, item) => sum + item.revenue, 0) / totalRevenue) * 100)
+      : 0;
+    const label = (id: string) => productCategories.find((item) => item.id === id)?.label ?? id;
+    return { top, share, label };
+  }, [state.insights.categories]);
+
+  const products = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return state.products
+      .filter((product) => {
+        const matchesSearch =
+          !term ||
+          `${product.name} ${product.botanicalName} ${product.sku} ${product.benefits.join(" ")}`
+            .toLowerCase()
+            .includes(term);
+        const matchesCategory = category === "all" || product.category === category;
+        return matchesSearch && matchesCategory;
+      })
+      .sort((a, b) => {
+        if (sort === "price") return b.price - a.price;
+        if (sort === "stock") return a.stock - b.stock;
+        if (sort === "name") return a.name.localeCompare(b.name);
+        return b.soldThisMonth - a.soldThisMonth;
+      });
+  }, [state.products, search, category, sort]);
+
+  const selectedLive = selected ? state.products.find((product) => product.id === selected.id) : null;
+  const activeCategory = productCategories.find((item) => item.id === category);
+
+  const exportCsv = () => {
+    const header = [
+      "Product",
+      "SKU",
+      "Botanical name",
+      "Category",
+      "Form",
+      "Status",
+      "Price",
+      "Cost",
+      "Stock",
+      "Reorder level",
+      "Sold this month",
+      "Warehouse",
+    ];
+    const rows = products.map((product) => [
+      product.name,
+      product.sku,
+      product.botanicalName,
+      product.category,
+      product.form,
+      product.status,
+      product.price,
+      product.cost,
+      product.stock,
+      product.reorderLevel,
+      product.soldThisMonth,
+      product.warehouse,
+    ]);
+    downloadCsv("universal-herbal-products.csv", header, rows);
+    toast({ title: "Catalogue exported", description: `${products.length} products saved as CSV.`, tone: "info" });
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Catalogue"
+        title="Products"
+        description="Every remedy, its botanical name and the stock behind it. Tended like a good herb garden."
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn-secondary hidden sm:inline-flex"
+              onClick={exportCsv}
+            >
+              <Download className="size-3.5" /> Export
+            </button>
+            <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
+              <Plus className="size-3.5" /> Add product
+            </button>
+          </>
+        }
+      />
+
+      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        {[
+          { label: "Active SKUs", value: String(stats.total), hint: `Across ${stats.categories} ${stats.categories === 1 ? "category" : "categories"}`, icon: <Package className="size-4" />, accent: "#2f7a54" },
+          { label: "Catalogue value", value: stats.total > 0 ? currency(stats.retailValue, true) : "—", hint: "Retail value of stock on hand", icon: <Boxes className="size-4" />, accent: "#4e7a8a" },
+          { label: "Average margin", value: stats.margin === null ? "—" : `${Math.round(stats.margin * 100)}%`, hint: "Across active products", icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
+          { label: "Need restocking", value: String(stats.low), hint: "At or below reorder level", icon: <FlaskConical className="size-4" />, accent: "#b06a7a" },
+        ].map((stat, index) => (
+          <motion.div
+            key={stat.label}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: index * 0.05 }}
+            className="card p-4"
+          >
+            <div className="flex items-center justify-between">
+              <p className="eyebrow">{stat.label}</p>
+              <span className="flex size-7 items-center justify-center rounded-full" style={{ background: `${stat.accent}18`, color: stat.accent }}>
+                {stat.icon}
+              </span>
+            </div>
+            <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
+            <p className="mt-1.5 text-[10.5px] text-muted">{stat.hint}</p>
+          </motion.div>
+        ))}
+      </section>
+
+      <section className="card p-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:max-w-[360px]">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search product, botanical or benefit…"
+              className="input h-10 py-0 pl-10 pr-9 text-[12.5px]"
+              aria-label="Search products"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted transition hover:bg-paper hover:text-ink"
+                aria-label="Clear search"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 flex-1 justify-end">
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as SortKey)}
+              className="select h-10 w-auto max-w-full py-0 text-[11.5px]"
+              aria-label="Sort products"
+            >
+              <option value="bestselling">Bestselling</option>
+              <option value="price">Highest price</option>
+              <option value="stock">Lowest stock</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
+        </div>
+        <div className="mt-3">
+          <Tabs
+            items={[
+              { id: "all", label: "All", count: state.products.length },
+              ...productCategories.map((item) => ({
+                id: item.id,
+                label: item.label,
+                count: state.products.filter((product) => product.category === item.id).length,
+              })),
+            ]}
+            value={category}
+            onChange={setCategory}
+            layoutId="product-category-tabs"
+            className="w-full"
+          />
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[16px] font-bold text-ink">
+          {activeCategory ? activeCategory.label : "All products"}
+        </h2>
+        <p className="text-[11px] text-muted">
+          Showing <span className="font-bold text-ink">{products.length}</span> of {state.products.length} products
+        </p>
+      </div>
+
+      {products.length === 0 ? (
+        <EmptyState
+          title="No products found"
+          description="Try a different search or category — or add a new remedy to the catalogue."
+          action={
+            <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
+              <Plus className="size-3.5" /> Add product
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <AnimatePresence initial={false}>
+            {products.map((product, index) => {
+              const health = stockHealthOf(product.stock, product.reorderLevel);
+              const margin = Math.round(((product.price - product.cost) / product.price) * 100);
+              return (
+                <motion.article
+                  layout
+                  key={product.id}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.3) }}
+                  className="card card-hover group overflow-hidden"
+                >
+                  <button type="button" onClick={() => setSelected(product)} className="block w-full text-left">
+                    <ProductArt name={product.name} accent={product.accent} className="h-[136px]" />
+                    <div className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[13.5px] font-bold text-ink group-hover:text-forest">{product.name}</p>
+                          <p className="mt-0.5 truncate text-[10.5px] italic text-muted">{product.botanicalName}</p>
+                        </div>
+                        <StatusBadge kind="stock" value={health} className="shrink-0" />
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-2 text-[10px] text-muted">
+                        <span className="chip bg-paper text-muted ring-line capitalize">{product.form}</span>
+                        <span className="flex items-center gap-0.5">
+                          <Star className="size-3 fill-gold text-gold" /> {product.rating || "New"}
+                        </span>
+                        <span className="ml-auto">{product.unit}</span>
+                      </div>
+
+                      <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl border border-line/60 bg-paper/35 p-2.5">
+                        <div className="min-w-0">
+                          <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">Price</p>
+                          <p className="mt-0.5 truncate text-[14px] font-bold text-ink tabular">{currency(product.price)}</p>
+                        </div>
+                        <div className="min-w-0 border-l border-line/60 pl-2.5">
+                          <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">In stock</p>
+                          <p className={cn("mt-0.5 truncate text-[12px] font-bold tabular", health === "out" ? "text-rose" : health === "healthy" ? "text-emerald" : "text-amber-600")}>
+                            {product.stock} units
+                          </p>
+                        </div>
+                        <div className="min-w-0 border-l border-line/60 pl-2.5">
+                          <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">Margin</p>
+                          <p className="mt-0.5 truncate text-[12px] font-bold text-ink tabular">{margin}%</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3">
+                        <div className="flex items-center justify-between text-[9.5px] text-muted">
+                          <span>Sold this month</span>
+                          <span className="font-bold text-ink-soft tabular">{product.soldThisMonth}</span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-paper-deep">
+                          <div
+                            className="h-full rounded-full bg-emerald/70"
+                            style={{ width: `${stats.maxSold > 0 ? Math.min((product.soldThisMonth / stats.maxSold) * 100, 100) : 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                  <div className="flex items-center justify-between border-t border-line/60 px-4 py-3">
+                    <span className="text-[9.5px] font-semibold text-muted">{product.sku} · {product.warehouse}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(product)}
+                      className="flex items-center gap-1 text-[10.5px] font-bold text-forest hover:underline"
+                    >
+                      Details <ArrowUpRight className="size-3" />
+                    </button>
+                  </div>
+                </motion.article>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      )}
+
+      <div className="card flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-mint text-forest">
+            <Sparkles className="size-4" />
+          </span>
+          <div>
+            <p className="text-[12.5px] font-bold text-ink">
+              {categoryMix.top.length > 0 ? "Leading categories" : "No category revenue recorded"}
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+              {categoryMix.top.length > 0
+                ? `${categoryMix.top.map((item) => categoryMix.label(item.category)).join(" and ")} account for ${categoryMix.share}% of recorded category revenue.`
+                : "Category revenue will appear here once sales are recorded."}
+            </p>
+          </div>
+        </div>
+        <Link href="/reports" className="btn-secondary shrink-0 text-[11px]">
+          See category report
+        </Link>
+      </div>
+
+      <AddProductModal open={addOpen} onClose={() => setAddOpen(false)} />
+
+      <Modal
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title={selected?.name ?? "Product"}
+        description={selected?.botanicalName}
+        size="lg"
+        footer={
+          selectedLive ? (
+            <>
+              <Link href="/inventory" className="btn-secondary text-[11.5px]">
+                <Boxes className="size-3.5" /> Open inventory
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  const quantity = Number(restockQty) || 0;
+                  if (quantity <= 0) return;
+                  restock(selectedLive.id, quantity, `PO-${Date.now().toString().slice(-4)}`);
+                  toast({
+                    title: "Stock added",
+                    description: `${quantity} units of ${selectedLive.name} added to ${selectedLive.warehouse}.`,
+                  });
+                }}
+                className="btn-primary text-[11.5px]"
+              >
+                <Check className="size-3.5" /> Restock{restockQty ? ` +${restockQty}` : ""}
+              </button>
+            </>
+          ) : null
+        }
+      >
+        {selectedLive ? (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+              <ProductArt name={selectedLive.name} accent={selectedLive.accent} className="h-[180px] rounded-2xl" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge kind="stock" value={stockHealthOf(selectedLive.stock, selectedLive.reorderLevel)} />
+                  <span className="chip bg-paper text-muted ring-line capitalize">{selectedLive.form}</span>
+                  <span className="chip bg-paper text-muted ring-line">{selectedLive.sku}</span>
+                </div>
+                <p className="mt-3 text-[12.5px] leading-relaxed text-ink-soft">{selectedLive.description}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {selectedLive.benefits.map((benefit) => (
+                    <span key={benefit} className="chip bg-mint/50 text-forest ring-emerald/10">
+                      <Leaf className="size-2.5" /> {benefit}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {[
+                { label: "Selling price", value: currency(selectedLive.price) },
+                { label: "Cost price", value: currency(selectedLive.cost) },
+                { label: "Units on hand", value: String(selectedLive.stock) },
+                { label: "Reorder level", value: String(selectedLive.reorderLevel) },
+              ].map((stat) => (
+                <div key={stat.label} className="rounded-xl border border-line/70 bg-paper/30 p-3">
+                  <p className="eyebrow">{stat.label}</p>
+                  <p className="mt-1 text-[14px] font-bold text-ink tabular">{stat.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-line/70 p-3">
+              <div>
+                <p className="text-[11.5px] font-bold text-ink">Receive stock</p>
+                <p className="text-[10.5px] text-muted">Add units to {selectedLive.warehouse}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {[25, 50, 100].map((quantity) => (
+                  <button
+                    key={quantity}
+                    type="button"
+                    onClick={() => setRestockQty(String(quantity))}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition",
+                      restockQty === String(quantity)
+                        ? "border-forest bg-forest text-cream"
+                        : "border-line text-muted hover:border-emerald/30",
+                    )}
+                  >
+                    {quantity}
+                  </button>
+                ))}
+                <input
+                  value={restockQty}
+                  onChange={(event) => setRestockQty(event.target.value.replace(/\D/g, ""))}
+                  className="input w-16 py-1.5 text-center text-[11px]"
+                  aria-label="Restock quantity"
+                />
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,179 @@
+import type { Customer, InventoryMovement, Lead, Order, Payment, Product, User } from "@herbal/types";
+import type {
+  Activity as ActivityRow,
+  Customer as CustomerRow,
+  InventoryMovement as MovementRow,
+  Lead as LeadRow,
+  Order as OrderRow,
+  Payment as PaymentRow,
+  Product as ProductRow,
+  User as UserRow,
+} from "@prisma/client";
+
+const iso = (value: Date | null | undefined): string | null =>
+  value ? value.toISOString() : null;
+
+const accentPair = (value: string[]): [string, string] =>
+  value.length >= 2 ? [value[0], value[1]] : ["#3F7D5B", "#C58A2C"];
+
+export const mapUser = (row: UserRow): User => ({
+  id: row.id,
+  name: row.name,
+  email: row.email,
+  role: row.role as User["role"],
+  avatarColor: row.avatarColor,
+  initials: row.initials,
+  phone: row.phone ?? undefined,
+  territory: row.territory ?? undefined,
+  lastActiveAt: row.lastActiveAt.toISOString(),
+});
+
+export const mapCustomer = (row: CustomerRow): Customer => ({
+  id: row.id,
+  name: row.name,
+  company: row.company ?? undefined,
+  email: row.email,
+  phone: row.phone,
+  type: row.type as Customer["type"],
+  status: row.status as Customer["status"],
+  city: row.city,
+  state: row.state,
+  address: {
+    line1: row.line1,
+    city: row.city,
+    state: row.state,
+    postalCode: row.postalCode,
+    country: row.country,
+  },
+  lifetimeValue: row.lifetimeValue,
+  ordersCount: row.ordersCount,
+  lastOrderAt: iso(row.lastOrderAt),
+  createdAt: row.createdAt.toISOString(),
+  ownerId: row.ownerId ?? "",
+  tags: row.tags,
+  notes: row.notes ?? undefined,
+  accent: row.accent,
+  initials: row.initials,
+});
+
+export const mapLead = (row: LeadRow): Lead => ({
+  id: row.id,
+  name: row.name,
+  company: row.company ?? undefined,
+  email: row.email,
+  phone: row.phone,
+  stage: row.stage as Lead["stage"],
+  source: row.source as Lead["source"],
+  value: row.value,
+  probability: row.probability,
+  ownerId: row.ownerId ?? "",
+  city: row.city,
+  createdAt: row.createdAt.toISOString(),
+  expectedCloseAt: row.expectedCloseAt.toISOString(),
+  tags: row.tags,
+  notes: row.notes ?? undefined,
+  accent: row.accent,
+  initials: row.initials,
+});
+
+export const mapProduct = (row: ProductRow): Product => ({
+  id: row.id,
+  sku: row.sku,
+  name: row.name,
+  botanicalName: row.botanicalName,
+  category: row.category as Product["category"],
+  form: row.form as Product["form"],
+  price: row.price,
+  cost: row.cost,
+  stock: row.stock,
+  reorderLevel: row.reorderLevel,
+  warehouse: row.warehouse,
+  status: row.status as Product["status"],
+  description: row.description,
+  benefits: row.benefits,
+  accent: accentPair(row.accent),
+  unit: row.unit,
+  soldThisMonth: row.soldThisMonth,
+  rating: row.rating,
+});
+
+export const mapMovement = (row: MovementRow): InventoryMovement => ({
+  id: row.id,
+  productId: row.productId,
+  type: row.type as InventoryMovement["type"],
+  quantity: row.quantity,
+  reference: row.reference,
+  warehouse: row.warehouse,
+  createdAt: row.createdAt.toISOString(),
+  createdBy: row.createdBy,
+});
+
+export type OrderWithRelations = OrderRow & {
+  customer: CustomerRow;
+  items: Array<{
+    productId: string;
+    name: string;
+    sku: string;
+    quantity: number;
+    unitPrice: number;
+    accent: string[];
+  }>;
+};
+
+export const mapOrder = (row: OrderWithRelations): Order => ({
+  id: row.id,
+  number: row.number,
+  customerId: row.customerId,
+  customerName: row.customer.name,
+  customerInitials: row.customer.initials,
+  items: row.items.map((item) => ({
+    productId: item.productId,
+    name: item.name,
+    sku: item.sku,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    accent: accentPair(item.accent),
+  })),
+  status: row.status as Order["status"],
+  paymentStatus: row.paymentStatus as Order["paymentStatus"],
+  paymentMethod: row.paymentMethod as Order["paymentMethod"],
+  subtotal: row.subtotal,
+  tax: row.tax,
+  shipping: row.shipping,
+  discount: row.discount,
+  total: row.total,
+  city: row.city,
+  channel: row.channel as Order["channel"],
+  createdAt: row.createdAt.toISOString(),
+  expectedAt: row.expectedAt.toISOString(),
+  ownerId: row.ownerId ?? "",
+  note: row.note ?? undefined,
+});
+
+export type PaymentWithRelations = PaymentRow & {
+  order: OrderRow & { customer: CustomerRow };
+};
+
+export const mapPayment = (row: PaymentWithRelations): Payment => ({
+  id: row.id,
+  orderId: row.orderId,
+  orderNumber: row.order.number,
+  customerName: row.order.customer.name,
+  customerInitials: row.order.customer.initials,
+  amount: row.amount,
+  method: row.method as Payment["method"],
+  status: row.status as Payment["status"],
+  paidAt: iso(row.paidAt),
+  dueAt: row.dueAt.toISOString(),
+  reference: row.reference,
+});
+
+export const mapActivity = (row: ActivityRow) => ({
+  id: row.id,
+  kind: row.kind as "order" | "lead" | "customer" | "payment" | "stock" | "note",
+  title: row.title,
+  detail: row.detail,
+  actor: row.actor,
+  createdAt: row.createdAt.toISOString(),
+  href: row.href ?? undefined,
+});

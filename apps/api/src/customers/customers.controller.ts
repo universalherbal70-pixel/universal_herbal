@@ -1,0 +1,40 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import type { SessionUser } from "@herbal/types";
+import { CurrentUser } from "../common/current-user.decorator";
+import { CustomersService, type CustomerQuery } from "./customers.service";
+import { CreateCustomerDto, UpdateCustomerDto } from "./dto/customer.dto";
+
+@Controller("customers")
+export class CustomersController {
+  constructor(private readonly customers: CustomersService) {}
+
+  @Get()
+  findAll(@Query() query: CustomerQuery) {
+    return this.customers.findAll(query);
+  }
+
+  @Get(":id")
+  findOne(@Param("id") id: string) {
+    return this.customers.findOne(id);
+  }
+
+  @Get(":id/orders")
+  orders(@Param("id") id: string) {
+    return this.customers.findOrders(id);
+  }
+
+  @Post()
+  create(@Body() dto: CreateCustomerDto, @CurrentUser() user: SessionUser) {
+    return this.customers.create(dto, user.id);
+  }
+
+  @Patch(":id")
+  update(@Param("id") id: string, @Body() dto: UpdateCustomerDto) {
+    return this.customers.update(id, dto);
+  }
+
+  @Delete(":id")
+  remove(@Param("id") id: string) {
+    return this.customers.remove(id);
+  }
+}

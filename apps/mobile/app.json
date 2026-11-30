@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Universal Herbal CRM",
+    "slug": "universal-herbal-crm",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "universalherbal",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0E3527"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.universalherbal.crm"
+    },
+    "android": {
+      "package": "com.universalherbal.crm",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#0E3527"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": ["expo-router", "expo-font", "expo-splash-screen", "expo-system-ui"]
+  }
+}

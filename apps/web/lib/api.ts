@@ -1,0 +1,451 @@
+import type {
+  Activity,
+  CategorySales,
+  ChartPoint,
+  Customer,
+  ExportFormat,
+  ExportJobRecord,
+  ExportResource,
+  ImportJobRecord,
+  ImportResource,
+  InventoryMovement,
+  Kpi,
+  Lead,
+  LeadStage,
+  LoginLogEntry,
+  MetricKey,
+  Notification,
+  NotificationPreferences,
+  Order,
+  OrderStatus,
+  Paginated,
+  Payment,
+  Product,
+  RegionSales,
+  SessionUser,
+  User,
+  WorkspaceCharts,
+  WorkspaceSettings,
+} from "@herbal/types";
+
+export type { MetricKey, MonthlyTarget, WorkspaceCharts, WorkspaceSettings } from "@herbal/types";
+import type { AddCustomerInput, AddLeadInput, AddOrderInput } from "./crm-store-types";
+
+function messageFrom(payload: unknown, fallback: string) {
+  if (typeof payload === "string" && payload) return payload;
+  if (payload && typeof payload === "object") {
+    const message = (payload as { message?: unknown }).message;
+    if (Array.isArray(message) && message.length) return message.map(String).join(" · ");
+    if (typeof message === "string" && message) return message;
+  }
+  return fallback;
+}
+
+async function parse<T>(response: Response, fallback: string): Promise<T> {
+  const text = await response.text();
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(fallback);
+  }
+}
+
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const next = `${window.location.pathname}${window.location.search}`;
+  if (next.startsWith("/login")) return;
+  const loginUrl = new URL("/login", window.location.origin);
+  loginUrl.searchParams.set("next", next);
+  window.location.assign(loginUrl);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const isForm =
+    (typeof FormData !== "undefined" && init.body instanceof FormData) ||
+    (typeof Blob !== "undefined" && init.body instanceof Blob);
+  if (!headers.has("content-type") && !isForm) {
+    headers.set("content-type", "application/json");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`/api/crm/${path.replace(/^\/+/, "")}`, {
+      ...init,
+      cache: "no-store",
+      headers,
+    });
+  } catch {
+    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
+  }
+
+  if (response.status === 401) {
+    redirectToLogin();
+    throw new Error("Your session expired — sign in again.");
+  }
+  if (!response.ok) {
+    const payload = await parse<unknown>(response, "The request could not be completed.");
+    throw new Error(messageFrom(payload, `Request failed (${response.status}).`));
+  }
+  return parse<T>(response, "The API returned an invalid response.");
+}
+
+function get<T>(path: string) {
+  return request<T>(path, { method: "GET" });
+}
+
+function send<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) {
+  return request<T>(path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/* ------------------------------- Auth -------------------------------- */
+
+export async function getSession(): Promise<SessionUser | null> {
+  let response: Response;
+  try {
+    response = await fetch("/api/auth/session", { cache: "no-store" });
+  } catch {
+    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
+  }
+  if (response.status === 401) return null;
+  if (!response.ok) {
+    const payload = await parse<unknown>(response, "Unable to load your session.");
+    throw new Error(messageFrom(payload, "Unable to load your session."));
+  }
+  const data = await parse<{ user?: SessionUser } & SessionUser>(response, "Invalid session response.");
+  return data.user ?? data;
+}
+
+export async function loginWithApi(email: string, password: string, remember: boolean) {
+  let response: Response;
+  try {
+    response = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password, remember }),
+    });
+  } catch {
+    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
+  }
+
+  const payload = await parse<{ user?: SessionUser; message?: unknown }>(
+    response,
+    "Invalid sign-in response.",
+  );
+  if (!response.ok) throw new Error(messageFrom(payload, "Email or password is incorrect."));
+  if (!payload.user) throw new Error("The API did not return a user.");
+  return payload.user;
+}
+
+export async function signupWithApi(name: string, email: string, password: string, remember: boolean) {
+  let response: Response;
+  try {
+    response = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name, email, password, remember }),
+    });
+  } catch {
+    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
+  }
+
+  const payload = await parse<{ user?: SessionUser; message?: unknown }>(
+    response,
+    "Invalid sign-up response.",
+  );
+  if (!response.ok) throw new Error(messageFrom(payload, "Could not create your account."));
+  if (!payload.user) throw new Error("The API did not return a user.");
+  return payload.user;
+}
+
+export async function logoutWithApi() {
+  try {
+    await fetch("/api/auth/logout", { method: "POST" });
+  } catch {
+    /* Clearing the local redirect is enough if the API is unreachable. */
+  }
+}
+
+/** Sign-in history stored in the MongoDB `users` audit collection. */
+export const listLoginLogs = (limit = 50) =>
+  get<{ data: LoginLogEntry[]; total: number }>(`auth/logins?limit=${limit}`);
+
+/* ----------------------------- Collections --------------------------- */
+
+export const listCustomers = () => get<{ data: Customer[] }>("customers?pageSize=100");
+export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIComponent(id)}`);
+export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
+export const updateCustomer = (id: string, patch: Partial<Customer>) =>
+  send<Customer>("PATCH", `customers/${encodeURIComponent(id)}`, patch);
+
+export const listLeads = () => get<{ data: Lead[] }>("leads?pageSize=100");
+export const createLead = (input: AddLeadInput) =>
+  send<Lead>("POST", "leads", {
+    ...input,
+    value: Math.round(input.value),
+    probability: Math.round(input.probability),
+  });
+export const updateLead = (id: string, patch: Partial<Lead>) =>
+  send<Lead>("PATCH", `leads/${encodeURIComponent(id)}`, patch);
+
+export const listOrders = () => get<{ data: Order[] }>("orders?pageSize=100");
+export const getOrder = (id: string) => get<Order>(`orders/${encodeURIComponent(id)}`);
+export const createOrder = (input: AddOrderInput) =>
+  send<Order>("POST", "orders", { ...input, channel: "web" });
+export const updateOrderStatus = (id: string, status: OrderStatus) =>
+  send<Order>("PATCH", `orders/${encodeURIComponent(id)}/status`, { status });
+
+export const listProducts = () => get<{ data: Product[] }>("products?pageSize=100");
+export const getProduct = (id: string) => get<Product>(`products/${encodeURIComponent(id)}`);
+export const createProduct = (product: Product) =>
+  send<Product>("POST", "products", {
+    name: product.name,
+    botanicalName: product.botanicalName,
+    sku: product.sku,
+    category: product.category,
+    form: product.form,
+    price: Math.round(product.price),
+    cost: Math.round(product.cost),
+    stock: Math.round(product.stock),
+    reorderLevel: Math.round(product.reorderLevel),
+    warehouse: product.warehouse,
+    status: product.status,
+    description: product.description,
+    benefits: product.benefits,
+    unit: product.unit,
+  });
+export const updateProduct = (id: string, patch: Partial<Product>) =>
+  send<Product>("PATCH", `products/${encodeURIComponent(id)}`, patch);
+
+export const listMovements = () => get<{ data: InventoryMovement[] }>("inventory/movements?pageSize=100");
+export const restockProduct = (
+  productId: string,
+  quantity: number,
+  warehouse: string,
+  reference: string,
+) => send<InventoryMovement>("POST", "inventory/restock", { productId, quantity, warehouse, reference });
+
+export const getPaymentForOrder = (orderId: string) =>
+  get<Payment | null>(`payments/order/${encodeURIComponent(orderId)}`);
+export const payPayment = (paymentId: string) =>
+  send<Payment>("PATCH", `payments/${encodeURIComponent(paymentId)}/pay`);
+
+/* ------------------------------ Insights ---------------------------- */
+
+export interface PipelineStageSummary {
+  stage: LeadStage;
+  count: number;
+  value: number;
+}
+
+export interface DashboardInsights extends WorkspaceCharts {
+  summary: {
+    revenue: number;
+    previousRevenue: number;
+    revenueDelta: number;
+    activeCustomers: number;
+    pipeline: number;
+    pipelineCount: number;
+    conversion: number;
+    openOrders: number;
+    lowStock: number;
+    outstanding: number;
+  };
+  kpis: Kpi[];
+  revenue: ChartPoint[];
+  categories: CategorySales[];
+  regions: RegionSales[];
+  activity: Activity[];
+  team: User[];
+  now: string;
+  recentOrders: Order[];
+  lowStock: Product[];
+  topProducts: Product[];
+  pipeline: PipelineStageSummary[];
+}
+
+export const emptyCharts: WorkspaceCharts = {
+  weeklyRevenue: [],
+  monthlyTargets: [],
+  customerGrowth: [],
+};
+
+export const emptySettings: WorkspaceSettings = {
+  name: "",
+  email: "",
+  phone: "",
+  businessName: "",
+  gstin: "",
+  address: "",
+  currency: "INR",
+  lowStockAlerts: false,
+  weeklyDigest: false,
+  orderNotifications: false,
+};
+
+export const emptyInsights: DashboardInsights = {
+  summary: {
+    revenue: 0,
+    previousRevenue: 0,
+    revenueDelta: 0,
+    activeCustomers: 0,
+    pipeline: 0,
+    pipelineCount: 0,
+    conversion: 0,
+    openOrders: 0,
+    lowStock: 0,
+    outstanding: 0,
+  },
+  kpis: [],
+  revenue: [],
+  categories: [],
+  regions: [],
+  activity: [],
+  team: [],
+  now: "",
+  recentOrders: [],
+  lowStock: [],
+  topProducts: [],
+  pipeline: [],
+  ...emptyCharts,
+};
+
+export const getDashboardInsights = () => get<DashboardInsights>("insights/dashboard");
+export const getWeeklyRevenue = () => get<ChartPoint[]>("insights/charts/weekly");
+export const getWorkspaceSettings = () => get<WorkspaceSettings>("insights/settings");
+export const updateWorkspaceSettings = (patch: Partial<WorkspaceSettings>) =>
+  send<WorkspaceSettings>("PUT", "insights/settings", patch);
+export const getMetrics = () => get<WorkspaceCharts>("insights/metrics");
+
+export function updateMetric(key: MetricKey, points: WorkspaceCharts[MetricKey]) {
+  return send<{ key: MetricKey; points: WorkspaceCharts[MetricKey]; updatedAt: string }>(
+    "PUT",
+    `insights/metrics/${encodeURIComponent(key)}`,
+    { points },
+  );
+}
+
+export function deleteMetric(key: MetricKey) {
+  return send<{ ok: true }>("DELETE", `insights/metrics/${encodeURIComponent(key)}`);
+}
+
+/* ---------------------------- Notifications ------------------------- */
+
+type NotificationQuery = {
+  page?: number;
+  pageSize?: number;
+  unread?: boolean;
+};
+
+function query(params: Record<string, string | number | boolean | undefined>) {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined) search.set(key, String(value));
+  });
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export const listNotifications = (options: NotificationQuery = {}) =>
+  get<Paginated<Notification>>(`notifications${query(options)}`);
+
+export const getUnreadNotificationCount = () =>
+  get<{ count: number }>("notifications/unread-count");
+
+export const getNotificationPreferences = () =>
+  get<NotificationPreferences>("notifications/preferences");
+
+export const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) =>
+  send<NotificationPreferences>("PUT", "notifications/preferences", patch);
+
+export const markNotificationRead = (id: string) =>
+  send<{ id: string; read: true }>("PATCH", `notifications/${encodeURIComponent(id)}/read`);
+
+export const markAllNotificationsRead = () =>
+  send<{ updated: number }>("PATCH", "notifications/read-all");
+
+export const deleteNotification = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `notifications/${encodeURIComponent(id)}`);
+
+export const createNotification = (input: {
+  title: string;
+  body: string;
+  type?: string;
+  href?: string;
+  data?: Record<string, unknown>;
+}) => send<{ jobId: string; status: "queued" }>("POST", "notifications", input);
+
+/* -------------------------- Imports & exports ------------------------ */
+
+export function createImport(resource: ImportResource, file: File) {
+  const form = new FormData();
+  form.append("resource", resource);
+  form.append("file", file);
+  return request<ImportJobRecord>("data/imports", { method: "POST", body: form });
+}
+
+export const listImports = (options: { page?: number; pageSize?: number } = {}) =>
+  get<Paginated<ImportJobRecord>>(`data/imports${query(options)}`);
+
+export const getImportJob = (id: string) =>
+  get<ImportJobRecord>(`data/imports/${encodeURIComponent(id)}`);
+
+export const removeImportJob = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `data/imports/${encodeURIComponent(id)}`);
+
+export function createExport(resource: ExportResource, format: ExportFormat) {
+  return send<ExportJobRecord>("POST", "data/exports", { resource, format });
+}
+
+export const listExports = (options: { page?: number; pageSize?: number } = {}) =>
+  get<Paginated<ExportJobRecord>>(`data/exports${query(options)}`);
+
+export const getExportJob = (id: string) =>
+  get<ExportJobRecord>(`data/exports/${encodeURIComponent(id)}`);
+
+export const removeExportJob = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `data/exports/${encodeURIComponent(id)}`);
+
+async function downloadFile(path: string, fallbackName: string) {
+  let response: Response;
+  try {
+    response = await fetch(`/api/crm/${path.replace(/^\/+/, "")}`, {
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
+  }
+
+  if (response.status === 401) {
+    redirectToLogin();
+    throw new Error("Your session expired — sign in again.");
+  }
+  if (!response.ok) {
+    const payload = await parse<unknown>(response, "The download could not be completed.");
+    throw new Error(messageFrom(payload, `Download failed (${response.status}).`));
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const fileName = match?.[1]?.trim() || fallbackName;
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+  return fileName;
+}
+
+export function downloadExport(id: string, fallbackName: string) {
+  return downloadFile(`data/exports/${encodeURIComponent(id)}/download`, fallbackName);
+}
+

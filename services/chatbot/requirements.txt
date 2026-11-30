@@ -1,0 +1,6 @@
+fastapi>=0.118,<1
+uvicorn[standard]>=0.35
+psycopg[binary,pool]>=3.2
+google-genai>=1.0
+pydantic-settings>=2.6
+python-dotenv>=1.0

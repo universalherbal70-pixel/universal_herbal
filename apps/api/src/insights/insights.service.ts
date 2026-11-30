@@ -1,0 +1,424 @@
+import { BadRequestException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import type { WorkspaceSetting } from "@prisma/client";
+import type {
+  CategorySales,
+  ChartPoint,
+  Kpi,
+  MetricKey,
+  MonthlyTarget,
+  RegionSales,
+  User,
+  WorkspaceCharts,
+  WorkspaceSettings,
+} from "@herbal/types";
+import { mapActivity, mapOrder, mapProduct, mapUser } from "../common/mappers";
+import { MetricModel } from "../mongo/metric.model";
+import { MongoService } from "../mongo/mongo.service";
+import { PrismaService } from "../prisma/prisma.service";
+import type { UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+
+const METRIC_KEYS: MetricKey[] = ["weeklyRevenue", "monthlyTargets", "customerGrowth"];
+const WORKSPACE_SETTINGS_ID = "workspace";
+const NEUTRAL_ACCENT = "#C9C2B2";
+
+const EMPTY_SETTINGS: WorkspaceSettings = {
+  name: "",
+  email: "",
+  phone: "",
+  businessName: "",
+  gstin: "",
+  address: "",
+  currency: "INR",
+  lowStockAlerts: false,
+  weeklyDigest: false,
+  orderNotifications: false,
+};
+
+const CATEGORY_META: Record<string, { label: string; accent: string }> = {
+  adaptogens: { label: "Adaptogens", accent: "#3F7D5B" },
+  immunity: { label: "Immunity", accent: "#D9A441" },
+  digestive: { label: "Digestive", accent: "#7A8F3C" },
+  "skin-hair": { label: "Skin & Hair", accent: "#B06A6A" },
+  women: { label: "Women's Care", accent: "#A06B9A" },
+  mens: { label: "Men's Care", accent: "#4E7A8A" },
+  bulk: { label: "Bulk / Trade", accent: "#8A7A5A" },
+};
+
+const STATE_REGION: Record<string, string> = {
+  Maharashtra: "West India",
+  Gujarat: "West India",
+  Goa: "West India",
+  Rajasthan: "North India",
+  Delhi: "North India",
+  Haryana: "North India",
+  Punjab: "North India",
+  "Uttar Pradesh": "North India",
+  Karnataka: "South India",
+  "Tamil Nadu": "South India",
+  Kerala: "South India",
+  Telangana: "South India",
+  "Andhra Pradesh": "South India",
+  "West Bengal": "East India",
+  Odisha: "East India",
+  Assam: "East India",
+  Bihar: "East India",
+};
+
+const REGION_ACCENTS: Record<string, string> = {
+  "West India": "#1F5A41",
+  "South India": "#3F8E68",
+  "North India": "#D9A441",
+  "East India": "#A06B9A",
+  Others: "#C9C2B2",
+};
+
+const monthKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}`;
+const monthLabel = (date: Date) =>
+  new Intl.DateTimeFormat("en-IN", { month: "short" }).format(date);
+const startOfMonth = (date: Date, offset = 0) =>
+  new Date(date.getFullYear(), date.getMonth() + offset, 1);
+
+@Injectable()
+export class InsightsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mongo: MongoService,
+  ) {}
+
+  private isMetricKey(key: string): key is MetricKey {
+    return METRIC_KEYS.includes(key as MetricKey);
+  }
+
+  private settingsFromRow(row: WorkspaceSetting | null): WorkspaceSettings {
+    if (!row) return { ...EMPTY_SETTINGS };
+    return {
+      name: row.name,
+      email: row.email,
+      phone: row.phone,
+      businessName: row.businessName,
+      gstin: row.gstin ?? "",
+      address: row.address,
+      currency: row.currency || EMPTY_SETTINGS.currency,
+      lowStockAlerts: row.lowStockAlerts,
+      weeklyDigest: row.weeklyDigest,
+      orderNotifications: row.orderNotifications,
+    };
+  }
+
+  /** Document analytics live in MongoDB; relational metrics stay in PostgreSQL. */
+  async charts(): Promise<WorkspaceCharts> {
+    if (!this.mongo.isConnected) {
+      return { weeklyRevenue: [], monthlyTargets: [], customerGrowth: [] };
+    }
+
+    const documents = await MetricModel.find({ key: { $in: METRIC_KEYS } }).lean();
+    const byKey = new Map(documents.map((document) => [document.key, document.points]));
+
+    return {
+      weeklyRevenue: (byKey.get("weeklyRevenue") as ChartPoint[]) ?? [],
+      monthlyTargets: (byKey.get("monthlyTargets") as MonthlyTarget[]) ?? [],
+      customerGrowth: (byKey.get("customerGrowth") as ChartPoint[]) ?? [],
+    };
+  }
+
+  /** Alias used by the workspace metrics endpoints. */
+  metrics(): Promise<WorkspaceCharts> {
+    return this.charts();
+  }
+
+  async updateMetric(
+    key: string,
+    points: unknown[],
+  ): Promise<{ key: MetricKey; points: unknown[]; updatedAt: Date }> {
+    if (!this.isMetricKey(key)) {
+      throw new BadRequestException(
+        `Invalid metric key "${key}" — expected one of: ${METRIC_KEYS.join(", ")}`,
+      );
+    }
+    if (!this.mongo.isConnected) {
+      throw new ServiceUnavailableException("Document storage is currently unavailable");
+    }
+
+    const updatedAt = new Date();
+    await MetricModel.findOneAndUpdate(
+      { key },
+      { $set: { key, points, updatedAt } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+    return { key, points, updatedAt };
+  }
+
+  async deleteMetric(key: string): Promise<{ ok: true }> {
+    if (!this.isMetricKey(key)) {
+      throw new BadRequestException(
+        `Invalid metric key "${key}" — expected one of: ${METRIC_KEYS.join(", ")}`,
+      );
+    }
+    if (!this.mongo.isConnected) {
+      throw new ServiceUnavailableException("Document storage is currently unavailable");
+    }
+
+    await MetricModel.deleteOne({ key });
+    return { ok: true };
+  }
+
+  async settings(): Promise<WorkspaceSettings> {
+    const row = await this.prisma.workspaceSetting.findUnique({
+      where: { id: WORKSPACE_SETTINGS_ID },
+    });
+    return this.settingsFromRow(row);
+  }
+
+  async updateSettings(dto: UpdateWorkspaceSettingsDto): Promise<WorkspaceSettings> {
+    const current = await this.settings();
+    const saved = { ...current, ...dto };
+    const row = await this.prisma.workspaceSetting.upsert({
+      where: { id: WORKSPACE_SETTINGS_ID },
+      create: { id: WORKSPACE_SETTINGS_ID, ...saved },
+      update: saved,
+    });
+    return this.settingsFromRow(row);
+  }
+
+  async revenueSeries(months = 12): Promise<ChartPoint[]> {
+    const now = new Date();
+    const start = startOfMonth(now, -(months + 11));
+    const orders = await this.prisma.order.findMany({
+      where: { status: { not: "cancelled" }, createdAt: { gte: start } },
+      select: { total: true, createdAt: true },
+    });
+
+    const buckets = new Map<string, number>();
+    for (const order of orders) {
+      const key = monthKey(order.createdAt);
+      buckets.set(key, (buckets.get(key) ?? 0) + order.total);
+    }
+
+    return Array.from({ length: months }, (_, index) => {
+      const date = startOfMonth(now, -(months - 1 - index));
+      const prior = startOfMonth(now, -(months - 1 - index) - 12);
+      return {
+        label: monthLabel(date),
+        value: buckets.get(monthKey(date)) ?? 0,
+        secondary: buckets.get(monthKey(prior)) ?? 0,
+      };
+    });
+  }
+
+  private async monthRevenue(offset: number): Promise<number> {
+    const start = startOfMonth(new Date(), offset);
+    const end = startOfMonth(new Date(), offset + 1);
+    const result = await this.prisma.order.aggregate({
+      where: { status: { not: "cancelled" }, createdAt: { gte: start, lt: end } },
+      _sum: { total: true },
+    });
+    return result._sum.total ?? 0;
+  }
+
+  async summary() {
+    const [revenue, previousRevenue, activeCustomers, pipeline, won, lost, openOrders, lowStock, outstanding] =
+      await Promise.all([
+        this.monthRevenue(0),
+        this.monthRevenue(-1),
+        this.prisma.customer.count({ where: { status: { in: ["active", "vip", "new"] } } }),
+        this.prisma.lead.aggregate({
+          where: { stage: { notIn: ["won", "lost"] } },
+          _sum: { value: true },
+          _count: { _all: true },
+        }),
+        this.prisma.lead.count({ where: { stage: "won" } }),
+        this.prisma.lead.count({ where: { stage: "lost" } }),
+        this.prisma.order.count({ where: { status: { in: ["pending", "confirmed", "packed"] } } }),
+        this.prisma.product.count({ where: { status: "active", stock: { lte: 45 } } }),
+        this.prisma.payment.aggregate({
+          where: { status: { in: ["pending", "partial", "overdue"] } },
+          _sum: { amount: true },
+        }),
+      ]);
+
+    const conversion = won + lost === 0 ? 0 : (won / (won + lost)) * 100;
+    const delta = previousRevenue === 0 ? 0 : ((revenue - previousRevenue) / previousRevenue) * 100;
+
+    return {
+      revenue,
+      previousRevenue,
+      revenueDelta: Number(delta.toFixed(1)),
+      activeCustomers,
+      pipeline: pipeline._sum.value ?? 0,
+      pipelineCount: pipeline._count._all,
+      conversion: Number(conversion.toFixed(1)),
+      openOrders,
+      lowStock,
+      outstanding: outstanding._sum.amount ?? 0,
+    };
+  }
+
+  async kpis(): Promise<Kpi[]> {
+    const summary = await this.summary();
+    const series = await this.revenueSeries(12);
+    const spark = series.map((point) => Math.round((point.value ?? 0) / 10_000));
+    return [
+      {
+        id: "revenue",
+        label: "Net revenue",
+        value: summary.revenue,
+        display: `₹${(summary.revenue / 100_000).toFixed(2)}L`,
+        delta: summary.revenueDelta,
+        trend: summary.revenueDelta >= 0 ? "up" : "down",
+        hint: `vs. ₹${(summary.previousRevenue / 100_000).toFixed(2)}L last month`,
+        spark,
+      },
+      {
+        id: "customers",
+        label: "Active customers",
+        value: summary.activeCustomers,
+        display: summary.activeCustomers.toLocaleString("en-IN"),
+        delta: 0,
+        trend: "up",
+        hint: "Retail, clinics and distributors",
+        spark: spark.map((value, index) => value + index * 2),
+      },
+      {
+        id: "leads",
+        label: "Open pipeline",
+        value: summary.pipeline,
+        display: `₹${(summary.pipeline / 100_000).toFixed(2)}L`,
+        delta: 0,
+        trend: "up",
+        hint: `${summary.pipelineCount} active opportunities`,
+        spark: spark.map((value) => Math.round(value * 0.7)),
+      },
+      {
+        id: "conversion",
+        label: "Conversion rate",
+        value: summary.conversion,
+        display: `${summary.conversion}%`,
+        delta: 0,
+        trend: summary.conversion >= 25 ? "up" : "down",
+        hint: "Qualified → won, all time",
+        spark: spark.map((value, index) => 20 + (index % 5) + (value > 50 ? 8 : 0)),
+      },
+    ];
+  }
+
+  async categories(): Promise<CategorySales[]> {
+    const items = await this.prisma.orderItem.findMany({
+      where: { order: { status: { not: "cancelled" } } },
+      include: { product: { select: { category: true } } },
+    });
+
+    const totals = new Map<string, { revenue: number; units: number }>();
+    for (const item of items) {
+      const category = item.product.category;
+      const entry = totals.get(category) ?? { revenue: 0, units: 0 };
+      entry.revenue += item.unitPrice * item.quantity;
+      entry.units += item.quantity;
+      totals.set(category, entry);
+    }
+
+    return Array.from(totals.entries())
+      .map(([id, total]) => {
+        const meta = CATEGORY_META[id];
+        return {
+          category: meta?.label ?? id,
+          revenue: total.revenue,
+          units: total.units,
+          accent: meta?.accent ?? NEUTRAL_ACCENT,
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue);
+  }
+
+  async regions(): Promise<RegionSales[]> {
+    const orders = await this.prisma.order.findMany({
+      where: { status: { not: "cancelled" } },
+      select: { total: true, customer: { select: { state: true } } },
+    });
+
+    const totals = new Map<string, number>();
+    for (const order of orders) {
+      const region = STATE_REGION[order.customer.state] ?? "Others";
+      totals.set(region, (totals.get(region) ?? 0) + order.total);
+    }
+
+    const all = [...totals.values()].reduce((sum, value) => sum + value, 0);
+    return Array.from(totals.entries())
+      .map(([region, revenue]) => ({
+        region,
+        revenue,
+        share: all === 0 ? 0 : Math.round((revenue / all) * 100),
+        accent: REGION_ACCENTS[region] ?? "#C9C2B2",
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+  }
+
+  async activity(limit = 10) {
+    const rows = await this.prisma.activity.findMany({
+      orderBy: { createdAt: "desc" },
+      take: Math.min(50, Math.max(1, limit)),
+    });
+    return rows.map(mapActivity);
+  }
+
+  async dashboard() {
+    const [
+      summary,
+      kpis,
+      revenue,
+      categories,
+      regions,
+      activity,
+      charts,
+      team,
+      recentOrders,
+      lowStock,
+      topProducts,
+      pipeline,
+    ] = await Promise.all([
+      this.summary(),
+      this.kpis(),
+      this.revenueSeries(6),
+      this.categories(),
+      this.regions(),
+      this.activity(6),
+      this.charts(),
+      this.prisma.user.findMany({ orderBy: { name: "asc" } }),
+      this.prisma.order.findMany({
+        include: { customer: true, items: true },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
+      this.prisma.product.findMany({
+        where: { status: "active" },
+        orderBy: { stock: "asc" },
+        take: 5,
+      }),
+      this.prisma.product.findMany({ orderBy: { soldThisMonth: "desc" }, take: 5 }),
+      this.prisma.lead.groupBy({
+        by: ["stage"],
+        _count: { _all: true },
+        _sum: { value: true },
+      }),
+    ]);
+
+    return {
+      summary,
+      kpis,
+      revenue,
+      categories,
+      regions,
+      activity,
+      ...charts,
+      team: team.map((member) => mapUser(member)) satisfies User[],
+      now: new Date().toISOString(),
+      recentOrders: recentOrders.map(mapOrder),
+      lowStock: lowStock.map(mapProduct),
+      topProducts: topProducts.map(mapProduct),
+      pipeline: pipeline.map((group) => ({
+        stage: group.stage,
+        count: group._count._all,
+        value: group._sum.value ?? 0,
+      })),
+    };
+  }
+}

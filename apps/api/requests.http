@@ -1,0 +1,275 @@
+# Universal Herbal API — manual request collection
+# Works with the VS Code REST Client or IntelliJ HTTP Client.
+# Start PostgreSQL/MongoDB/Redis with `docker compose up -d db mongo redis`, apply the
+# schema with `npm run db:deploy`, then start the API and worker with `npm run dev:api`
+# and `npm run dev:worker`.
+# Set `email` / `password` (and the customer placeholders) in your HTTP client
+# environment, or replace them inline. Create the first account with "Create account"
+# on the web sign-in page at http://localhost:3000/login, then sign in here.
+
+@baseUrl = http://localhost:4000/api
+
+### Health (public)
+GET {{baseUrl}}/health
+
+### Login
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Sign up (additional teammates; the first account is created on the web sign-up page)
+# @name signup
+POST {{baseUrl}}/auth/signup
+Content-Type: application/json
+
+{
+  "name": "{{name}}",
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Current session
+@token = {{login.response.body.accessToken}}
+
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{token}}
+
+### Dashboard aggregate
+GET {{baseUrl}}/insights/dashboard
+Authorization: Bearer {{token}}
+
+### Monthly revenue series
+GET {{baseUrl}}/insights/revenue?months=12
+Authorization: Bearer {{token}}
+
+### Workspace chart metrics — enter data with the PUT requests below
+GET {{baseUrl}}/insights/metrics
+Authorization: Bearer {{token}}
+
+### Save a metric snapshot — key: weeklyRevenue | monthlyTargets | customerGrowth
+# @name saveMetric
+PUT {{baseUrl}}/insights/metrics/weeklyRevenue
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "points": []
+}
+
+### Delete a metric snapshot
+DELETE {{baseUrl}}/insights/metrics/weeklyRevenue
+Authorization: Bearer {{token}}
+
+### Workspace settings — blank defaults until saved
+GET {{baseUrl}}/insights/settings
+Authorization: Bearer {{token}}
+
+### Save workspace settings — send only the fields you want to change
+# @name saveSettings
+PUT {{baseUrl}}/insights/settings
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "",
+  "email": "",
+  "phone": "",
+  "businessName": "",
+  "gstin": "",
+  "address": "",
+  "currency": "INR",
+  "lowStockAlerts": false,
+  "weeklyDigest": false,
+  "orderNotifications": false
+}
+
+### Customers (paginated + search)
+GET {{baseUrl}}/customers?page=1&pageSize=10&search=clinic
+Authorization: Bearer {{token}}
+
+### Customer detail
+GET {{baseUrl}}/customers/cus_001
+Authorization: Bearer {{token}}
+
+### Create a customer
+POST {{baseUrl}}/customers
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "{{customerName}}",
+  "company": "{{company}}",
+  "email": "{{customerEmail}}",
+  "phone": "{{phone}}",
+  "type": "distributor",
+  "status": "new",
+  "city": "{{city}}",
+  "state": "{{state}}",
+  "line1": "{{address}}",
+  "postalCode": "{{postalCode}}",
+  "tags": ["ayurveda", "bulk"]
+}
+
+### Lead pipeline
+GET {{baseUrl}}/leads/pipeline
+Authorization: Bearer {{token}}
+
+### Products
+GET {{baseUrl}}/products?category=immunity
+Authorization: Bearer {{token}}
+
+### Inventory overview
+GET {{baseUrl}}/inventory
+Authorization: Bearer {{token}}
+
+### Restock a product
+POST {{baseUrl}}/inventory/restock
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "productId": "prd_001",
+  "quantity": 48,
+  "warehouse": "Pune — Main",
+  "reference": "PO-9001"
+}
+
+### Orders
+GET {{baseUrl}}/orders?status=delivered&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### Order detail
+GET {{baseUrl}}/orders/ord_001
+Authorization: Bearer {{token}}
+
+### Order timeline
+GET {{baseUrl}}/orders/ord_001/timeline
+Authorization: Bearer {{token}}
+
+### Payments summary
+GET {{baseUrl}}/payments/summary
+Authorization: Bearer {{token}}
+
+### Payments list — copy an id from here into the request below
+GET {{baseUrl}}/payments?status=overdue
+Authorization: Bearer {{token}}
+
+### Mark a payment as paid
+PATCH {{baseUrl}}/payments/pay_REPLACE_WITH_ID/pay
+Authorization: Bearer {{token}}
+
+### Notification inbox
+GET {{baseUrl}}/notifications?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Unread notification count
+GET {{baseUrl}}/notifications/unread-count
+Authorization: Bearer {{token}}
+
+### Notification delivery preferences
+GET {{baseUrl}}/notifications/preferences
+Authorization: Bearer {{token}}
+
+### Update delivery preferences
+PUT {{baseUrl}}/notifications/preferences
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "inApp": true,
+  "email": false
+}
+
+### Queue a notification — delivered by the worker
+POST {{baseUrl}}/notifications
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "title": "Stock alert",
+  "body": "Ashwagandha is below the reorder level.",
+  "type": "inventory",
+  "href": "/settings?tab=notifications",
+  "data": { "sku": "UH-ASH-001" }
+}
+
+### Mark every notification read
+PATCH {{baseUrl}}/notifications/read-all
+Authorization: Bearer {{token}}
+
+### Mark one notification read — replace the id with one from the inbox
+PATCH {{baseUrl}}/notifications/ntf_REPLACE_WITH_ID/read
+Authorization: Bearer {{token}}
+
+### Delete one notification
+DELETE {{baseUrl}}/notifications/ntf_REPLACE_WITH_ID
+Authorization: Bearer {{token}}
+
+### Import customers from CSV — update the filename for your local file
+# @name importCustomers
+POST {{baseUrl}}/data/imports
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+Authorization: Bearer {{token}}
+
+--WebAppBoundary
+Content-Disposition: form-data; name="resource"
+
+customers
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="customers.csv"
+Content-Type: text/csv
+
+< ./customers.csv
+--WebAppBoundary--
+
+### Import Excel leads — replace the filename with your local file
+POST {{baseUrl}}/data/imports
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+Authorization: Bearer {{token}}
+
+--WebAppBoundary
+Content-Disposition: form-data; name="resource"
+
+leads
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="leads.xlsx"
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+< ./leads.xlsx
+--WebAppBoundary--
+
+### Import job status — use the id from the import response
+GET {{baseUrl}}/data/imports/{{importCustomers.response.body.id}}
+Authorization: Bearer {{token}}
+
+### Import history
+GET {{baseUrl}}/data/imports?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Queue a JSON export — delivered to the notification inbox when ready
+# @name createExport
+POST {{baseUrl}}/data/exports
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "resource": "customers",
+  "format": "json"
+}
+
+### Export job status
+GET {{baseUrl}}/data/exports/{{createExport.response.body.id}}
+Authorization: Bearer {{token}}
+
+### Download a completed export
+GET {{baseUrl}}/data/exports/{{createExport.response.body.id}}/download
+Authorization: Bearer {{token}}
+
+### Export history
+GET {{baseUrl}}/data/exports?page=1&pageSize=20
+Authorization: Bearer {{token}}

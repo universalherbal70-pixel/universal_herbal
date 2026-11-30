@@ -1,0 +1,50 @@
+{
+  "name": "universal-herbal-crm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal Herbal CRM — web, mobile and API monorepo",
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev:web",
+    "dev:web": "npm run dev --workspace @herbal/web",
+    "dev:api": "npm run start:dev --workspace @herbal/api",
+    "dev:worker": "npm run start:dev:worker --workspace @herbal/api",
+    "dev:chatbot": "python -m uvicorn app.main:app --app-dir services/chatbot --reload --port 8000",
+    "dev:mobile": "npm --prefix apps/mobile run start",
+    "build": "npm run build:web",
+    "build:web": "npm run build --workspace @herbal/web",
+    "build:api": "npm run build --workspace @herbal/api",
+    "start": "npm run start --workspace @herbal/web",
+    "start:worker": "npm run start:worker --workspace @herbal/api",
+    "start:chatbot": "python -m uvicorn app.main:app --app-dir services/chatbot --port 8000",
+    "test:chatbot": "python -m unittest discover -s services/chatbot/tests -v",
+    "lint": "npm run lint --workspace @herbal/web",
+    "typecheck": "npm run typecheck:web",
+    "typecheck:web": "npm run typecheck --workspace @herbal/web",
+    "typecheck:api": "npm run typecheck --workspace @herbal/api",
+    "typecheck:mobile": "npm --prefix apps/mobile run typecheck",
+    "test": "npm test --workspace @herbal/shared",
+    "check": "npm run typecheck:web && npm run typecheck:api && npm test && npm run build:web",
+    "mobile:install": "npm --prefix apps/mobile install",
+    "mobile:export": "npm --prefix apps/mobile run export",
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "db:push": "prisma db push --schema prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "db:studio": "prisma studio --schema prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "bcryptjs": "^3.0.2",
+    "prisma": "^6.19.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
