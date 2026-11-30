@@ -266,6 +266,28 @@ export interface WorkspaceSettings {
   orderNotifications: boolean;
 }
 
+export interface InsightsSummary {
+  revenue: number;
+  previousRevenue: number;
+  revenueDelta: number;
+  activeCustomers: number;
+  pipeline: number;
+  pipelineCount: number;
+  conversion: number;
+  openOrders: number;
+  lowStock: number;
+  outstanding: number;
+  ytdRevenue: number;
+  ytdPreviousRevenue: number;
+  ytdRevenueDelta: number;
+  averageOrderValue: number;
+  orderCount: number;
+  repeatCustomerRate: number;
+  repeatCustomerCount: number;
+  liveOrderValue: number;
+  liveOrderCount: number;
+}
+
 export interface CategorySales {
   category: string;
   revenue: number;

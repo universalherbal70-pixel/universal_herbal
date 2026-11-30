@@ -8,6 +8,7 @@ import type {
   ExportResource,
   ImportJobRecord,
   ImportResource,
+  InsightsSummary,
   InventoryMovement,
   Kpi,
   Lead,
@@ -243,18 +244,7 @@ export interface PipelineStageSummary {
 }
 
 export interface DashboardInsights extends WorkspaceCharts {
-  summary: {
-    revenue: number;
-    previousRevenue: number;
-    revenueDelta: number;
-    activeCustomers: number;
-    pipeline: number;
-    pipelineCount: number;
-    conversion: number;
-    openOrders: number;
-    lowStock: number;
-    outstanding: number;
-  };
+  summary: InsightsSummary;
   kpis: Kpi[];
   revenue: ChartPoint[];
   categories: CategorySales[];
@@ -299,6 +289,15 @@ export const emptyInsights: DashboardInsights = {
     openOrders: 0,
     lowStock: 0,
     outstanding: 0,
+    ytdRevenue: 0,
+    ytdPreviousRevenue: 0,
+    ytdRevenueDelta: 0,
+    averageOrderValue: 0,
+    orderCount: 0,
+    repeatCustomerRate: 0,
+    repeatCustomerCount: 0,
+    liveOrderValue: 0,
+    liveOrderCount: 0,
   },
   kpis: [],
   revenue: [],

@@ -38,7 +38,7 @@ type Range = keyof typeof rangeCopy;
 export default function ReportsPage() {
   const { state } = useCrm();
   const { toast } = useToast();
-  const [range, setRange] = useState<Range>("30d");
+  const [range, setRange] = useState<Range>("ytd");
   const {
     categories: categorySales,
     customerGrowth,
@@ -54,20 +54,6 @@ export default function ReportsPage() {
     () => [...state.customers].sort((a, b) => b.lifetimeValue - a.lifetimeValue).slice(0, 5),
     [state.customers],
   );
-
-  const liveRevenue = useMemo(
-    () =>
-      state.orders
-        .filter((order) => order.status !== "cancelled")
-        .reduce((sum, order) => sum + order.total, 0),
-    [state.orders],
-  );
-
-  const averageOrder = liveRevenue / Math.max(state.orders.length, 1);
-  const repeatRate =
-    (state.customers.filter((customer) => customer.ordersCount > 1).length /
-      Math.max(state.customers.length, 1)) *
-    100;
 
   const latestGrowth = customerGrowth[customerGrowth.length - 1];
   const previousGrowth = customerGrowth[customerGrowth.length - 2];
@@ -152,34 +138,34 @@ export default function ReportsPage() {
         {[
           {
             label: "Net revenue",
-            value: summary.revenue > 0 ? currency(summary.revenue, true) : "—",
-            delta: summary.previousRevenue > 0 ? percent(summary.revenueDelta) : "—",
+            value: summary.ytdRevenue > 0 ? currency(summary.ytdRevenue, true) : "—",
+            delta: summary.ytdPreviousRevenue > 0 ? percent(summary.ytdRevenueDelta) : "—",
             hint: rangeCopy[range],
             spark: sparkFor("revenue"),
             accent: "#2f7a54",
           },
           {
             label: "Average order",
-            value: state.orders.length > 0 ? currency(averageOrder, true) : "—",
+            value: summary.orderCount > 0 ? currency(summary.averageOrderValue, true) : "—",
             delta: "—",
-            hint: `${state.orders.length} orders in the ledger`,
+            hint: `${number(summary.orderCount)} orders in the ledger`,
             spark: sparkFor("revenue"),
             accent: "#4e7a8a",
           },
           {
             label: "Repeat customers",
-            value: state.customers.length > 0 ? `${repeatRate.toFixed(0)}%` : "—",
+            value: summary.orderCount > 0 ? `${summary.repeatCustomerRate.toFixed(0)}%` : "—",
             delta: "—",
-            hint: "Ordered more than once",
+            hint: `${number(summary.repeatCustomerCount)} ordered more than once`,
             spark: sparkFor("customers"),
             accent: "#c9a24b",
           },
           {
             label: "Live order value",
-            value: state.orders.length > 0 ? currency(liveRevenue, true) : "—",
+            value: summary.liveOrderValue > 0 ? currency(summary.liveOrderValue, true) : "—",
             delta: "—",
-            hint: "Current workspace",
-            spark: sparkFor("leads"),
+            hint: `${number(summary.liveOrderCount)} non-cancelled orders`,
+            spark: sparkFor("revenue"),
             accent: "#8a6bbe",
           },
         ].map((stat, index) => (
@@ -210,19 +196,19 @@ export default function ReportsPage() {
               <p className="eyebrow">Revenue trajectory</p>
               <div className="mt-1 flex items-end gap-2.5">
                 <h2 className="display text-[26px] leading-none text-ink tabular">
-                  {summary.revenue > 0 ? currency(summary.revenue) : "—"}
+                  {summary.ytdRevenue > 0 ? currency(summary.ytdRevenue) : "—"}
                 </h2>
-                {summary.previousRevenue > 0 ? (
+                {summary.ytdPreviousRevenue > 0 ? (
                   <span
                     className={cn(
                       "chip mb-0.5 ring-emerald/15",
-                      summary.revenueDelta >= 0
+                      summary.ytdRevenueDelta >= 0
                         ? "bg-emerald/10 text-emerald"
                         : "bg-clay/10 text-clay ring-clay/15",
                     )}
                   >
-                    {summary.revenueDelta >= 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
-                    {percent(summary.revenueDelta)}
+                    {summary.ytdRevenueDelta >= 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
+                    {percent(summary.ytdRevenueDelta)}
                   </span>
                 ) : (
                   <span className="chip mb-0.5 bg-paper text-muted ring-line">Awaiting comparison</span>

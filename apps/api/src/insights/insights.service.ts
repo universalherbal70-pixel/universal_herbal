@@ -3,6 +3,7 @@ import type { WorkspaceSetting } from "@prisma/client";
 import type {
   CategorySales,
   ChartPoint,
+  InsightsSummary,
   Kpi,
   MetricKey,
   MonthlyTarget,
@@ -205,9 +206,7 @@ export class InsightsService {
     });
   }
 
-  private async monthRevenue(offset: number): Promise<number> {
-    const start = startOfMonth(new Date(), offset);
-    const end = startOfMonth(new Date(), offset + 1);
+  private async periodRevenue(start: Date, end: Date): Promise<number> {
     const result = await this.prisma.order.aggregate({
       where: { status: { not: "cancelled" }, createdAt: { gte: start, lt: end } },
       _sum: { total: true },
@@ -215,29 +214,73 @@ export class InsightsService {
     return result._sum.total ?? 0;
   }
 
-  async summary() {
-    const [revenue, previousRevenue, activeCustomers, pipeline, won, lost, openOrders, lowStock, outstanding] =
-      await Promise.all([
-        this.monthRevenue(0),
-        this.monthRevenue(-1),
-        this.prisma.customer.count({ where: { status: { in: ["active", "vip", "new"] } } }),
-        this.prisma.lead.aggregate({
-          where: { stage: { notIn: ["won", "lost"] } },
-          _sum: { value: true },
-          _count: { _all: true },
-        }),
-        this.prisma.lead.count({ where: { stage: "won" } }),
-        this.prisma.lead.count({ where: { stage: "lost" } }),
-        this.prisma.order.count({ where: { status: { in: ["pending", "confirmed", "packed"] } } }),
-        this.prisma.product.count({ where: { status: "active", stock: { lte: 45 } } }),
-        this.prisma.payment.aggregate({
-          where: { status: { in: ["pending", "partial", "overdue"] } },
-          _sum: { amount: true },
-        }),
-      ]);
+  private async monthRevenue(offset: number): Promise<number> {
+    return this.periodRevenue(
+      startOfMonth(new Date(), offset),
+      startOfMonth(new Date(), offset + 1),
+    );
+  }
+
+  async summary(): Promise<InsightsSummary> {
+    const now = new Date();
+    const ytdStart = new Date(now.getFullYear(), 0, 1);
+    const ytdEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const previousYtdStart = new Date(now.getFullYear() - 1, 0, 1);
+    const previousYtdEnd = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate() + 1);
+
+    const [
+      revenue,
+      previousRevenue,
+      activeCustomers,
+      pipeline,
+      won,
+      lost,
+      openOrders,
+      lowStock,
+      outstanding,
+      ytdRevenue,
+      ytdPreviousRevenue,
+      orderStats,
+      repeatGroups,
+      totalCustomers,
+    ] = await Promise.all([
+      this.monthRevenue(0),
+      this.monthRevenue(-1),
+      this.prisma.customer.count({ where: { status: { in: ["active", "vip", "new"] } } }),
+      this.prisma.lead.aggregate({
+        where: { stage: { notIn: ["won", "lost"] } },
+        _sum: { value: true },
+        _count: { _all: true },
+      }),
+      this.prisma.lead.count({ where: { stage: "won" } }),
+      this.prisma.lead.count({ where: { stage: "lost" } }),
+      this.prisma.order.count({ where: { status: { in: ["pending", "confirmed", "packed"] } } }),
+      this.prisma.product.count({ where: { status: "active", stock: { lte: 45 } } }),
+      this.prisma.payment.aggregate({
+        where: { status: { in: ["pending", "partial", "overdue"] } },
+        _sum: { amount: true },
+      }),
+      this.periodRevenue(ytdStart, ytdEnd),
+      this.periodRevenue(previousYtdStart, previousYtdEnd),
+      this.prisma.order.aggregate({
+        where: { status: { not: "cancelled" } },
+        _sum: { total: true },
+        _avg: { total: true },
+        _count: { _all: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ["customerId"],
+        where: { status: { not: "cancelled" } },
+        _count: true,
+      }),
+      this.prisma.customer.count(),
+    ]);
 
     const conversion = won + lost === 0 ? 0 : (won / (won + lost)) * 100;
     const delta = previousRevenue === 0 ? 0 : ((revenue - previousRevenue) / previousRevenue) * 100;
+    const ytdDelta = ytdPreviousRevenue === 0 ? 0 : ((ytdRevenue - ytdPreviousRevenue) / ytdPreviousRevenue) * 100;
+    const repeatCustomerCount = repeatGroups.filter((group) => group._count > 1).length;
+    const repeatRate = totalCustomers === 0 ? 0 : (repeatCustomerCount / totalCustomers) * 100;
 
     return {
       revenue,
@@ -250,6 +293,15 @@ export class InsightsService {
       openOrders,
       lowStock,
       outstanding: outstanding._sum.amount ?? 0,
+      ytdRevenue,
+      ytdPreviousRevenue,
+      ytdRevenueDelta: Number(ytdDelta.toFixed(1)),
+      averageOrderValue: Math.round(orderStats._avg.total ?? 0),
+      orderCount: orderStats._count._all,
+      repeatCustomerRate: Number(repeatRate.toFixed(1)),
+      repeatCustomerCount,
+      liveOrderValue: orderStats._sum.total ?? 0,
+      liveOrderCount: orderStats._count._all,
     };
   }
 
