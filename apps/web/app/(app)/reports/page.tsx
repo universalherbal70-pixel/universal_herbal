@@ -140,7 +140,7 @@ export default function ReportsPage() {
           {
             label: "Net revenue",
             value: summary.ytdRevenue > 0 ? currency(summary.ytdRevenue, true) : "—",
-            delta: summary.ytdPreviousRevenue > 0 ? percent(summary.ytdRevenueDelta) : "—",
+            delta: percent(summary.ytdRevenueDelta, 0),
             hint: rangeCopy[range],
             spark: sparkFor("revenue"),
             accent: "#2f7a54",
@@ -149,7 +149,7 @@ export default function ReportsPage() {
           {
             label: "Average order",
             value: summary.orderCount > 0 ? currency(summary.averageOrderValue, true) : "—",
-            delta: "—",
+            delta: "0%",
             hint: `${number(summary.orderCount)} orders in the ledger`,
             spark: sparkFor("revenue"),
             accent: "#4e7a8a",
@@ -158,7 +158,7 @@ export default function ReportsPage() {
           {
             label: "Repeat customers",
             value: summary.orderCount > 0 ? `${summary.repeatCustomerRate.toFixed(0)}%` : "—",
-            delta: "—",
+            delta: "0%",
             hint: `${number(summary.repeatCustomerCount)} ordered more than once`,
             spark: sparkFor("customers"),
             accent: "#c9a24b",
@@ -167,7 +167,7 @@ export default function ReportsPage() {
           {
             label: "Live order value",
             value: summary.liveOrderValue > 0 ? currency(summary.liveOrderValue, true) : "—",
-            delta: "—",
+            delta: "0%",
             hint: `${number(summary.liveOrderCount)} non-cancelled orders`,
             spark: sparkFor("revenue"),
             accent: "#8a6bbe",
