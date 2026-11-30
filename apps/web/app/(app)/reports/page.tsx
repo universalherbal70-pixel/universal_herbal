@@ -178,7 +178,7 @@ export default function ReportsPage() {
           >
             <div className="flex items-start justify-between">
               <p className="eyebrow">{stat.label}</p>
-              <span className="chip bg-paper text-muted ring-line">{stat.delta}</span>
+              <span className="chip shrink-0 bg-emerald/10 text-emerald ring-emerald/15">{stat.delta}</span>
             </div>
             <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
             <div className="mt-2 flex items-end justify-between gap-2">
