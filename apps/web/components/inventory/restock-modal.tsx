@@ -7,26 +7,30 @@ import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
+import { warehouseLocation } from "@/lib/warehouses";
 
 interface RestockModalProps {
   open: boolean;
   onClose: () => void;
   productId?: string;
+  warehouse?: string;
 }
 
-export function RestockModal({ open, onClose, productId }: RestockModalProps) {
+export function RestockModal({ open, onClose, productId, warehouse }: RestockModalProps) {
   const { state, restock } = useCrm();
   const { toast } = useToast();
-  const [selectedId, setSelectedId] = useState(productId ?? state.products[0]?.id ?? "");
+  const products = state.products.filter((item) => !warehouse || warehouseLocation(item.warehouse) === warehouse);
+  const [selectedId, setSelectedId] = useState(productId ?? products[0]?.id ?? "");
   const [quantity, setQuantity] = useState("");
   const [reference, setReference] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const product = state.products.find((item) => item.id === selectedId);
+  const product = products.find((item) => item.id === selectedId);
   const nextStock = (product?.stock ?? 0) + (Number(quantity) || 0);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const parsed = restockSchema.safeParse({
       productId: selectedId,
       quantity: Number(quantity),
@@ -45,16 +49,19 @@ export function RestockModal({ open, onClose, productId }: RestockModalProps) {
     if (!product) return;
 
     setSaving(true);
-    window.setTimeout(() => {
-      restock(product.id, parsed.data.quantity, parsed.data.reference);
-      setSaving(false);
+    try {
+      await restock(product.id, parsed.data.quantity, parsed.data.reference);
       setErrors({});
       toast({
         title: "Stock received",
         description: `${parsed.data.quantity} × ${product.name} added to ${product.warehouse}.`,
       });
       onClose();
-    }, 450);
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Could not record stock." });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -64,13 +71,13 @@ export function RestockModal({ open, onClose, productId }: RestockModalProps) {
         if (!saving) onClose();
       }}
       title="Receive stock"
-      description="A fresh harvest arriving at the warehouse. Record it with care."
+      description={warehouse ? `Record incoming stock for ${warehouse}.` : "Record incoming stock at the product’s assigned warehouse."}
       footer={
         <>
-          <button type="button" onClick={onClose} className="btn-ghost">
+          <button type="button" onClick={onClose} disabled={saving} className="btn-ghost">
             Cancel
           </button>
-          <button type="button" onClick={submit} disabled={saving || !product} className="btn-primary">
+          <button type="button" onClick={() => void submit()} disabled={saving || !product} className="btn-primary">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
             {saving ? "Recording…" : "Record stock"}
           </button>
@@ -78,6 +85,7 @@ export function RestockModal({ open, onClose, productId }: RestockModalProps) {
       }
     >
       <div className="space-y-4">
+        {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
         <label className="block">
           <span className="label">Product</span>
           <select
@@ -85,7 +93,7 @@ export function RestockModal({ open, onClose, productId }: RestockModalProps) {
             onChange={(event) => setSelectedId(event.target.value)}
             className="select"
           >
-            {state.products.map((item) => (
+            {products.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name} · {item.stock} on hand
               </option>

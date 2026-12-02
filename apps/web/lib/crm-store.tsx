@@ -50,16 +50,22 @@ interface CrmContextValue {
   error: string | null;
   refresh: () => Promise<void>;
   addCustomer: (input: AddCustomerInput) => Promise<void>;
-  updateCustomer: (id: string, patch: Partial<Customer>) => Promise<void>;
+  updateCustomer: (id: string, patch: Partial<AddCustomerInput>) => Promise<void>;
+  deleteCustomer: (id: string) => Promise<void>;
   addLead: (input: AddLeadInput) => Promise<void>;
   moveLead: (id: string, stage: Lead["stage"]) => Promise<void>;
   updateLead: (id: string, patch: Partial<Lead>) => Promise<void>;
-  addOrder: (input: AddOrderInput) => Promise<void>;
-  updateOrderStatus: (id: string, status: Order["status"]) => Promise<void>;
-  markOrderPaid: (id: string) => Promise<void>;
-  addProduct: (product: Product) => Promise<void>;
+  deleteLead: (id: string) => Promise<void>;
+  addOrder: (input: AddOrderInput) => Promise<Order>;
+  editOrder: (id: string, patch: api.OrderChanges) => Promise<void>;
+  deleteOrder: (id: string) => Promise<void>;
+  updateOrderStatus: (id: string, status: Order["status"]) => Promise<boolean>;
+  markOrderPaid: (id: string) => Promise<boolean>;
+  addProduct: (product: api.NewProduct) => Promise<void>;
   updateProduct: (id: string, patch: Partial<Product>) => Promise<void>;
+  deleteProduct: (id: string) => Promise<Awaited<ReturnType<typeof api.deleteProduct>>>;
   restock: (productId: string, quantity: number, reference: string) => Promise<void>;
+  setStock: (productId: string, change: api.StockChange) => Promise<void>;
   updateSettings: (patch: Partial<WorkspaceSettings>) => Promise<void>;
   saveMetric: (key: MetricKey, points: WorkspaceCharts[MetricKey]) => Promise<void>;
   deleteMetric: (key: MetricKey) => Promise<void>;
@@ -170,29 +176,39 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 
   const addCustomer = useCallback(
     (input: AddCustomerInput) =>
-      guard(async () => {
+      run(async () => {
         const customer = await api.createCustomer(input);
         setState((current) => ({ ...current, customers: upsert(current.customers, customer) }));
       }),
-    [guard],
+    [run],
   );
 
   const updateCustomer = useCallback(
-    (id: string, patch: Partial<Customer>) =>
-      guard(async () => {
+    (id: string, patch: Partial<AddCustomerInput>) =>
+      run(async () => {
         const customer = await api.updateCustomer(id, patch);
         setState((current) => ({ ...current, customers: upsert(current.customers, customer) }));
       }),
-    [guard],
+    [run],
+  );
+
+  const deleteCustomer = useCallback(
+    (id: string) =>
+      run(async () => {
+        await api.deleteCustomer(id);
+        setState((current) => ({ ...current, customers: current.customers.filter((customer) => customer.id !== id) }));
+        await guard(loadWorkspace);
+      }),
+    [guard, loadWorkspace, run],
   );
 
   const addLead = useCallback(
     (input: AddLeadInput) =>
-      guard(async () => {
+      run(async () => {
         const lead = await api.createLead(input);
         setState((current) => ({ ...current, leads: upsert(current.leads, lead) }));
       }),
-    [guard],
+    [run],
   );
 
   const moveLead = useCallback(
@@ -206,87 +222,126 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 
   const updateLead = useCallback(
     (id: string, patch: Partial<Lead>) =>
-      guard(async () => {
+      run(async () => {
         const lead = await api.updateLead(id, patch);
         setState((current) => ({ ...current, leads: upsert(current.leads, lead) }));
+        if (patch.ownerId !== undefined) await guard(loadWorkspace);
       }),
-    [guard],
+    [guard, loadWorkspace, run],
+  );
+
+  const deleteLead = useCallback(
+    (id: string) =>
+      run(async () => {
+        await api.deleteLead(id);
+        setState((current) => ({ ...current, leads: current.leads.filter((lead) => lead.id !== id) }));
+        await guard(loadWorkspace);
+      }),
+    [guard, loadWorkspace, run],
   );
 
   const addOrder = useCallback(
     (input: AddOrderInput) =>
-      guard(async () => {
+      run(async () => {
         const order = await api.createOrder(input);
         setState((current) => ({ ...current, orders: upsert(current.orders, order) }));
-        await api.listProducts().then((products) => {
-          setState((current) => ({ ...current, products: products.data ?? [] }));
-        });
-        await api.listMovements().then((movements) => {
-          setState((current) => ({ ...current, movements: movements.data ?? [] }));
-        });
-        try {
-          const customer = await api.getCustomer(input.customerId);
-          setState((current) => ({ ...current, customers: upsert(current.customers, customer) }));
-        } catch {
-          /* The order still succeeded; ignore a stale customer lookup. */
-        }
+        await guard(loadWorkspace);
+        return order;
       }),
-    [guard],
+    [guard, loadWorkspace, run],
+  );
+
+  const editOrder = useCallback(
+    (id: string, patch: api.OrderChanges) =>
+      run(async () => {
+        const order = await api.updateOrder(id, patch);
+        setState((current) => ({ ...current, orders: upsert(current.orders, order) }));
+        await guard(loadWorkspace);
+      }),
+    [guard, loadWorkspace, run],
+  );
+
+  const deleteOrder = useCallback(
+    (id: string) =>
+      run(async () => {
+        await api.deleteOrder(id);
+        setState((current) => ({ ...current, orders: current.orders.filter((order) => order.id !== id) }));
+        await guard(loadWorkspace);
+      }),
+    [guard, loadWorkspace, run],
   );
 
   const updateOrderStatus = useCallback(
     (id: string, status: Order["status"]) =>
-      guard(async () => {
+      run(async () => {
         const order = await api.updateOrderStatus(id, status);
         setState((current) => ({ ...current, orders: upsert(current.orders, order) }));
-      }),
-    [guard],
+      }).then(() => true, () => false),
+    [run],
   );
 
   const markOrderPaid = useCallback(
     (id: string) =>
-      guard(async () => {
+      run(async () => {
         const payment = await api.getPaymentForOrder(id);
         if (!payment) throw new Error("No payment record was found for this order.");
         await api.payPayment(payment.id);
         const order = await api.getOrder(id);
         setState((current) => ({ ...current, orders: upsert(current.orders, order) }));
-      }),
-    [guard],
+      }).then(() => true, () => false),
+    [run],
   );
 
   const addProduct = useCallback(
-    (product: Product) =>
-      guard(async () => {
+    (product: api.NewProduct) =>
+      run(async () => {
         const created = await api.createProduct(product);
         setState((current) => ({ ...current, products: upsert(current.products, created) }));
       }),
-    [guard],
+    [run],
   );
 
   const updateProduct = useCallback(
     (id: string, patch: Partial<Product>) =>
-      guard(async () => {
+      run(async () => {
         const product = await api.updateProduct(id, patch);
         setState((current) => ({ ...current, products: upsert(current.products, product) }));
       }),
-    [guard],
+    [run],
+  );
+
+  const deleteProduct = useCallback(
+    (id: string) =>
+      run(async () => {
+        const result = await api.deleteProduct(id);
+        setState((current) => ({
+          ...current,
+          products: "archived" in result
+            ? current.products.map((product) => product.id === id ? { ...product, status: "archived" } : product)
+            : current.products.filter((product) => product.id !== id),
+        }));
+        await guard(loadWorkspace);
+        return result;
+      }),
+    [guard, loadWorkspace, run],
   );
 
   const restock = useCallback(
     (productId: string, quantity: number, reference: string) =>
-      guard(async () => {
+      run(async () => {
         const product = state.products.find((item) => item.id === productId);
         if (!product) throw new Error("Product not found.");
         const movement = await api.restockProduct(productId, quantity, product.warehouse, reference);
-        const updated = await api.getProduct(productId);
         setState((current) => ({
           ...current,
-          products: upsert(current.products, updated),
+          products: current.products.map((item) =>
+            item.id === productId ? { ...item, stock: item.stock + movement.quantity } : item,
+          ),
           movements: [movement, ...current.movements],
         }));
+        await guard(loadWorkspace);
       }),
-    [guard, state.products],
+    [guard, loadWorkspace, run, state.products],
   );
 
   const updateSettings = useCallback(
@@ -296,6 +351,20 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         setState((current) => ({ ...current, settings: saved }));
       }),
     [run],
+  );
+
+  const setStock = useCallback(
+    (id: string, change: api.StockChange) =>
+      run(async () => {
+        const { stock, movement } = await api.setProductStock(id, change);
+        setState((current) => ({
+          ...current,
+          products: current.products.map((product) => product.id === id ? { ...product, stock } : product),
+          movements: movement ? [movement, ...current.movements] : current.movements,
+        }));
+        await guard(loadWorkspace);
+      }),
+    [guard, loadWorkspace, run],
   );
 
   const saveMetric = useCallback(
@@ -339,15 +408,21 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       refresh: bootstrap,
       addCustomer,
       updateCustomer,
+      deleteCustomer,
       addLead,
       moveLead,
       updateLead,
+      deleteLead,
       addOrder,
+      editOrder,
+      deleteOrder,
       updateOrderStatus,
       markOrderPaid,
       addProduct,
       updateProduct,
+      deleteProduct,
       restock,
+      setStock,
       updateSettings,
       saveMetric,
       deleteMetric,
@@ -359,13 +434,19 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       addOrder,
       addProduct,
       bootstrap,
+      deleteCustomer,
+      deleteLead,
       deleteMetric,
+      deleteOrder,
+      deleteProduct,
+      editOrder,
       error,
       hydrated,
       markOrderPaid,
       moveLead,
       reloadWorkspace,
       restock,
+      setStock,
       saveMetric,
       state,
       updateCustomer,

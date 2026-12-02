@@ -1,8 +1,18 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Fraunces, Manrope } from "next/font/google";
 import { CrmProvider } from "@/lib/crm-store";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
+
+const layoutModeScript = `
+(function () {
+  var root = document.documentElement;
+  var dpr = window.devicePixelRatio || 1;
+  root.dataset.baseDpr = String(dpr);
+  root.dataset.layout = window.innerWidth >= 1024 ? "desktop" : "compact";
+})();
+`;
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -39,9 +49,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-scroll-behavior="smooth"
+      suppressHydrationWarning
       className={`${manrope.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="relative min-h-full">
+        <Script
+          id="app-layout-mode"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: layoutModeScript }}
+        />
         <ToastProvider>
           <CrmProvider>{children}</CrmProvider>
         </ToastProvider>

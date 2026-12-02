@@ -76,11 +76,11 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
-  private async add<T>(name: string, jobName: string, data: T): Promise<string> {
+  private async add<T>(name: string, jobName: string, data: T, delay = 0): Promise<string> {
     try {
       const queue = this.getQueue(name);
       await this.waitUntilReady(queue);
-      const job = await queue.add(jobName, data, DEFAULT_OPTIONS);
+      const job = await queue.add(jobName, data, { delay });
       return String(job.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -91,8 +91,8 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
-  enqueueNotification(data: NotificationJobData) {
-    return this.add(QUEUE_NAMES.notifications, "deliver", data);
+  enqueueNotification(data: NotificationJobData, delay?: number) {
+    return this.add(QUEUE_NAMES.notifications, "deliver", data, delay);
   }
 
   enqueueImport(data: ImportJobData) {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -32,6 +33,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AddLeadModal } from "@/components/leads/add-lead-modal";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { leadSourceLabels } from "@/lib/lead-sources";
 
 const boardStages: Array<{ id: LeadStage; label: string; accent: string }> = [
   ...leadStages.map((stage) => ({ id: stage.id as LeadStage, label: stage.label, accent: stage.accent })),
@@ -49,18 +51,45 @@ const sourceIcons: Record<LeadSource, React.ReactNode> = {
 };
 
 export default function LeadsPage() {
-  const { state, moveLead, updateLead } = useCrm();
+  return (
+    <Suspense fallback={<PageHeader eyebrow="Opportunities" title="Leads" />}>
+      <LeadsBoard />
+    </Suspense>
+  );
+}
+
+function LeadsBoard() {
+  const searchParams = useSearchParams();
+  const requestedSource = searchParams.get("source");
+  const source = requestedSource && Object.hasOwn(leadSourceLabels, requestedSource)
+    ? requestedSource
+    : "all";
+  const { state, user, moveLead, updateLead, deleteLead } = useCrm();
+  const isAdmin = user?.role === "admin";
   const team = state.insights.team;
   const { toast } = useToast();
   const [search, setSearch] = useState("");
-  const [source, setSource] = useState<"all" | LeadSource>("all");
   const [owner, setOwner] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [defaultStage, setDefaultStage] = useState<LeadStage>("new");
   const [selected, setSelected] = useState<Lead | null>(null);
+  const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<LeadStage | null>(null);
   const [note, setNote] = useState("");
+
+  const setSource = (value: string) => {
+    const url = new URL(window.location.href);
+    if (value === "all") {
+      url.searchParams.delete("source");
+    } else {
+      url.searchParams.set("source", value);
+    }
+    window.history.replaceState(null, "", url);
+  };
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -109,22 +138,45 @@ export default function LeadsPage() {
     }
   };
 
-  const moveSelected = (stage: LeadStage) => {
+  const moveSelected = async (stage: LeadStage) => {
     if (!selected) return;
-    updateLead(selected.id, { stage });
-    setSelected({ ...selected, stage });
-    toast({ title: `Moved to ${leadStageLabels[stage]}`, description: selected.name });
+    try {
+      await updateLead(selected.id, { stage });
+      setSelected((current) => current?.id === selected.id ? { ...current, stage } : current);
+      toast({ title: `Moved to ${leadStageLabels[stage]}`, description: selected.name });
+    } catch (caught) {
+      toast({ title: "Could not move lead", description: caught instanceof Error ? caught.message : undefined, tone: "error" });
+    }
   };
 
-  const addNote = () => {
+  const addNote = async () => {
     if (!selected || !note.trim()) return;
     const stamped = `${note.trim()} · ${formatDateValue(new Date())}`;
-    updateLead(selected.id, {
-      notes: selected.notes ? `${selected.notes}\n\n${stamped}` : stamped,
-    });
-    setSelected({ ...selected, notes: selected.notes ? `${selected.notes}\n\n${stamped}` : stamped });
-    setNote("");
-    toast({ title: "Note saved", description: "Keep the story moving." });
+    const notes = selected.notes ? `${selected.notes}\n\n${stamped}` : stamped;
+    try {
+      await updateLead(selected.id, { notes });
+      setSelected((current) => current?.id === selected.id ? { ...current, notes } : current);
+      setNote("");
+      toast({ title: "Note saved" });
+    } catch (caught) {
+      toast({ title: "Could not save note", description: caught instanceof Error ? caught.message : undefined, tone: "error" });
+    }
+  };
+
+  const removeSelected = async () => {
+    if (!isAdmin || !selected || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await deleteLead(selected.id);
+      toast({ title: "Lead deleted", description: selected.name });
+      setSelected(null);
+      setDeleteOpen(false);
+    } catch (caught) {
+      setDeleteError(caught instanceof Error ? caught.message : "Could not delete the lead.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -189,15 +241,11 @@ export default function LeadsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select value={source} onChange={(event) => setSource(event.target.value as typeof source)} className="select w-auto py-2 text-[11.5px]">
+          <select aria-label="Lead source" value={source} onChange={(event) => setSource(event.target.value)} className="select w-auto py-2 text-[11.5px]">
             <option value="all">All sources</option>
-            <option value="website">Website</option>
-            <option value="referral">Referral</option>
-            <option value="instagram">Instagram</option>
-            <option value="expo">Expo</option>
-            <option value="whatsapp">WhatsApp</option>
-            <option value="cold-call">Cold call</option>
-            <option value="marketplace">Marketplace</option>
+            {Object.entries(leadSourceLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
           <select value={owner} onChange={(event) => setOwner(event.target.value)} className="select w-auto py-2 text-[11.5px]">
             <option value="all">All owners</option>
@@ -257,7 +305,7 @@ export default function LeadsPage() {
               <div className="scroll-thin flex-1 space-y-2 overflow-y-auto pr-0.5" style={{ maxHeight: 580 }}>
                 <AnimatePresence initial={false}>
                   {stageLeads.map((lead) => {
-                    const ownerMember = team.find((member) => member.id === lead.ownerId) ?? team[0];
+                    const ownerMember = team.find((member) => member.id === lead.ownerId);
                     return (
                       <motion.article
                         layout
@@ -313,10 +361,14 @@ export default function LeadsPage() {
                           <span className="tabular">{lead.probability}% likely</span>
                         </div>
                         <div className="mt-2 flex items-center justify-between border-t border-line/50 pt-2">
-                          <span className="flex items-center gap-1.5">
-                            <Avatar initials={ownerMember.initials} name={ownerMember.name} accent={ownerMember.avatarColor} size="xs" />
-                            <span className="text-[9px] text-muted">{ownerMember.name.split(" ")[0]}</span>
-                          </span>
+                          {ownerMember ? (
+                            <span className="flex items-center gap-1.5">
+                              <Avatar initials={ownerMember.initials} name={ownerMember.name} accent={ownerMember.avatarColor} size="xs" />
+                              <span className="text-[9px] text-muted">{ownerMember.name.split(" ")[0]}</span>
+                            </span>
+                          ) : (
+                            <span className="text-[9px] text-muted">{lead.ownerId ? "Owner unavailable" : "Unassigned"}</span>
+                          )}
                           <span className="flex items-center gap-1 text-[9px] font-semibold text-muted">
                             <Mail className="size-2.5" /> {lead.email.split("@")[0]}
                           </span>
@@ -380,16 +432,29 @@ export default function LeadsPage() {
       </div>
 
       <AddLeadModal open={addOpen} onClose={() => setAddOpen(false)} defaultStage={defaultStage} />
+      {isAdmin && editingLead ? <AddLeadModal open lead={editingLead} onClose={() => setEditingLead(null)} /> : null}
 
       <Modal
-        open={Boolean(selected)}
+        open={Boolean(selected) && !deleteOpen}
         onClose={() => setSelected(null)}
         title={selected?.name ?? "Lead"}
         description={selected?.company}
         size="md"
         footer={
           selected ? (
-            <>
+            <div className="flex flex-wrap justify-end gap-2">
+              {isAdmin ? (
+                <>
+                  <button type="button" className="btn-secondary" onClick={() => {
+                    setEditingLead(selected);
+                    setSelected(null);
+                  }}>Edit lead</button>
+                  <button type="button" className="btn-secondary text-clay" onClick={() => {
+                    setDeleteError("");
+                    setDeleteOpen(true);
+                  }}>Delete lead</button>
+                </>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
@@ -403,7 +468,7 @@ export default function LeadsPage() {
               <button type="button" onClick={() => moveSelected("won")} className="btn-primary text-[11.5px]">
                 <Sparkles className="size-3.5" /> Mark won
               </button>
-            </>
+            </div>
           ) : null
         }
       >
@@ -489,6 +554,27 @@ export default function LeadsPage() {
           </div>
         ) : null}
       </Modal>
+
+      {isAdmin && selected && deleteOpen ? (
+        <Modal
+          open
+          size="sm"
+          title="Delete lead?"
+          description={selected.name}
+          onClose={() => { if (!deleting) setDeleteOpen(false); }}
+          footer={
+            <>
+              <button type="button" className="btn-secondary" disabled={deleting} onClick={() => setDeleteOpen(false)}>Cancel</button>
+              <button type="button" className="btn-secondary text-clay" disabled={deleting} onClick={() => void removeSelected()}>
+                {deleting ? "Deleting…" : "Delete lead"}
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-muted">This permanently removes the lead and its notes from the pipeline.</p>
+          {deleteError ? <p role="alert" className="mt-2 text-sm text-clay">{deleteError}</p> : null}
+        </Modal>
+      ) : null}
 
       {filtered.length === 0 ? (
         <div className="hidden">

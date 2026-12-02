@@ -46,8 +46,6 @@ export function NewOrderModal({ open, onClose }: NewOrderModalProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const selectedCustomer = state.customers.find((customer) => customer.id === customerId);
-
   const totals = useMemo(() => {
     const subtotal = lines.reduce((sum, line) => {
       const product = state.products.find((item) => item.id === line.productId);
@@ -95,7 +93,8 @@ export function NewOrderModal({ open, onClose }: NewOrderModalProps) {
     onClose();
   };
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const parsed = orderSchema.safeParse({
       customerId,
       items: lines,
@@ -115,19 +114,22 @@ export function NewOrderModal({ open, onClose }: NewOrderModalProps) {
     }
 
     setSaving(true);
-    window.setTimeout(() => {
-      addOrder(parsed.data);
-      setSaving(false);
+    try {
+      const order = await addOrder(parsed.data);
       setErrors({});
       setLines([]);
       setDiscount("0");
       setNote("");
       toast({
         title: "Order placed",
-        description: `${selectedCustomer?.name ?? "Customer"} · ${currency(totals.total)} · stock updated.`,
+        description: `${order.customerName} · ${currency(order.total)}`,
       });
       onClose();
-    }, 500);
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Could not place the order." });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -142,7 +144,7 @@ export function NewOrderModal({ open, onClose }: NewOrderModalProps) {
           <button type="button" onClick={close} className="btn-ghost">
             Cancel
           </button>
-          <button type="button" onClick={submit} disabled={saving || lines.length === 0} className="btn-primary">
+          <button type="button" onClick={() => void submit()} disabled={saving || lines.length === 0} className="btn-primary">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
             {saving ? "Placing…" : `Place order · ${currency(totals.total)}`}
           </button>
@@ -150,6 +152,7 @@ export function NewOrderModal({ open, onClose }: NewOrderModalProps) {
       }
     >
       <div className="space-y-4">
+        {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="label">Customer</span>
@@ -190,7 +193,7 @@ export function NewOrderModal({ open, onClose }: NewOrderModalProps) {
           {errors.items ? <p className="mt-1 text-[10.5px] font-medium text-clay">{errors.items}</p> : null}
 
           <div className="mt-2 max-h-[210px] overflow-y-auto rounded-2xl border border-line/70 scroll-thin">
-            {state.products.map((product) => {
+            {state.products.filter((product) => product.status !== "archived").map((product) => {
               const line = lines.find((item) => item.productId === product.id);
               const outOfStock = product.stock === 0;
               return (

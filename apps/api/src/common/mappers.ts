@@ -7,6 +7,7 @@ import type {
   Order as OrderRow,
   Payment as PaymentRow,
   Product as ProductRow,
+  Prisma,
   User as UserRow,
 } from "@prisma/client";
 
@@ -28,7 +29,12 @@ export const mapUser = (row: UserRow): User => ({
   lastActiveAt: row.lastActiveAt.toISOString(),
 });
 
-export const mapCustomer = (row: CustomerRow): Customer => ({
+export const customerOrderHistory = {
+  _count: { select: { orders: true } },
+  orders: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
+} satisfies Prisma.CustomerInclude;
+
+export const mapCustomer = (row: Prisma.CustomerGetPayload<{ include: typeof customerOrderHistory }>): Customer => ({
   id: row.id,
   name: row.name,
   company: row.company ?? undefined,
@@ -46,8 +52,8 @@ export const mapCustomer = (row: CustomerRow): Customer => ({
     country: row.country,
   },
   lifetimeValue: row.lifetimeValue,
-  ordersCount: row.ordersCount,
-  lastOrderAt: iso(row.lastOrderAt),
+  ordersCount: row._count.orders,
+  lastOrderAt: iso(row.orders[0]?.createdAt),
   createdAt: row.createdAt.toISOString(),
   ownerId: row.ownerId ?? "",
   tags: row.tags,

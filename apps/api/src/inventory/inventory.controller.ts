@@ -1,12 +1,13 @@
-import { Body, Controller, Get, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
-import { AdjustStockDto, RestockDto } from "./dto/inventory.dto";
+import { UsersService } from "../users/users.service";
+import { AdjustStockDto, RestockDto, SetStockDto } from "./dto/inventory.dto";
 import { InventoryService, type MovementQuery } from "./inventory.service";
 
 @Controller("inventory")
 export class InventoryController {
-  constructor(private readonly inventory: InventoryService) {}
+  constructor(private readonly inventory: InventoryService, private readonly users: UsersService) {}
 
   @Get()
   overview() {
@@ -19,12 +20,20 @@ export class InventoryController {
   }
 
   @Post("restock")
-  restock(@Body() dto: RestockDto, @CurrentUser() user: SessionUser) {
+  async restock(@Body() dto: RestockDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.inventory.restock(dto, user.name);
   }
 
   @Post("adjust")
-  adjust(@Body() dto: AdjustStockDto, @CurrentUser() user: SessionUser) {
+  async adjust(@Body() dto: AdjustStockDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.inventory.adjust(dto, user.name);
+  }
+
+  @Patch(":id/stock")
+  async setStock(@Param("id") id: string, @Body() dto: SetStockDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.inventory.setStock(id, dto, user.name);
   }
 }

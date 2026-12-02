@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowUpRight,
   Boxes,
-  Check,
   Download,
   FlaskConical,
   Leaf,
   Package,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -35,14 +36,27 @@ import { cn, downloadCsv } from "@/lib/utils";
 type SortKey = "bestselling" | "price" | "stock" | "name";
 
 export default function ProductsPage() {
-  const { state, restock } = useCrm();
+  return <Suspense fallback={<PageHeader eyebrow="Catalogue" title="Products" />}><ProductCatalogue /></Suspense>;
+}
+
+function ProductCatalogue() {
+  const initialSearch = useSearchParams().get("search") ?? "";
+  return <ProductsContent key={initialSearch} initialSearch={initialSearch} />;
+}
+
+function ProductsContent({ initialSearch }: { initialSearch: string }) {
+  const { state, user, deleteProduct } = useCrm();
+  const isAdmin = user?.role === "admin";
   const { toast } = useToast();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState("all");
   const [sort, setSort] = useState<SortKey>("bestselling");
   const [addOpen, setAddOpen] = useState(false);
   const [selected, setSelected] = useState<Product | null>(null);
-  const [restockQty, setRestockQty] = useState("");
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const stats = useMemo(() => {
     const active = state.products.filter((product) => product.status === "active");
@@ -78,7 +92,7 @@ export default function ProductsPage() {
             .toLowerCase()
             .includes(term);
         const matchesCategory = category === "all" || product.category === category;
-        return matchesSearch && matchesCategory;
+        return product.status !== "archived" && matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
         if (sort === "price") return b.price - a.price;
@@ -90,6 +104,32 @@ export default function ProductsPage() {
 
   const selectedLive = selected ? state.products.find((product) => product.id === selected.id) : null;
   const activeCategory = productCategories.find((item) => item.id === category);
+
+  const closeDetails = () => {
+    if (deleting) return;
+    setSelected(null);
+    setConfirmDelete(false);
+    setDeleteError("");
+  };
+
+  const removeSelected = async () => {
+    if (!isAdmin || !selectedLive || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const result = await deleteProduct(selectedLive.id);
+      toast({
+        title: "archived" in result ? "Product archived" : "Product deleted",
+        description: selectedLive.name,
+      });
+      setSelected(null);
+      setConfirmDelete(false);
+    } catch (caught) {
+      setDeleteError(caught instanceof Error ? caught.message : "Could not delete this product.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const exportCsv = () => {
     const header = [
@@ -139,9 +179,9 @@ export default function ProductsPage() {
             >
               <Download className="size-3.5" /> Export
             </button>
-            <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
+            {isAdmin ? <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
               <Plus className="size-3.5" /> Add product
-            </button>
+            </button> : null}
           </>
         }
       />
@@ -311,7 +351,7 @@ export default function ProductsPage() {
                       </div>
                     </div>
                   </button>
-                  <div className="flex items-center justify-between border-t border-line/60 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 px-4 py-3">
                     <span className="text-[9.5px] font-semibold text-muted">{product.sku} · {product.warehouse}</span>
                     <button
                       type="button"
@@ -349,40 +389,62 @@ export default function ProductsPage() {
         </Link>
       </div>
 
-      <AddProductModal open={addOpen} onClose={() => setAddOpen(false)} />
+      {isAdmin && (addOpen || editingProduct) ? (
+        <AddProductModal open product={editingProduct ?? undefined} onClose={() => {
+          setAddOpen(false);
+          setEditingProduct(null);
+        }} />
+      ) : null}
 
       <Modal
         open={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        title={selected?.name ?? "Product"}
-        description={selected?.botanicalName}
-        size="lg"
+        onClose={closeDetails}
+        title={confirmDelete ? "Delete product?" : selected?.name ?? "Product"}
+        description={confirmDelete ? selected?.name : selected?.botanicalName}
+        size={confirmDelete ? "sm" : "lg"}
         footer={
-          selectedLive ? (
+          confirmDelete && isAdmin ? (
             <>
-              <Link href="/inventory" className="btn-secondary text-[11.5px]">
-                <Boxes className="size-3.5" /> Open inventory
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  const quantity = Number(restockQty) || 0;
-                  if (quantity <= 0) return;
-                  restock(selectedLive.id, quantity, `PO-${Date.now().toString().slice(-4)}`);
-                  toast({
-                    title: "Stock added",
-                    description: `${quantity} units of ${selectedLive.name} added to ${selectedLive.warehouse}.`,
-                  });
-                }}
-                className="btn-primary text-[11.5px]"
-              >
-                <Check className="size-3.5" /> Restock{restockQty ? ` +${restockQty}` : ""}
+              <button type="button" disabled={deleting} className="btn-secondary" onClick={() => {
+                setConfirmDelete(false);
+                setDeleteError("");
+              }}>Cancel</button>
+              <button type="button" disabled={deleting} className="btn-secondary text-clay" onClick={() => void removeSelected()}>
+                {deleting ? "Removing…" : "Delete product"}
               </button>
             </>
+          ) : selectedLive ? (
+            <div className="flex w-full flex-wrap justify-end gap-2">
+              <Link href={{ pathname: "/inventory", query: { search: selectedLive.sku } }} className="btn-secondary text-[11.5px]">
+                <Boxes className="size-3.5" /> Open inventory
+              </Link>
+              {isAdmin ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(null);
+                      setEditingProduct(selectedLive);
+                    }}
+                    className="btn-primary text-[11.5px]"
+                  >
+                    <Pencil className="size-3.5" /> Edit product
+                  </button>
+                  <button type="button" onClick={() => setConfirmDelete(true)} className="btn-secondary text-[11.5px] text-clay">
+                    Delete product
+                  </button>
+                </div>
+              ) : null}
+            </div>
           ) : null
         }
       >
-        {selectedLive ? (
+        {confirmDelete && isAdmin ? (
+          <div className="space-y-3 text-sm text-muted">
+            <p>This removes the product from the catalogue. Products linked to orders are archived to preserve order history.</p>
+            {deleteError ? <p role="alert" className="text-clay">{deleteError}</p> : null}
+          </div>
+        ) : selectedLive ? (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
               <ProductArt name={selectedLive.name} accent={selectedLive.accent} className="h-[180px] rounded-2xl" />
@@ -417,35 +479,6 @@ export default function ProductsPage() {
               ))}
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-line/70 p-3">
-              <div>
-                <p className="text-[11.5px] font-bold text-ink">Receive stock</p>
-                <p className="text-[10.5px] text-muted">Add units to {selectedLive.warehouse}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {[25, 50, 100].map((quantity) => (
-                  <button
-                    key={quantity}
-                    type="button"
-                    onClick={() => setRestockQty(String(quantity))}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition",
-                      restockQty === String(quantity)
-                        ? "border-forest bg-forest text-cream"
-                        : "border-line text-muted hover:border-emerald/30",
-                    )}
-                  >
-                    {quantity}
-                  </button>
-                ))}
-                <input
-                  value={restockQty}
-                  onChange={(event) => setRestockQty(event.target.value.replace(/\D/g, ""))}
-                  className="input w-16 py-1.5 text-center text-[11px]"
-                  aria-label="Restock quantity"
-                />
-              </div>
-            </div>
           </div>
         ) : null}
       </Modal>

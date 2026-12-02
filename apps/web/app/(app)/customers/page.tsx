@@ -23,13 +23,15 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AddCustomerModal } from "@/components/customers/add-customer-modal";
+import { CustomerActions } from "@/components/customers/customer-actions";
 import { useToast } from "@/components/ui/toast";
 import { downloadCsv, timeAgoWithReference } from "@/lib/utils";
 
 type SortKey = "recent" | "ltv" | "name" | "orders";
 
 export default function CustomersPage() {
-  const { state } = useCrm();
+  const { state, user } = useCrm();
+  const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -222,9 +224,10 @@ export default function CustomersPage() {
                     <th>Type</th>
                     <th>Status</th>
                     <th>Location</th>
-                    <th>Orders</th>
+                    <th>Orders placed</th>
                     <th>Lifetime value</th>
                     <th>Last order</th>
+                    {isAdmin ? <th scope="col">Actions</th> : null}
                     <th />
                   </tr>
                 </thead>
@@ -256,13 +259,14 @@ export default function CustomersPage() {
                           <MapPin className="size-3 text-muted/70" /> {customer.city}
                         </span>
                       </td>
-                      <td className="tabular">{customer.ordersCount}</td>
+                      <td className="font-semibold text-ink tabular">{customer.ordersCount}</td>
                       <td className="font-bold text-ink tabular">{currency(customer.lifetimeValue)}</td>
                       <td className="text-[11px] text-muted">
                         {customer.lastOrderAt
                           ? timeAgoWithReference(customer.lastOrderAt, state.insights.now)
                           : "No orders yet"}
                       </td>
+                      {isAdmin ? <td><CustomerActions customer={customer} /></td> : null}
                       <td>
                         <Link href={`/customers/${customer.id}`} className="icon-btn size-7" aria-label={`Open ${customer.name}`}>
                           <ArrowUpRight className="size-3.5" />
@@ -276,11 +280,11 @@ export default function CustomersPage() {
 
             <div className="grid gap-2.5 p-3 md:hidden">
               {customers.map((customer) => (
-                <Link
+                <div
                   key={customer.id}
-                  href={`/customers/${customer.id}`}
-                  className="rounded-2xl border border-line/70 bg-surface p-3.5 transition active:scale-[0.995]"
+                  className="rounded-2xl border border-line/70 bg-surface p-3.5"
                 >
+                  <Link href={`/customers/${customer.id}`} className="block">
                   <div className="flex items-start gap-3">
                     <Avatar initials={customer.initials} name={customer.name} accent={customer.accent} size="md" />
                     <div className="min-w-0 flex-1">
@@ -298,11 +302,14 @@ export default function CustomersPage() {
                         <span className="font-bold text-ink tabular">{currency(customer.lifetimeValue)}</span>
                       </div>
                       <p className="mt-1.5 text-[9.5px] text-muted/80">
-                        {customer.ordersCount} orders · last {customer.lastOrderAt ? formatDate(customer.lastOrderAt) : "—"}
+                        <span className="font-semibold text-ink">{customer.ordersCount} {customer.ordersCount === 1 ? "order" : "orders"}</span>
+                        {customer.lastOrderAt ? ` · last ${formatDate(customer.lastOrderAt)}` : ""}
                       </p>
                     </div>
                   </div>
-                </Link>
+                  </Link>
+                  {isAdmin ? <div className="mt-3 border-t border-line/70 pt-3"><CustomerActions customer={customer} /></div> : null}
+                </div>
               ))}
             </div>
           </>

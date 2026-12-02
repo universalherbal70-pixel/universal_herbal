@@ -54,7 +54,7 @@ export class LeadsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.lead.findMany({
         where,
-        orderBy: { [sort]: direction },
+        orderBy: [{ [sort]: direction }, { id: "asc" }],
         skip,
         take,
       }),
@@ -140,6 +140,7 @@ export class LeadsService {
       where: { id },
       data: {
         ...dto,
+        ...(dto.ownerId === "" ? { ownerId: null } : {}),
         ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
         ...(dto.expectedCloseAt ? { expectedCloseAt: new Date(dto.expectedCloseAt) } : {}),
         ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
@@ -149,8 +150,8 @@ export class LeadsService {
   }
 
   async remove(id: string) {
-    await this.findOne(id);
-    await this.prisma.lead.delete({ where: { id } });
+    const result = await this.prisma.lead.deleteMany({ where: { id } });
+    if (!result.count) throw new NotFoundException("Lead not found");
     return { id, deleted: true };
   }
 }

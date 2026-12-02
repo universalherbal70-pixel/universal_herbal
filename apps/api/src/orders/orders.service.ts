@@ -19,6 +19,8 @@ const TAX_RATE = 0.05;
 const FREE_SHIPPING = 2500;
 const STANDARD_SHIPPING = 120;
 const SORTS = new Set(["createdAt", "total", "expectedAt", "number"]);
+const hasPaymentHistory = (status: string | undefined) =>
+  status === "paid" || status === "partial" || status === "refunded";
 
 const withRelations = {
   customer: true,
@@ -135,6 +137,7 @@ export class OrdersService {
     const lines = dto.items.map((item) => {
       const product = products.find((row) => row.id === item.productId);
       if (!product) throw new BadRequestException(`Product ${item.productId} was not found`);
+      if (product.status === "archived") throw new BadRequestException(`${product.name} is archived`);
       if (product.stock < item.quantity) {
         throw new BadRequestException(`Only ${product.stock} units of ${product.name} are in stock`);
       }
@@ -194,13 +197,14 @@ export class OrdersService {
       });
 
       for (const line of lines) {
-        await tx.product.update({
-          where: { id: line.product.id },
+        const stock = await tx.product.updateMany({
+          where: { id: line.product.id, status: { not: "archived" }, stock: { gte: line.quantity } },
           data: {
             stock: { decrement: line.quantity },
             soldThisMonth: { increment: line.quantity },
           },
         });
+        if (!stock.count) throw new BadRequestException(`${line.product.name} is unavailable in the requested quantity`);
         await tx.inventoryMovement.create({
           data: {
             productId: line.product.id,
@@ -231,35 +235,40 @@ export class OrdersService {
   }
 
   async update(id: string, dto: UpdateOrderDto): Promise<Order> {
-    const existing = await this.prisma.order.findUnique({
-      where: { id },
-      include: { items: true, payment: true },
-    });
-    if (!existing) throw new NotFoundException("Order not found");
-
-    if (existing.status === "cancelled" && dto.status && dto.status !== "cancelled") {
-      throw new BadRequestException("A cancelled order cannot be reopened — create a new order");
-    }
-
-    let nextStatus = dto.status ?? existing.status;
-    let paymentStatus = dto.paymentStatus ?? existing.paymentStatus;
-    let paidAt = existing.payment?.paidAt ?? null;
-    const isCancelling = dto.status === "cancelled" && existing.status !== "cancelled";
-    const isDelivered = dto.status === "delivered" && existing.status !== "delivered";
-
-    if (isCancelling) {
-      paymentStatus = existing.paymentStatus === "paid" ? "refunded" : "pending";
-    }
-    if (isDelivered && existing.paymentMethod === "cod" && paymentStatus !== "paid") {
-      paymentStatus = "paid";
-      paidAt = new Date();
-    }
-    if (paymentStatus === "paid" && !paidAt) paidAt = new Date();
-    if (paymentStatus !== "paid" && paymentStatus !== "partial") paidAt = null;
-    nextStatus = dto.status ?? existing.status;
-
     const order = await this.prisma.$transaction(async (tx) => {
-      const discount = dto.discount ?? existing.discount;
+      const existing = await tx.order.findUnique({
+        where: { id },
+        include: { items: true, payment: true },
+      });
+      if (!existing) throw new NotFoundException("Order not found");
+
+      if (existing.status === "cancelled" && dto.status && dto.status !== "cancelled") {
+        throw new BadRequestException("A cancelled order cannot be reopened — create a new order");
+      }
+      if ([existing.paymentStatus, existing.payment?.status].some(hasPaymentHistory)
+          && ((dto.discount !== undefined && dto.discount !== existing.discount)
+            || (dto.paymentMethod !== undefined && dto.paymentMethod !== existing.paymentMethod))) {
+        throw new BadRequestException("Discount and payment method cannot be changed after payment is recorded");
+      }
+
+      const nextStatus = dto.status ?? existing.status;
+      let paymentStatus = dto.paymentStatus ?? existing.paymentStatus;
+      let paidAt = existing.payment?.paidAt ?? null;
+      const isCancelling = dto.status === "cancelled" && existing.status !== "cancelled";
+      const isDelivered = dto.status === "delivered" && existing.status !== "delivered";
+
+      if (isCancelling) {
+        if (existing.paymentStatus === "paid") paymentStatus = "refunded";
+        else if (!hasPaymentHistory(existing.paymentStatus)) paymentStatus = "pending";
+      }
+      if (isDelivered && (dto.paymentMethod ?? existing.paymentMethod) === "cod" && paymentStatus !== "paid") {
+        paymentStatus = "paid";
+        paidAt = new Date();
+      }
+      if (paymentStatus === "paid" && !paidAt) paidAt = new Date();
+      if (paymentStatus !== "paid" && paymentStatus !== "partial") paidAt = null;
+
+      const discount = Math.min(dto.discount ?? existing.discount, existing.subtotal + existing.tax + existing.shipping);
       const total = existing.subtotal + existing.tax + existing.shipping - discount;
 
       const updated = await tx.order.update({
@@ -278,9 +287,10 @@ export class OrdersService {
 
       if (isCancelling) {
         for (const item of existing.items) {
-          await tx.product.update({
+          const product = await tx.product.update({
             where: { id: item.productId },
             data: { stock: { increment: item.quantity } },
+            select: { warehouse: true },
           });
           await tx.inventoryMovement.create({
             data: {
@@ -288,7 +298,7 @@ export class OrdersService {
               type: "in",
               quantity: item.quantity,
               reference: `${existing.number} cancelled`,
-              warehouse: "Pune — Main",
+              warehouse: product.warehouse,
               createdBy: "API",
             },
           });
@@ -315,18 +325,49 @@ export class OrdersService {
       }
 
       return updated;
-    });
+    }, { isolationLevel: "Serializable" });
 
     return mapOrder(order);
   }
 
   async remove(id: string) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
-    if (!order) throw new NotFoundException("Order not found");
-    if (!["pending", "cancelled"].includes(order.status)) {
-      throw new BadRequestException("Only pending or cancelled orders can be deleted");
-    }
-    await this.prisma.order.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        include: { items: true, payment: true },
+      });
+      if (!order) throw new NotFoundException("Order not found");
+      if (!["pending", "cancelled"].includes(order.status)) {
+        throw new BadRequestException("Only pending or cancelled orders can be deleted");
+      }
+      const paymentStatuses = [order.paymentStatus, order.payment?.status];
+      if (paymentStatuses.some(hasPaymentHistory)) {
+        throw new BadRequestException("Orders with payment history cannot be deleted");
+      }
+      if (order.status === "pending") {
+        for (const item of order.items) {
+          const product = await tx.product.findUniqueOrThrow({ where: { id: item.productId } });
+          await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              stock: { increment: item.quantity },
+              soldThisMonth: { decrement: Math.min(product.soldThisMonth, item.quantity) },
+            },
+          });
+          await tx.inventoryMovement.create({
+            data: {
+              productId: item.productId,
+              type: "in",
+              quantity: item.quantity,
+              reference: `${order.number} deleted`,
+              warehouse: product.warehouse,
+              createdBy: "API",
+            },
+          });
+        }
+      }
+      await tx.order.delete({ where: { id } });
+    }, { isolationLevel: "Serializable" });
     return { id, deleted: true };
   }
 

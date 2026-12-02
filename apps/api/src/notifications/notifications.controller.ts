@@ -10,10 +10,10 @@ import {
   Put,
   Query,
 } from "@nestjs/common";
-import type { SessionUser } from "@herbal/types";
+import type { NotificationPreferences, SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
-import type { NotificationPreferences } from "@herbal/types";
 import {
+  CreateCustomerReminderDto,
   CreateNotificationDto,
   UpdateNotificationPreferencesDto,
 } from "./dto/notification.dto";
@@ -50,6 +50,16 @@ export class NotificationsController {
   @HttpCode(202)
   create(@Body() dto: CreateNotificationDto, @CurrentUser() user: SessionUser) {
     return this.notifications.enqueue(dto, user.id);
+  }
+
+  @Post("customer-reminders")
+  createCustomerReminder(@Body() dto: CreateCustomerReminderDto, @CurrentUser() user: SessionUser) {
+    return this.notifications.createCustomerReminder(dto, user.id);
+  }
+
+  @Post("samples")
+  addSamples(@CurrentUser() user: SessionUser) {
+    return this.notifications.addSamples(user.id);
   }
 
   @Patch("read-all")

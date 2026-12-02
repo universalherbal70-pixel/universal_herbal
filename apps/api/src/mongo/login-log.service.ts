@@ -36,12 +36,12 @@ export class LoginLogService {
     }
   }
 
-  async recent(limit = 50): Promise<LoginLogEntry[]> {
+  async recent(limit = 50, userId?: string): Promise<LoginLogEntry[]> {
     if (!this.mongo.isConnected) return [];
 
     const take = Math.min(200, Math.max(1, Math.trunc(limit) || 50));
     try {
-      const documents = await LoginLogModel.find()
+      const documents = await LoginLogModel.find(userId ? { userId } : {})
         .sort({ loggedInAt: -1 })
         .limit(take)
         .lean();
@@ -64,10 +64,10 @@ export class LoginLogService {
     }
   }
 
-  async count(): Promise<number> {
+  async count(userId?: string): Promise<number> {
     if (!this.mongo.isConnected) return 0;
     try {
-      return await LoginLogModel.countDocuments();
+      return await LoginLogModel.countDocuments(userId ? { userId } : {});
     } catch {
       return 0;
     }

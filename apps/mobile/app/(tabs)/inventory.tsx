@@ -33,7 +33,7 @@ const healthColor: Record<StockHealth, string> = {
 };
 
 export default function InventoryScreen() {
-  const { products, movements, restock } = useApp();
+  const { products, movements, restock, user } = useApp();
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const [lastAction, setLastAction] = useState("");
 
@@ -140,14 +140,14 @@ export default function InventoryScreen() {
                     height={7}
                   />
                 </View>
-                <Pressable
+                {user?.role === "admin" ? <Pressable
                   onPress={() => void handleRestock(product.id, product.name)}
                   style={({ pressed }) => [styles.restock, pressed && { opacity: 0.75 }]}
                   accessibilityLabel={`Restock ${product.name}`}
                 >
                   <Ionicons name="add" size={16} color={colors.forest} />
                   <Text style={styles.restockText}>50</Text>
-                </Pressable>
+                </Pressable> : null}
               </View>
 
               <View style={styles.productFoot}>

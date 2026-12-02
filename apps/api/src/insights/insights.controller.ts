@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Put, Query } from "@nestjs/common";
-import type { MetricKey, WorkspaceCharts, WorkspaceSettings } from "@herbal/types";
+import type { MetricKey, SessionUser, WorkspaceCharts, WorkspaceSettings } from "@herbal/types";
+import { CurrentUser } from "../common/current-user.decorator";
 import { Public } from "../common/public.decorator";
 import { UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 import { InsightsService } from "./insights.service";
@@ -75,7 +76,7 @@ export class InsightsController {
   }
 
   @Get("dashboard")
-  dashboard() {
-    return this.insights.dashboard();
+  dashboard(@CurrentUser() user: SessionUser) {
+    return this.insights.dashboard(user.id);
   }
 }

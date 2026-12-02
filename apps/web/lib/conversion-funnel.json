@@ -1,0 +1,32 @@
+[
+  {
+    "label":"New leads",
+    "count":100,
+    "width":100.0,
+    "conversionRate":null
+  },
+  {
+    "label":"Contacted",
+    "count":60,
+    "width":60.0,
+    "conversionRate":0.6
+  },
+  {
+    "label":"Demo completed",
+    "count":30,
+    "width":30.0,
+    "conversionRate":0.5
+  },
+  {
+    "label":"Proposal sent",
+    "count":15,
+    "width":15.0,
+    "conversionRate":0.5
+  },
+  {
+    "label":"Closed won",
+    "count":6,
+    "width":6.0,
+    "conversionRate":0.4
+  }
+]

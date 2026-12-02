@@ -1,6 +1,7 @@
 import {
   BarChart3,
   LayoutDashboard,
+  Megaphone,
   Package,
   Receipt,
   Settings,
@@ -16,6 +17,7 @@ const icons: Record<NavIcon, LucideIcon> = {
   "layout-dashboard": LayoutDashboard,
   users: Users,
   target: Target,
+  megaphone: Megaphone,
   package: Package,
   warehouse: Warehouse,
   receipt: Receipt,

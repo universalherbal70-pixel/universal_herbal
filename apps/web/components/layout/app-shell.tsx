@@ -27,9 +27,31 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Keep the 1024px layout decision stable while browser zoom changes CSS
+  // pixels. Browser zoom changes innerWidth and devicePixelRatio together, so
+  // normalizing against the DPR captured at load keeps the chosen layout (and
+  // the sidebar) from flipping as the user zooms in or out.
+  useEffect(() => {
+    const root = document.documentElement;
+
+    const updateLayoutMode = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const baseDpr = Number(root.dataset.baseDpr) || dpr;
+      const width = window.innerWidth * (dpr / baseDpr);
+
+      const mode = width >= 1024 ? "desktop" : "compact";
+      if (root.dataset.layout !== mode) root.dataset.layout = mode;
+      if (mode === "desktop") setMobileOpen(false);
+    };
+
+    updateLayoutMode();
+    window.addEventListener("resize", updateLayoutMode);
+    return () => window.removeEventListener("resize", updateLayoutMode);
+  }, []);
+
   return (
     <div
-      className="relative z-10 flex min-h-dvh"
+      className="app-shell relative z-10 flex min-h-dvh"
       onClickCapture={() => {
         if (mobileOpen) setMobileOpen(false);
       }}
@@ -42,7 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMenu={() => setMobileOpen(true)} onOpenCommand={() => setCommandOpen(true)} />
-        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-7">
+        <main className="app-main w-full flex-1">
           <motion.div
             key={pathname}
             initial={reduced ? false : { opacity: 0, y: 10 }}

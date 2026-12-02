@@ -19,14 +19,53 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
-  const { state, user } = useCrm();
-  const account = user ?? state.insights.team[0];
+  const { state, user: account } = useCrm();
+  const isAdmin = account?.role === "admin";
+  const dashboard = isAdmin ? "/admin" : "/dashboard";
 
   const openLeads = state.leads.filter((lead) => !["won", "lost"].includes(lead.stage)).length;
   const openOrders = state.orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
   const lowStock = state.products.filter((product) => product.stock <= product.reorderLevel).length;
 
   const badges = { leads: openLeads, orders: openOrders, stock: lowStock };
+
+  const accountFooter = (mobile: boolean) => {
+    const accountClass = cn(
+      "flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2",
+      collapsed && !mobile && "justify-center border-transparent bg-transparent p-0",
+    );
+    const accountDetails = (
+      <>
+        <Avatar
+          initials={account?.initials ?? "—"}
+          name={account?.name}
+          accent={account?.avatarColor || "#c9a24b"}
+          size="sm"
+        />
+        {!collapsed || mobile ? (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12px] font-bold text-cream">{account?.name ?? "Loading…"}</p>
+            <p className="truncate text-[10px] text-cream/40">
+              {account
+                ? `${account.role.charAt(0).toUpperCase()}${account.role.slice(1)} · ${account.email}`
+                : "Workspace team"}
+            </p>
+          </div>
+        ) : null}
+      </>
+    );
+
+    return isAdmin ? (
+      <Link
+        href="/admin"
+        onClick={onCloseMobile}
+        aria-label="Open admin dashboard"
+        className={cn(accountClass, "transition hover:bg-white/10")}
+      >
+        {accountDetails}
+      </Link>
+    ) : <div className={accountClass}>{accountDetails}</div>;
+  };
 
   const content = (mobile = false) => (
     <div className="flex h-full flex-col">
@@ -36,7 +75,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
           collapsed && !mobile && "justify-center px-0",
         )}
       >
-        <Link href="/dashboard" className="group flex items-center gap-3" onClick={onCloseMobile}>
+        <Link href={dashboard} className="group flex items-center gap-3" onClick={onCloseMobile}>
           <span className="relative flex size-10 items-center justify-center rounded-[14px] bg-gold text-forest-deep shadow-[0_8px_20px_-10px_rgba(201,162,75,0.9)] transition-transform duration-300 group-hover:-rotate-3">
             <LeafMark className="size-7" />
           </span>
@@ -75,14 +114,18 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
             )}
             <ul className="space-y-1">
               {section.items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const href = item.href === "/dashboard" ? dashboard : item.href;
+                const label = href === "/admin" ? "Admin dashboard" : item.label;
+                const active = pathname === href || pathname.startsWith(`${href}/`);
                 const badge = item.badge ? badges[item.badge] : 0;
                 return (
                   <li key={item.href}>
                     <Link
-                      href={item.href}
+                      href={href}
                       onClick={onCloseMobile}
-                      title={collapsed && !mobile ? item.label : undefined}
+                      title={collapsed && !mobile ? label : undefined}
+                      aria-label={collapsed && !mobile ? label : undefined}
+                      aria-current={active ? "page" : undefined}
                       className={cn(
                         "sidebar-link",
                         active && "sidebar-link-active",
@@ -101,7 +144,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
                       </span>
                       {!collapsed || mobile ? (
                         <>
-                          <span className="relative flex-1 whitespace-nowrap">{item.label}</span>
+                          <span className="relative flex-1 whitespace-nowrap">{label}</span>
                           {badge > 0 ? (
                             <span
                               className={cn(
@@ -148,29 +191,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
           </div>
         ) : null}
 
-        <div
-          className={cn(
-            "flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2",
-            collapsed && !mobile && "justify-center border-transparent bg-transparent p-0",
-          )}
-        >
-          <Avatar
-            initials={account?.initials ?? "—"}
-            name={account?.name}
-            accent={account?.avatarColor || "#c9a24b"}
-            size="sm"
-          />
-          {!collapsed || mobile ? (
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-bold text-cream">{account?.name ?? "Loading…"}</p>
-              <p className="truncate text-[10px] text-cream/40">
-                {account
-                  ? `${account.role.charAt(0).toUpperCase()}${account.role.slice(1)} · ${account.email}`
-                  : "Workspace team"}
-              </p>
-            </div>
-          ) : null}
-        </div>
+        {accountFooter(mobile)}
 
         {!mobile ? (
           <button
@@ -194,10 +215,9 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
     <>
       <aside
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 overflow-hidden bg-forest-deep text-cream transition-[width] duration-300 ease-out lg:block",
-          "border-r border-white/5",
+          "app-sidebar sticky top-0 z-30 h-dvh shrink-0 self-start overflow-hidden border-r border-white/5 bg-forest-deep text-cream transition-[width] duration-300 ease-out",
+          collapsed ? "w-[var(--sidebar-width-collapsed)]" : "w-[var(--sidebar-width)]",
         )}
-        style={{ width: collapsed ? 80 : 260 }}
       >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.35),transparent_45%),radial-gradient(circle_at_90%_100%,rgba(201,162,75,0.16),transparent_40%)]" />
         <div className="leaf-grid absolute inset-0 opacity-20" />
@@ -206,7 +226,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
 
       <AnimatePresence>
         {mobileOpen ? (
-          <div className="fixed inset-0 z-[70] lg:hidden">
+          <div className="app-mobile-overlay fixed inset-0 z-[70]">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -219,7 +239,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
               animate={{ x: 0 }}
               exit={{ x: -300 }}
               transition={{ type: "spring", stiffness: 340, damping: 34 }}
-              className="relative h-full w-[282px] overflow-hidden bg-forest-deep text-cream shadow-2xl"
+              className="relative h-full w-[var(--sidebar-width)] overflow-hidden bg-forest-deep text-cream shadow-2xl"
             >
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.35),transparent_45%),radial-gradient(circle_at_90%_100%,rgba(201,162,75,0.16),transparent_40%)]" />
               <div className="leaf-grid absolute inset-0 opacity-20" />

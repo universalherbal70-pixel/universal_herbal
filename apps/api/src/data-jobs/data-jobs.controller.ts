@@ -19,6 +19,7 @@ import { createReadStream } from "node:fs";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import type { PageQuery } from "../common/pagination";
+import { UsersService } from "../users/users.service";
 import {
   CreateExportDto,
   CreateImportDto,
@@ -28,7 +29,7 @@ import { DataJobsService } from "./data-jobs.service";
 
 @Controller("data")
 export class DataJobsController {
-  constructor(private readonly jobs: DataJobsService) {}
+  constructor(private readonly jobs: DataJobsService, private readonly users: UsersService) {}
 
   @Post("imports")
   @UseInterceptors(
@@ -44,11 +45,12 @@ export class DataJobsController {
     }),
   )
   @HttpCode(202)
-  createImport(
+  async createImport(
     @UploadedFile() file: UploadedFileRecord | undefined,
     @Body() dto: CreateImportDto,
     @CurrentUser() user: SessionUser,
   ) {
+    if (dto.resource === "customers" || dto.resource === "products") await this.users.requireAdmin(user.id);
     return this.jobs.createImport(user.id, dto, file);
   }
 

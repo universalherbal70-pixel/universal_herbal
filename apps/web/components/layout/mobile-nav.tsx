@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { BarChart3, LayoutDashboard, Receipt, Target, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCrm } from "@/lib/crm-store";
 
 const items = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
@@ -16,17 +17,19 @@ const items = [
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { user } = useCrm();
 
   return (
-    <nav className="fixed inset-x-3 bottom-3 z-50 lg:hidden" aria-label="Primary">
+    <nav className="app-mobile-nav fixed inset-x-3 bottom-3 z-50" aria-label="Primary">
       <div className="glass flex items-center justify-between rounded-[22px] border border-line/80 px-1.5 py-1.5 shadow-lift">
         {items.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const href = item.href === "/dashboard" && user?.role === "admin" ? "/admin" : item.href;
+          const active = pathname === href || pathname.startsWith(`${href}/`);
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
-              href={item.href}
+              href={href}
               className={cn(
                 "relative flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[9.5px] font-bold transition-colors",
                 active ? "text-forest" : "text-muted hover:text-ink",

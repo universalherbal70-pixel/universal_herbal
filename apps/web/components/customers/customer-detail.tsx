@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Bell,
   Building2,
   CalendarDays,
   Mail,
@@ -24,6 +26,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { CustomerReminderModal } from "@/components/customers/customer-reminder-modal";
+import { CustomerActions } from "@/components/customers/customer-actions";
 import {
   cn,
   formatOptionalDateTime,
@@ -31,13 +35,17 @@ import {
 } from "@/lib/utils";
 
 export function CustomerDetail({ id }: { id: string }) {
-  const { state, updateCustomer } = useCrm();
+  const router = useRouter();
+  const { state, updateCustomer, user } = useCrm();
+  const isAdmin = user?.role === "admin";
   const { team } = state.insights;
   const reference = state.insights.now ? new Date(state.insights.now) : null;
   const now = reference && !Number.isNaN(reference.getTime()) ? reference : null;
   const { toast } = useToast();
   const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [reminderOpen, setReminderOpen] = useState(false);
 
   const customer = state.customers.find((item) => item.id === id);
   const orders = useMemo(
@@ -67,36 +75,33 @@ export function CustomerDetail({ id }: { id: string }) {
     );
   }
 
-  const owner =
-    team.find((member) => member.id === customer.ownerId) ??
-    team[0] ?? {
-      id: "unassigned",
-      name: "Unassigned",
-      email: "",
-      role: "sales" as const,
-      avatarColor: "#9ca3af",
-      initials: "—",
-      lastActiveAt: state.insights.now,
-    };
-  const avgOrder = customer.ordersCount > 0 ? customer.lifetimeValue / customer.ordersCount : 0;
+  const owner = team.find((member) => member.id === customer.ownerId);
+  const ownerName = owner?.name ?? (customer.ownerId ? "Owner unavailable" : "Unassigned");
   const daysSince = customer.lastOrderAt && now
     ? Math.max(0, Math.round((now.getTime() - new Date(customer.lastOrderAt).getTime()) / 86400000))
     : null;
   const noteLines = (customer.notes ?? "").split("\n\n").filter(Boolean);
 
-  const addNote = () => {
-    if (!note.trim()) return;
+  const addNote = async () => {
+    if (!isAdmin || !note.trim() || savingNote) return;
     const stamped = `${note.trim()} · ${new Intl.DateTimeFormat("en-IN", {
       day: "numeric",
       month: "short",
       hour: "numeric",
       minute: "2-digit",
     }).format(new Date())}`;
-    updateCustomer(customer.id, {
-      notes: customer.notes ? `${customer.notes}\n\n${stamped}` : stamped,
-    });
-    setNote("");
-    toast({ title: "Note saved", description: "A little more context for the next conversation." });
+    setSavingNote(true);
+    try {
+      await updateCustomer(customer.id, {
+        notes: customer.notes ? `${customer.notes}\n\n${stamped}` : stamped,
+      });
+      setNote("");
+      toast({ title: "Note saved" });
+    } catch (caught) {
+      toast({ title: "Could not save note", description: caught instanceof Error ? caught.message : undefined, tone: "error" });
+    } finally {
+      setSavingNote(false);
+    }
   };
 
   return (
@@ -105,7 +110,11 @@ export function CustomerDetail({ id }: { id: string }) {
         <Link href="/customers" className="btn-ghost text-[11.5px]">
           <ArrowLeft className="size-3.5" /> Back to customers
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin ? <CustomerActions customer={customer} onDeleted={() => router.push("/customers")} /> : null}
+          <button type="button" onClick={() => setReminderOpen(true)} className="btn-secondary text-[11.5px]">
+            <Bell className="size-3.5" /> Add reminder
+          </button>
           <button
             type="button"
             onClick={() =>
@@ -120,6 +129,9 @@ export function CustomerDetail({ id }: { id: string }) {
           </Link>
         </div>
       </div>
+      {reminderOpen ? (
+        <CustomerReminderModal customerId={customer.id} customerName={customer.name} onClose={() => setReminderOpen(false)} />
+      ) : null}
 
       <section className="relative overflow-hidden rounded-[28px] border border-line/70 bg-surface shadow-card">
         <div
@@ -172,7 +184,7 @@ export function CustomerDetail({ id }: { id: string }) {
             <Detail
               icon={<UserRound className="size-3.5" />}
               label="Relationship owner"
-              value={owner.name}
+              value={ownerName}
             />
           </div>
         </div>
@@ -181,7 +193,7 @@ export function CustomerDetail({ id }: { id: string }) {
       <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {[
           { label: "Lifetime value", value: currency(customer.lifetimeValue), hint: "Since joining", accent: "#2f7a54" },
-          { label: "Orders", value: String(customer.ordersCount), hint: `${currency(avgOrder, true)} average`, accent: "#c9a24b" },
+          { label: "Orders placed", value: String(customer.ordersCount), hint: "All recorded orders", accent: "#c9a24b" },
           {
             label: "Last order",
             value: timeAgoWithReference(customer.lastOrderAt, state.insights.now),
@@ -360,7 +372,7 @@ export function CustomerDetail({ id }: { id: string }) {
               {noteLines.length === 0 ? (
                 <EmptyState
                   title="A blank page, for now"
-                  description="Note down preferences, delivery quirks or the last thing you spoke about."
+                  description="No notes have been recorded for this customer."
                 />
               ) : (
                 noteLines.map((line, index) => (
@@ -370,7 +382,7 @@ export function CustomerDetail({ id }: { id: string }) {
                 ))
               )}
             </div>
-            <div className="mt-4 rounded-2xl border border-line bg-paper/30 p-3">
+            {isAdmin ? <div className="mt-4 rounded-2xl border border-line bg-paper/30 p-3">
               <label htmlFor="note" className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
                 <MessageSquarePlus className="size-3.5" /> Add a note
               </label>
@@ -382,11 +394,11 @@ export function CustomerDetail({ id }: { id: string }) {
                 placeholder="Add context for the next conversation…"
               />
               <div className="mt-2 flex justify-end">
-                <button type="button" onClick={addNote} disabled={!note.trim()} className="btn-primary text-[11.5px]">
-                  <Send className="size-3" /> Save note
+                <button type="button" onClick={() => void addNote()} disabled={savingNote || !note.trim()} className="btn-primary text-[11.5px]">
+                  <Send className="size-3" /> {savingNote ? "Saving…" : "Save note"}
                 </button>
               </div>
-            </div>
+            </div> : null}
           </div>
 
           <div className="space-y-3.5">
@@ -404,11 +416,19 @@ export function CustomerDetail({ id }: { id: string }) {
                 </li>
               </ul>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-paper/50 p-2.5">
-                <Avatar initials={owner.initials} name={owner.name} accent={owner.avatarColor} size="sm" />
-                <div>
-                  <p className="text-[11px] font-bold text-ink">{owner.name}</p>
-                  <p className="text-[9.5px] capitalize text-muted">{owner.role} · {owner.territory}</p>
-                </div>
+                {owner ? (
+                  <>
+                    <Avatar initials={owner.initials} name={owner.name} accent={owner.avatarColor} size="sm" />
+                    <div>
+                      <p className="text-[11px] font-bold text-ink">{owner.name}</p>
+                      <p className="text-[9.5px] capitalize text-muted">
+                        {[owner.role, owner.territory].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-muted">{ownerName}</p>
+                )}
               </div>
             </div>
             <div className="card p-5">

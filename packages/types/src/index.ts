@@ -18,6 +18,14 @@ export interface User {
   lastActiveAt: ISODate;
 }
 
+export interface SalesRepPerformance {
+  id: string;
+  name: string;
+  initials: string;
+  avatarColor: string;
+  leadCount: number;
+}
+
 /* ----------------------------- Customers -------------------------- */
 
 export type CustomerType = "retail" | "clinic" | "distributor" | "wellness";

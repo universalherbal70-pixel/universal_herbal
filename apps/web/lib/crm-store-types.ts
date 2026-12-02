@@ -20,6 +20,9 @@ export interface AddCustomerInput {
   state: string;
   tags?: string[];
   notes?: string;
+  line1?: string;
+  postalCode?: string;
+  country?: string;
 }
 
 export interface AddLeadInput {

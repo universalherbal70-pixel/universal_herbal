@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -67,7 +68,7 @@ export class CreateOrderDto {
   channel?: (typeof CHANNELS)[number];
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   expectedAt?: string;
 
   @IsOptional()
@@ -94,7 +95,7 @@ export class UpdateOrderDto {
   discount?: number;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   expectedAt?: string;
 
   @IsOptional()

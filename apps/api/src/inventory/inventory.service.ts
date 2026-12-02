@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { InventoryMovement, StockHealth, StockItem } from "@herbal/types";
+import type { Product } from "@prisma/client";
 import { mapMovement } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
-import { AdjustStockDto, RestockDto } from "./dto/inventory.dto";
+import { AdjustStockDto, RestockDto, SetStockDto } from "./dto/inventory.dto";
 
 const healthOf = (onHand: number, reorderLevel: number): StockHealth => {
   if (onHand <= 0) return "out";
@@ -124,37 +125,63 @@ export class InventoryService {
   async adjust(dto: AdjustStockDto, actor: string): Promise<InventoryMovement> {
     const product = await this.prisma.product.findUnique({ where: { id: dto.productId } });
     if (!product) throw new NotFoundException("Product not found");
+    return this.recordAdjustment(product, dto.quantity, dto.warehouse, dto.reference, actor);
+  }
 
-    const nextStock = product.stock + dto.quantity;
+  async setStock(id: string, dto: SetStockDto, actor: string) {
+    const product = await this.prisma.product.findUnique({ where: { id } });
+    if (!product) throw new NotFoundException("Product not found");
+    if (product.stock !== dto.expectedQuantity || product.warehouse !== dto.expectedWarehouse) {
+      throw new ConflictException("Stock has changed. Refresh inventory and try again.");
+    }
+
+    const difference = dto.quantity - product.stock;
+    const movement = difference === 0
+      ? null
+      : await this.recordAdjustment(product, difference, product.warehouse, dto.reference, actor);
+    return { stock: dto.quantity, movement };
+  }
+
+  private async recordAdjustment(
+    product: Pick<Product, "id" | "stock" | "warehouse" | "name">,
+    quantity: number,
+    warehouse: string,
+    reference: string,
+    actor: string,
+  ): Promise<InventoryMovement> {
+    const nextStock = product.stock + quantity;
     if (nextStock < 0) {
       throw new BadRequestException("Adjustment would take stock below zero");
     }
 
-    const [, movement] = await this.prisma.$transaction([
-      this.prisma.product.update({
-        where: { id: product.id },
-        data: { stock: nextStock, warehouse: dto.warehouse },
-      }),
-      this.prisma.inventoryMovement.create({
+    const movement = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.product.updateMany({
+        where: { id: product.id, stock: product.stock, warehouse: product.warehouse },
+        data: { stock: nextStock, warehouse },
+      });
+      if (!result.count) throw new ConflictException("Stock has changed. Refresh inventory and try again.");
+
+      const movement = await tx.inventoryMovement.create({
         data: {
           productId: product.id,
           type: "adjustment",
-          quantity: dto.quantity,
-          reference: dto.reference,
-          warehouse: dto.warehouse,
+          quantity,
+          reference,
+          warehouse,
           createdBy: actor,
         },
-      }),
-      this.prisma.activity.create({
+      });
+      await tx.activity.create({
         data: {
           kind: "stock",
           title: "Stock adjusted",
-          detail: `${product.name} · ${dto.quantity > 0 ? "+" : ""}${dto.quantity} units · ${dto.reference}`,
+          detail: `${product.name} · ${quantity > 0 ? "+" : ""}${quantity} units · ${reference}`,
           actor,
           href: `/inventory`,
         },
-      }),
-    ]);
+      });
+      return movement;
+    });
 
     return mapMovement(movement);
   }

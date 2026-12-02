@@ -23,6 +23,7 @@ import type {
   Payment,
   Product,
   RegionSales,
+  SalesRepPerformance,
   SessionUser,
   User,
   WorkspaceCharts,
@@ -121,13 +122,13 @@ export async function getSession(): Promise<SessionUser | null> {
   return data.user ?? data;
 }
 
-export async function loginWithApi(email: string, password: string, remember: boolean) {
+export async function loginWithApi(email: string, password: string, remember: boolean, admin = false) {
   let response: Response;
   try {
     response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password, remember }),
+      body: JSON.stringify({ email, password, remember, admin }),
     });
   } catch {
     throw new Error("Cannot reach the CRM API. Check that the API server is running.");
@@ -172,6 +173,9 @@ export async function logoutWithApi() {
 }
 
 /** Sign-in history stored in the MongoDB `users` audit collection. */
+export const createSalesAccount = (input: { name: string; email: string; password: string }) =>
+  send<User>("POST", "users", { ...input, role: "sales" });
+
 export const listLoginLogs = (limit = 50) =>
   get<{ data: LoginLogEntry[]; total: number }>(`auth/logins?limit=${limit}`);
 
@@ -180,10 +184,25 @@ export const listLoginLogs = (limit = 50) =>
 export const listCustomers = () => get<{ data: Customer[] }>("customers?pageSize=100");
 export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIComponent(id)}`);
 export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
-export const updateCustomer = (id: string, patch: Partial<Customer>) =>
+export const updateCustomer = (id: string, patch: Partial<AddCustomerInput>) =>
   send<Customer>("PATCH", `customers/${encodeURIComponent(id)}`, patch);
 
-export const listLeads = () => get<{ data: Lead[] }>("leads?pageSize=100");
+export const deleteCustomer = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `customers/${encodeURIComponent(id)}`);
+
+export async function listLeads() {
+  const pageSize = 100;
+  const first = await get<Paginated<Lead>>(`leads?pageSize=${pageSize}`);
+  const leads = new Map(first.data.map((lead) => [lead.id, lead]));
+  const pages = Math.ceil(first.total / first.pageSize);
+
+  for (let page = 2; page <= pages; page += 1) {
+    const { data } = await get<Paginated<Lead>>(`leads?pageSize=${pageSize}&page=${page}`);
+    for (const lead of data) leads.set(lead.id, lead);
+  }
+
+  return { data: [...leads.values()] };
+}
 export const createLead = (input: AddLeadInput) =>
   send<Lead>("POST", "leads", {
     ...input,
@@ -193,16 +212,31 @@ export const createLead = (input: AddLeadInput) =>
 export const updateLead = (id: string, patch: Partial<Lead>) =>
   send<Lead>("PATCH", `leads/${encodeURIComponent(id)}`, patch);
 
+export const deleteLead = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `leads/${encodeURIComponent(id)}`);
+
 export const listOrders = () => get<{ data: Order[] }>("orders?pageSize=100");
 export const getOrder = (id: string) => get<Order>(`orders/${encodeURIComponent(id)}`);
 export const createOrder = (input: AddOrderInput) =>
   send<Order>("POST", "orders", { ...input, channel: "web" });
+export type OrderChanges = Partial<Pick<Order, "status" | "paymentMethod" | "discount" | "expectedAt" | "note">>;
+
+export const updateOrder = (id: string, patch: OrderChanges) =>
+  send<Order>("PATCH", `orders/${encodeURIComponent(id)}`, patch);
+
+export const deleteOrder = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `orders/${encodeURIComponent(id)}`);
+
 export const updateOrderStatus = (id: string, status: OrderStatus) =>
   send<Order>("PATCH", `orders/${encodeURIComponent(id)}/status`, { status });
 
 export const listProducts = () => get<{ data: Product[] }>("products?pageSize=100");
-export const getProduct = (id: string) => get<Product>(`products/${encodeURIComponent(id)}`);
-export const createProduct = (product: Product) =>
+export type NewProduct = Pick<Product,
+  "name" | "botanicalName" | "sku" | "category" | "form" | "price" | "cost" |
+  "stock" | "reorderLevel" | "warehouse" | "status" | "description" | "benefits" | "unit"
+>;
+
+export const createProduct = (product: NewProduct) =>
   send<Product>("POST", "products", {
     name: product.name,
     botanicalName: product.botanicalName,
@@ -222,7 +256,24 @@ export const createProduct = (product: Product) =>
 export const updateProduct = (id: string, patch: Partial<Product>) =>
   send<Product>("PATCH", `products/${encodeURIComponent(id)}`, patch);
 
+export const deleteProduct = (id: string) =>
+  send<{ id: string; deleted: true } | { id: string; archived: true }>("DELETE", `products/${encodeURIComponent(id)}`);
+
 export const listMovements = () => get<{ data: InventoryMovement[] }>("inventory/movements?pageSize=100");
+export interface StockChange {
+  quantity: number;
+  expectedQuantity: number;
+  expectedWarehouse: string;
+  reference: string;
+}
+
+export const setProductStock = (id: string, change: StockChange) =>
+  send<{ stock: number; movement: InventoryMovement | null }>(
+    "PATCH",
+    `inventory/${encodeURIComponent(id)}/stock`,
+    change,
+  );
+
 export const restockProduct = (
   productId: string,
   quantity: number,
@@ -251,6 +302,7 @@ export interface DashboardInsights extends WorkspaceCharts {
   regions: RegionSales[];
   activity: Activity[];
   team: User[];
+  topSalesReps: SalesRepPerformance[];
   now: string;
   recentOrders: Order[];
   lowStock: Product[];
@@ -305,6 +357,7 @@ export const emptyInsights: DashboardInsights = {
   regions: [],
   activity: [],
   team: [],
+  topSalesReps: [],
   now: "",
   recentOrders: [],
   lowStock: [],
@@ -361,14 +414,34 @@ export const getNotificationPreferences = () =>
 export const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) =>
   send<NotificationPreferences>("PUT", "notifications/preferences", patch);
 
+export const notificationsChanged = "crm:notifications-changed";
+
+async function changeNotifications<T>(request: Promise<T>) {
+  const result = await request;
+  window.dispatchEvent(new Event(notificationsChanged));
+  return result;
+}
+
 export const markNotificationRead = (id: string) =>
-  send<{ id: string; read: true }>("PATCH", `notifications/${encodeURIComponent(id)}/read`);
+  changeNotifications(send<{ id: string; read: true }>("PATCH", `notifications/${encodeURIComponent(id)}/read`));
 
 export const markAllNotificationsRead = () =>
-  send<{ updated: number }>("PATCH", "notifications/read-all");
+  changeNotifications(send<{ updated: number }>("PATCH", "notifications/read-all"));
 
 export const deleteNotification = (id: string) =>
-  send<{ id: string; deleted: true }>("DELETE", `notifications/${encodeURIComponent(id)}`);
+  changeNotifications(send<{ id: string; deleted: true }>("DELETE", `notifications/${encodeURIComponent(id)}`));
+
+export const addSampleNotifications = () =>
+  changeNotifications(send<{ count: number }>("POST", "notifications/samples"));
+
+export async function createCustomerReminder(input: { customerId: string; message: string; remindAt?: string }) {
+  const request = send<{ status: "delivered" } | { status: "scheduled"; remindAt: string }>(
+    "POST",
+    "notifications/customer-reminders",
+    input,
+  );
+  return input.remindAt ? request : changeNotifications(request);
+}
 
 export const createNotification = (input: {
   title: string;

@@ -1,10 +1,13 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import type { SessionUser } from "@herbal/types";
+import { CurrentUser } from "../common/current-user.decorator";
+import { UsersService } from "../users/users.service";
 import { CreateProductDto, UpdateProductDto } from "./dto/product.dto";
 import { ProductsService, type ProductQuery } from "./products.service";
 
 @Controller("products")
 export class ProductsController {
-  constructor(private readonly products: ProductsService) {}
+  constructor(private readonly products: ProductsService, private readonly users: UsersService) {}
 
   @Get()
   findAll(@Query() query: ProductQuery) {
@@ -17,17 +20,20 @@ export class ProductsController {
   }
 
   @Post()
-  create(@Body() dto: CreateProductDto) {
+  async create(@Body() dto: CreateProductDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.products.create(dto);
   }
 
   @Patch(":id")
-  update(@Param("id") id: string, @Body() dto: UpdateProductDto) {
+  async update(@Param("id") id: string, @Body() dto: UpdateProductDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.products.update(id, dto);
   }
 
   @Delete(":id")
-  remove(@Param("id") id: string) {
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.products.remove(id);
   }
 }

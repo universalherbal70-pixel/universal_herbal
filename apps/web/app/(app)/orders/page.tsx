@@ -25,6 +25,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewOrderModal } from "@/components/orders/new-order-modal";
+import { AdminOrderActions } from "@/components/orders/admin-order-actions";
 import { useToast } from "@/components/ui/toast";
 import { downloadCsv } from "@/lib/utils";
 import { latestOrders } from "@/lib/orders";
@@ -39,7 +40,8 @@ const statusLabels: Record<OrderStatus, string> = {
 };
 
 function OrdersPageContent() {
-  const { state } = useCrm();
+  const { state, user } = useCrm();
+  const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -284,6 +286,7 @@ function OrdersPageContent() {
                     <th>Channel</th>
                     <th>Expected</th>
                     <th className="text-right">Total</th>
+                    {isAdmin ? <th>Actions</th> : null}
                     <th />
                   </tr>
                 </thead>
@@ -327,6 +330,7 @@ function OrdersPageContent() {
                       <td className="text-[11px] capitalize">{order.channel}</td>
                       <td className="text-[11px] text-muted">{formatDate(order.expectedAt)}</td>
                       <td className="text-right font-bold text-ink tabular">{currency(order.total)}</td>
+                      {isAdmin ? <td><AdminOrderActions order={order} /></td> : null}
                       <td>
                         <Link href={`/orders/${order.id}`} className="icon-btn size-7" aria-label={`Open ${order.number}`}>
                           <ArrowUpRight className="size-3.5" />
@@ -340,11 +344,11 @@ function OrdersPageContent() {
 
             <div className="grid gap-2.5 p-3 md:hidden">
               {orders.map((order) => (
-                <Link
+                <div
                   key={order.id}
-                  href={`/orders/${order.id}`}
-                  className="rounded-2xl border border-line/70 bg-surface p-3.5 transition active:scale-[0.995]"
+                  className="rounded-2xl border border-line/70 bg-surface p-3.5"
                 >
+                  <Link href={`/orders/${order.id}`} className="block">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[12.5px] font-bold text-ink">{order.number}</p>
@@ -359,7 +363,9 @@ function OrdersPageContent() {
                     <StatusBadge kind="payment" value={order.paymentStatus} />
                     <span className="ml-auto text-[9.5px] text-muted">{formatDate(order.createdAt)}</span>
                   </div>
-                </Link>
+                  </Link>
+                  {isAdmin ? <div className="mt-3 border-t border-line/70 pt-3"><AdminOrderActions order={order} /></div> : null}
+                </div>
               ))}
             </div>
           </>

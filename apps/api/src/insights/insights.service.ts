@@ -8,14 +8,16 @@ import type {
   MetricKey,
   MonthlyTarget,
   RegionSales,
+  SalesRepPerformance,
   User,
   WorkspaceCharts,
   WorkspaceSettings,
 } from "@herbal/types";
-import { mapActivity, mapOrder, mapProduct, mapUser } from "../common/mappers";
+import { mapActivity, mapOrder, mapProduct } from "../common/mappers";
 import { MetricModel } from "../mongo/metric.model";
 import { MongoService } from "../mongo/mongo.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { UsersService } from "../users/users.service";
 import type { UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 
 const METRIC_KEYS: MetricKey[] = ["weeklyRevenue", "monthlyTargets", "customerGrowth"];
@@ -84,6 +86,7 @@ export class InsightsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mongo: MongoService,
+    private readonly users: UsersService,
   ) {}
 
   private isMetricKey(key: string): key is MetricKey {
@@ -171,12 +174,11 @@ export class InsightsService {
   }
 
   async updateSettings(dto: UpdateWorkspaceSettingsDto): Promise<WorkspaceSettings> {
-    const current = await this.settings();
-    const saved = { ...current, ...dto };
+    const patch = Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined));
     const row = await this.prisma.workspaceSetting.upsert({
       where: { id: WORKSPACE_SETTINGS_ID },
-      create: { id: WORKSPACE_SETTINGS_ID, ...saved },
-      update: saved,
+      create: { id: WORKSPACE_SETTINGS_ID, ...EMPTY_SETTINGS, ...patch },
+      update: patch,
     });
     return this.settingsFromRow(row);
   }
@@ -255,7 +257,9 @@ export class InsightsService {
       this.prisma.lead.count({ where: { stage: "won" } }),
       this.prisma.lead.count({ where: { stage: "lost" } }),
       this.prisma.order.count({ where: { status: { in: ["pending", "confirmed", "packed"] } } }),
-      this.prisma.product.count({ where: { status: "active", stock: { lte: 45 } } }),
+      this.prisma.product.count({
+        where: { status: "active", stock: { lte: this.prisma.product.fields.reorderLevel } },
+      }),
       this.prisma.payment.aggregate({
         where: { status: { in: ["pending", "partial", "overdue"] } },
         _sum: { amount: true },
@@ -412,7 +416,36 @@ export class InsightsService {
     return rows.map(mapActivity);
   }
 
-  async dashboard() {
+  private async rankSalesReps(team: User[], userId: string, now: Date): Promise<SalesRepPerformance[]> {
+    const viewer = team.find((member) => member.id === userId);
+    const reps = viewer?.role === "admin"
+      ? team.filter((member) => member.role === "sales")
+      : viewer?.role === "sales" ? [viewer] : [];
+    if (!reps.length) return [];
+
+    const groups = await this.prisma.lead.groupBy({
+      by: ["ownerId"],
+      where: {
+        ownerId: { in: reps.map((rep) => rep.id) },
+        createdAt: { gte: startOfMonth(now), lte: now },
+      },
+      _count: { _all: true },
+    });
+
+    const counts = new Map(groups.map((group) => [group.ownerId, group._count._all]));
+    return reps.map((rep) => ({
+      id: rep.id,
+      name: rep.name,
+      initials: rep.initials,
+      avatarColor: rep.avatarColor,
+      leadCount: counts.get(rep.id) ?? 0,
+    })).sort((first, second) =>
+      second.leadCount - first.leadCount || first.name.localeCompare(second.name),
+    );
+  }
+
+  async dashboard(userId: string) {
+    const now = new Date();
     const [
       summary,
       kpis,
@@ -434,18 +467,22 @@ export class InsightsService {
       this.regions(),
       this.activity(6),
       this.charts(),
-      this.prisma.user.findMany({ orderBy: { name: "asc" } }),
+      this.users.visibleTeam(userId),
       this.prisma.order.findMany({
         include: { customer: true, items: true },
         orderBy: { createdAt: "desc" },
         take: 5,
       }),
       this.prisma.product.findMany({
-        where: { status: "active" },
+        where: { status: "active", stock: { lte: this.prisma.product.fields.reorderLevel } },
         orderBy: { stock: "asc" },
         take: 5,
       }),
-      this.prisma.product.findMany({ orderBy: { soldThisMonth: "desc" }, take: 5 }),
+      this.prisma.product.findMany({
+        where: { status: { not: "archived" } },
+        orderBy: { soldThisMonth: "desc" },
+        take: 5,
+      }),
       this.prisma.lead.groupBy({
         by: ["stage"],
         _count: { _all: true },
@@ -461,8 +498,9 @@ export class InsightsService {
       regions,
       activity,
       ...charts,
-      team: team.map((member) => mapUser(member)) satisfies User[],
-      now: new Date().toISOString(),
+      team,
+      now: now.toISOString(),
+      topSalesReps: await this.rankSalesReps(team, userId, now),
       recentOrders: recentOrders.map(mapOrder),
       lowStock: lowStock.map(mapProduct),
       topProducts: topProducts.map(mapProduct),

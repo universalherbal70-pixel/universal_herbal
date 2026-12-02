@@ -1,33 +1,50 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Boxes,
-  PackageCheck,
   PackagePlus,
   Search,
   Warehouse as WarehouseIcon,
 } from "lucide-react";
 import type { StockHealth } from "@herbal/types";
 import { currency, formatDate, stockHealthOf } from "@herbal/shared";
+import { warehouseLocations } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RestockModal } from "@/components/inventory/restock-modal";
-import { useToast } from "@/components/ui/toast";
+import { StockActions } from "@/components/inventory/stock-actions";
 import { cn } from "@/lib/utils";
+import { warehouseLocation } from "@/lib/warehouses";
 
 export default function InventoryPage() {
-  const { state } = useCrm();
-  const { toast } = useToast();
-  const [filter, setFilter] = useState<"all" | StockHealth>("all");
-  const [search, setSearch] = useState("");
+  return <Suspense fallback={<PageHeader eyebrow="Stockroom" title="Inventory" />}><InventoryFilters /></Suspense>;
+}
+
+function InventoryFilters() {
+  const params = useSearchParams();
+  const initialFilter = params.get("stock") === "attention" ? "attention" : "all";
+  const initialSearch = params.get("search") ?? "";
+  return <InventoryContent key={`${initialFilter}:${initialSearch}`} initialFilter={initialFilter} initialSearch={initialSearch} />;
+}
+
+function InventoryContent({ initialFilter, initialSearch }: {
+  initialFilter: "all" | "attention";
+  initialSearch: string;
+}) {
+  const { state, user } = useCrm();
+  const isAdmin = user?.role === "admin";
+  const [filter, setFilter] = useState<"all" | "attention" | StockHealth>(initialFilter);
+  const [search, setSearch] = useState(initialSearch);
   const [warehouse, setWarehouse] = useState("all");
   const [restockOpen, setRestockOpen] = useState(false);
   const [restockProduct, setRestockProduct] = useState<string | undefined>(undefined);
@@ -46,29 +63,37 @@ export default function InventoryPage() {
     [state.products],
   );
 
+  const assignedLocations = new Set(rows.map((row) => warehouseLocation(row.warehouse)).filter(Boolean));
+  const warehouses = [...new Set([...warehouseLocations, ...assignedLocations])];
+  const scopedRows = useMemo(
+    () => warehouse === "all" ? rows : rows.filter((row) => warehouseLocation(row.warehouse) === warehouse),
+    [rows, warehouse],
+  );
+  const recentMovements = state.movements
+    .filter((movement) => warehouse === "all" || warehouseLocation(movement.warehouse) === warehouse)
+    .slice(0, 8);
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return rows
+    return scopedRows
       .filter((row) => {
         const matchesSearch =
           !term || `${row.name} ${row.sku} ${row.warehouse}`.toLowerCase().includes(term);
-        const matchesFilter = filter === "all" || row.health === filter;
-        const matchesWarehouse = warehouse === "all" || row.warehouse === warehouse;
-        return matchesSearch && matchesFilter && matchesWarehouse;
+        const matchesFilter = filter === "all" || row.health === filter
+          || (filter === "attention" && row.health !== "healthy");
+        return matchesSearch && matchesFilter;
       })
       .sort((a, b) => a.stock / (a.reorderLevel || 1) - b.stock / (b.reorderLevel || 1));
-  }, [rows, search, filter, warehouse]);
+  }, [scopedRows, search, filter]);
 
   const stats = useMemo(() => {
-    const units = rows.reduce((sum, row) => sum + row.stock, 0);
-    const value = rows.reduce((sum, row) => sum + row.cost * row.stock, 0);
-    const low = rows.filter((row) => row.health === "low").length;
-    const critical = rows.filter((row) => row.health === "critical" || row.health === "out").length;
+    const units = scopedRows.reduce((sum, row) => sum + row.stock, 0);
+    const value = scopedRows.reduce((sum, row) => sum + row.cost * row.stock, 0);
+    const low = scopedRows.filter((row) => row.health === "low").length;
+    const critical = scopedRows.filter((row) => row.health === "critical" || row.health === "out").length;
     return { units, value, low, critical };
-  }, [rows]);
+  }, [scopedRows]);
 
-  const warehouses = Array.from(new Set(state.products.map((product) => product.warehouse).filter(Boolean)));
-  const scopedRows = warehouse === "all" ? rows : rows.filter((row) => row.warehouse === warehouse);
   const firstCritical = scopedRows.find((row) => row.health === "critical" || row.health === "out");
   const watchProducts = scopedRows.filter((row) => row.health !== "healthy").slice(0, 3);
 
@@ -83,25 +108,16 @@ export default function InventoryPage() {
         eyebrow="Stockroom"
         title="Inventory"
         description="What is on the shelves, what is reserved, and what needs a fresh harvest."
-        actions={
-          <>
-            <button
-              type="button"
-              className="btn-secondary hidden sm:inline-flex"
-              onClick={() => toast({ title: "Stock count queued", description: "A full count has been queued. No date is set yet.", tone: "info" })}
-            >
-              <PackageCheck className="size-3.5" /> Schedule count
-            </button>
-            <button type="button" onClick={() => openRestock(undefined)} className="btn-primary">
+        actions={isAdmin ? (
+            <button type="button" disabled={scopedRows.length === 0} onClick={() => openRestock(undefined)} className="btn-primary">
               <PackagePlus className="size-3.5" /> Receive stock
             </button>
-          </>
-        }
+        ) : null}
       />
 
       <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {[
-          { label: "Units on hand", value: units(stats.units), hint: `${state.products.length} active SKUs`, icon: <Boxes className="size-4" />, accent: "#2f7a54" },
+          { label: "Units on hand", value: units(stats.units), hint: `${scopedRows.length} SKUs`, icon: <Boxes className="size-4" />, accent: "#2f7a54" },
           { label: "Inventory value", value: currency(stats.value, true), hint: "At cost price", icon: <WarehouseIcon className="size-4" />, accent: "#4e7a8a" },
           { label: "Running low", value: String(stats.low), hint: "At or below reorder level", icon: <AlertTriangle className="size-4" />, accent: "#c9a24b" },
           { label: "Critical / out", value: String(stats.critical), hint: "Needs a harvest soon", icon: <AlertTriangle className="size-4" />, accent: "#b06a7a" },
@@ -142,9 +158,6 @@ export default function InventoryPage() {
               </p>
             </div>
           </div>
-          <button type="button" onClick={() => openRestock(undefined)} className="btn-primary shrink-0 text-[11.5px]">
-            <PackagePlus className="size-3.5" /> Receive stock
-          </button>
         </div>
       ) : null}
 
@@ -152,11 +165,12 @@ export default function InventoryPage() {
         <div className="flex flex-col gap-3 border-b border-line/70 p-4 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
             items={[
-              { id: "all", label: "All stock", count: rows.length },
-              { id: "healthy", label: "Healthy", count: rows.filter((row) => row.health === "healthy").length },
-              { id: "low", label: "Low", count: rows.filter((row) => row.health === "low").length },
-              { id: "critical", label: "Critical", count: rows.filter((row) => row.health === "critical").length },
-              { id: "out", label: "Out", count: rows.filter((row) => row.health === "out").length },
+              { id: "all", label: "All stock", count: scopedRows.length },
+              { id: "attention", label: "Needs restock", count: stats.low + stats.critical },
+              { id: "healthy", label: "Healthy", count: scopedRows.filter((row) => row.health === "healthy").length },
+              { id: "low", label: "Low", count: stats.low },
+              { id: "critical", label: "Critical", count: scopedRows.filter((row) => row.health === "critical").length },
+              { id: "out", label: "Out", count: scopedRows.filter((row) => row.health === "out").length },
             ]}
             value={filter}
             onChange={(value) => setFilter(value as typeof filter)}
@@ -172,7 +186,7 @@ export default function InventoryPage() {
                 className="input pl-9 text-[12px]"
               />
             </div>
-            <select value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select w-auto py-2 text-[11.5px]">
+            <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All warehouses</option>
               {warehouses.map((item) => (
                 <option key={item} value={item}>
@@ -185,7 +199,12 @@ export default function InventoryPage() {
 
         {filtered.length === 0 ? (
           <div className="p-4">
-            <EmptyState title="Nothing matches that view" description="Try another health filter or search term." />
+            {warehouse !== "all" && scopedRows.length === 0 ? (
+              <EmptyState
+                title={`No products assigned to ${warehouse}`}
+                action={isAdmin ? <Link href="/products" className="btn-secondary">Open products</Link> : undefined}
+              />
+            ) : <EmptyState title="Nothing matches that view" description="Try another warehouse, stock filter, or search term." />}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -199,7 +218,7 @@ export default function InventoryPage() {
                   <th>Available</th>
                   <th>Stock level</th>
                   <th>Health</th>
-                  <th className="text-right">Action</th>
+                  {isAdmin ? <th className="text-right">Action</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -216,7 +235,9 @@ export default function InventoryPage() {
                             {row.name.slice(0, 2)}
                           </span>
                           <div>
-                            <p className="text-[12px] font-bold text-ink">{row.name}</p>
+                            <Link href={{ pathname: "/products", query: { search: row.sku } }} className="text-[12px] font-bold text-ink hover:text-forest hover:underline">
+                              {row.name}
+                            </Link>
                             <p className="text-[10px] text-muted">{row.sku}</p>
                           </div>
                         </div>
@@ -244,15 +265,18 @@ export default function InventoryPage() {
                         </div>
                       </td>
                       <td><StatusBadge kind="stock" value={row.health} /></td>
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          onClick={() => openRestock(row.id)}
-                          className="btn-secondary px-2.5 py-1.5 text-[10.5px]"
-                        >
-                          <PackagePlus className="size-3" /> Restock
-                        </button>
-                      </td>
+                      {isAdmin ? <td>
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openRestock(row.id)}
+                            className="btn-secondary px-2.5 py-1.5 text-[10.5px]"
+                          >
+                            <PackagePlus className="size-3" /> Restock
+                          </button>
+                          <StockActions product={row} />
+                        </div>
+                      </td> : null}
                     </tr>
                   );
                 })}
@@ -284,8 +308,12 @@ export default function InventoryPage() {
                 </tr>
               </thead>
               <tbody>
-                {state.movements.slice(0, 8).map((movement) => {
+                {recentMovements.length === 0 ? (
+                  <tr><td colSpan={6} className="text-center text-muted">No recent movements for this view.</td></tr>
+                ) : null}
+                {recentMovements.map((movement) => {
                   const product = state.products.find((item) => item.id === movement.productId);
+                  const quantity = movement.type === "out" ? -Math.abs(movement.quantity) : movement.quantity;
                   return (
                     <tr key={movement.id}>
                       <td>
@@ -295,8 +323,8 @@ export default function InventoryPage() {
                         </span>
                       </td>
                       <td className="text-[11.5px] font-semibold text-ink">{product?.name ?? "—"}</td>
-                      <td className={cn("font-bold tabular", movement.type === "in" ? "text-emerald" : "text-rose")}>
-                        {movement.type === "in" ? "+" : "-"}{movement.quantity}
+                      <td className={cn("font-bold tabular", quantity > 0 ? "text-emerald" : "text-rose")}>
+                        {quantity > 0 ? "+" : ""}{quantity}
                       </td>
                       <td className="text-[11px] text-muted">{movement.reference}</td>
                       <td className="text-[11px]">{movement.createdBy}</td>
@@ -313,13 +341,11 @@ export default function InventoryPage() {
           <p className="eyebrow">Warehouse</p>
           <h2 className="section-title mt-1">
             {warehouse === "all"
-              ? warehouses.length > 0
-                ? `${warehouses.length} ${warehouses.length === 1 ? "warehouse" : "warehouses"} in use`
-                : "No warehouses recorded"
+              ? `${warehouses.length} warehouse locations`
               : warehouse}
           </h2>
           <p className="mt-1 text-[11px] text-muted">
-            {warehouse === "all" ? "Across the workspace" : `${scopedRows.length} SKUs on hand`}
+            {warehouse === "all" ? `${assignedLocations.size} with assigned products` : `${scopedRows.length} assigned SKUs`}
           </p>
           <div className="mt-4 space-y-3">
             {[
@@ -349,12 +375,12 @@ export default function InventoryPage() {
         </div>
       </section>
 
-      <RestockModal
-        key={restockOpen ? (restockProduct ?? "any") : "closed"}
-        open={restockOpen}
+      {isAdmin && restockOpen ? <RestockModal
+        open
         onClose={() => setRestockOpen(false)}
         productId={restockProduct}
-      />
+        warehouse={warehouse === "all" ? undefined : warehouse}
+      /> : null}
     </div>
   );
 }

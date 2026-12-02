@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   ArrowRight,
@@ -40,6 +42,16 @@ function postLoginTarget(next: string | null, origin: string) {
 }
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<p role="status" className="p-6 text-sm text-muted">Loading sign-in…</p>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
+  const next = useSearchParams().get("next");
+  const adminSignIn = next?.split(/[?#]/, 1)[0] === "/admin";
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -58,7 +70,7 @@ export default function LoginPage() {
     setYear(new Date().getFullYear());
   }, []);
 
-  const isSignup = mode === "signup";
+  const isSignup = !adminSignIn && mode === "signup";
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -66,18 +78,16 @@ export default function LoginPage() {
     setPassword("");
     setConfirmPassword("");
     setShowPassword(false);
-    if (next === "login") {
-      setName("");
-    } else {
-      setName("");
+    setName("");
+    if (next === "signup") {
       setEmail("");
     }
   };
 
-  const finishAuth = () => {
+  const finishAuth = (role?: string) => {
     const params = new URLSearchParams(window.location.search);
     const target = postLoginTarget(params.get("next"), window.location.origin);
-    window.location.assign(target);
+    window.location.assign(role === "admin" && target === DEFAULT_REDIRECT ? "/admin" : target);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -119,8 +129,8 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      await loginWithApi(parsed.data.email, parsed.data.password, parsed.data.remember ?? true);
-      finishAuth();
+      const account = await loginWithApi(parsed.data.email, parsed.data.password, parsed.data.remember ?? true, adminSignIn);
+      finishAuth(account.role);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign in failed. Please try again.");
       setLoading(false);
@@ -174,7 +184,7 @@ export default function LoginPage() {
                 <Sparkles className="size-3" /> {isSignup ? "Join the workspace" : "Welcome back"}
               </span>
               <h1 className="display mt-4 text-[38px] leading-[1.03] text-ink sm:text-[44px]">
-                {isSignup ? (
+                {adminSignIn ? "Admin sign-in" : isSignup ? (
                   <>
                     Let&apos;s grow <span className="italic text-emerald">together.</span>
                   </>
@@ -185,12 +195,14 @@ export default function LoginPage() {
                 )}
               </h1>
               <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                {isSignup
+                {adminSignIn
+                  ? "Use your administrator email and password to open the admin dashboard."
+                  : isSignup
                   ? "Create your account to start nurturing customers, leads and every herbal remedy in stock."
                   : "Sign in to your workspace to nurture customers, move leads and keep every herbal remedy in stock."}
               </p>
 
-              <div
+              {!adminSignIn ? <div
                 role="tablist"
                 aria-label="Authentication mode"
                 className="mt-5 grid grid-cols-2 gap-1 rounded-2xl border border-line/70 bg-paper/70 p-1"
@@ -223,7 +235,7 @@ export default function LoginPage() {
                 >
                   Sign up
                 </button>
-              </div>
+              </div> : null}
             </motion.div>
 
             <motion.form
@@ -362,22 +374,29 @@ export default function LoginPage() {
                   </>
                 ) : (
                   <>
-                    {isSignup ? "Create account" : "Enter workspace"} <ArrowRight className="size-4" />
+                    {adminSignIn ? "Open admin dashboard" : isSignup ? "Create account" : "Enter workspace"} <ArrowRight className="size-4" />
                   </>
                 )}
               </button>
             </motion.form>
 
-            <p className="mt-6 text-center text-[12px] text-muted">
-              {isSignup ? "Already have an account?" : "New to Universal Herbal?"}{" "}
-              <button
-                type="button"
-                onClick={() => switchMode(isSignup ? "login" : "signup")}
-                className="font-semibold text-emerald transition hover:text-forest"
-              >
-                {isSignup ? "Sign in" : "Create an account"}
-              </button>
-            </p>
+            <div className="mt-6 space-y-2 text-center text-[12px] text-muted">
+              {!adminSignIn ? (
+                <p>
+                  {isSignup ? "Already have an account?" : "New to Universal Herbal?"}{" "}
+                  <button
+                    type="button"
+                    onClick={() => switchMode(isSignup ? "login" : "signup")}
+                    className="font-semibold text-emerald transition hover:text-forest"
+                  >
+                    {isSignup ? "Sign in" : "Create an account"}
+                  </button>
+                </p>
+              ) : null}
+              <Link href={adminSignIn ? "/login" : "/login?next=/admin"} className="font-semibold text-emerald hover:text-forest">
+                {adminSignIn ? "Back to workspace sign-in" : "Admin sign-in"}
+              </Link>
+            </div>
 
             <div className="mt-8 flex items-center justify-between border-t border-line/70 pt-4 text-[10.5px] text-muted">
               <span>© {year ?? "—"} Universal Herbal</span>

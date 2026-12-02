@@ -1,0 +1,137 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { Pencil, Trash2 } from "lucide-react";
+import type { Order } from "@herbal/types";
+import { orderStatuses } from "@herbal/config";
+import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
+import { useCrm } from "@/lib/crm-store";
+import type { OrderChanges } from "@/lib/api";
+
+export function AdminOrderActions({ order, onDeleted }: { order: Order; onDeleted?: () => void }) {
+  const { user, editOrder, deleteOrder } = useCrm();
+  const { toast } = useToast();
+  const [mode, setMode] = useState<"edit" | "delete" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  if (user?.role !== "admin") return null;
+
+  const paymentEditable = ["pending", "overdue"].includes(order.paymentStatus);
+  const deleteRestriction = !paymentEditable
+    ? "This order has payment history and must be kept."
+    : !["pending", "cancelled"].includes(order.status)
+      ? "Only pending or cancelled orders can be deleted."
+      : null;
+
+  const open = (nextMode: "edit" | "delete") => {
+    setError("");
+    setMode(nextMode);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving || (mode === "delete" && deleteRestriction)) return;
+    const fields = new FormData(event.currentTarget);
+    setSaving(true);
+    setError("");
+    try {
+      if (mode === "delete") {
+        await deleteOrder(order.id);
+        onDeleted?.();
+      } else {
+        const status = fields.get("status") as Order["status"];
+        const paymentMethod = (fields.get("paymentMethod") ?? order.paymentMethod) as Order["paymentMethod"];
+        const discount = Number(fields.get("discount"));
+        const expectedDate = String(fields.get("expectedDate"));
+        const note = String(fields.get("note")).trim();
+        const patch: OrderChanges = {
+          ...(status === order.status ? {} : { status }),
+          ...(paymentMethod === order.paymentMethod ? {} : { paymentMethod }),
+          ...(discount === order.discount ? {} : { discount }),
+          ...(expectedDate === order.expectedAt.slice(0, 10) ? {} : { expectedAt: new Date(expectedDate).toISOString() }),
+          ...(note === (order.note ?? "") ? {} : { note }),
+        };
+        if (Object.keys(patch).length) await editOrder(order.id, patch);
+      }
+      toast({ title: mode === "delete" ? "Order deleted" : "Order saved", description: order.number });
+      setMode(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save the order.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={() => open("edit")} className="btn-secondary">
+        <Pencil className="size-3.5" /> Edit
+      </button>
+      <button type="button" onClick={() => open("delete")} className="btn-ghost text-clay">
+        <Trash2 className="size-3.5" /> Delete
+      </button>
+      {mode ? createPortal(
+        <Modal open size="sm" title={mode === "delete" ? (deleteRestriction ? "Order cannot be deleted" : "Delete order?") : "Edit order"}
+          description={order.number} onClose={() => { if (!saving) setMode(null); }}>
+          <form onSubmit={(event) => void submit(event)} className="space-y-3">
+            {mode === "delete" ? (
+              <p className="text-sm text-muted">
+                {deleteRestriction ?? (order.status === "pending"
+                  ? "This removes the order and returns its items to inventory."
+                  : "This permanently removes the cancelled order.")}
+              </p>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold">
+                    Status
+                    <select name="status" className="select mt-1 w-full capitalize" defaultValue={order.status}>
+                      {orderStatuses.map((status) => (
+                        <option key={status} value={status} disabled={order.status === "cancelled" && status !== "cancelled"}>{status}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Payment method
+                    <select name="paymentMethod" className="select mt-1 w-full" defaultValue={order.paymentMethod} disabled={!paymentEditable}>
+                      <option value="upi">UPI</option><option value="card">Card</option>
+                      <option value="bank-transfer">Bank transfer</option><option value="cash">Cash</option>
+                      <option value="cod">Cash on delivery</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Expected date
+                    <input name="expectedDate" type="date" required className="input mt-1 w-full" defaultValue={order.expectedAt.slice(0, 10)} />
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Discount (₹)
+                    <input name="discount" type="number" min={0} max={order.subtotal + order.tax + order.shipping}
+                      required readOnly={!paymentEditable} className="input mt-1 w-full" defaultValue={order.discount} />
+                  </label>
+                </div>
+                <label className="block text-xs font-semibold">
+                  Note
+                  <textarea name="note" className="textarea mt-1 w-full" defaultValue={order.note} />
+                </label>
+              </>
+            )}
+            {error ? <p role="alert" className="text-sm text-clay">{error}</p> : null}
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn-secondary" disabled={saving} onClick={() => setMode(null)}>
+                {mode === "delete" && deleteRestriction ? "Close" : "Cancel"}
+              </button>
+              {mode !== "delete" || !deleteRestriction ? (
+                <button type="submit" className={mode === "delete" ? "btn-secondary text-clay" : "btn-primary"} disabled={saving}>
+                  {saving ? (mode === "delete" ? "Deleting…" : "Saving…") : mode === "delete" ? "Delete order" : "Save changes"}
+                </button>
+              ) : null}
+            </div>
+          </form>
+        </Modal>,
+        document.body,
+      ) : null}
+    </div>
+  );
+}

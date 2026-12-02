@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
+import { UsersService } from "../users/users.service";
 import { CreateOrderDto, UpdateOrderDto, UpdateOrderStatusDto } from "./dto/order.dto";
 import { OrdersService, type OrderQuery } from "./orders.service";
 
 @Controller("orders")
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(private readonly orders: OrdersService, private readonly users: UsersService) {}
 
   @Get()
   findAll(@Query() query: OrderQuery) {
@@ -34,7 +35,8 @@ export class OrdersController {
   }
 
   @Patch(":id")
-  update(@Param("id") id: string, @Body() dto: UpdateOrderDto) {
+  async update(@Param("id") id: string, @Body() dto: UpdateOrderDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.orders.update(id, dto);
   }
 
@@ -44,7 +46,8 @@ export class OrdersController {
   }
 
   @Delete(":id")
-  remove(@Param("id") id: string) {
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.orders.remove(id);
   }
 }

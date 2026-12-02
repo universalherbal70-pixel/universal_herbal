@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
+import { UsersService } from "../users/users.service";
 import { CustomersService, type CustomerQuery } from "./customers.service";
 import { CreateCustomerDto, UpdateCustomerDto } from "./dto/customer.dto";
 
 @Controller("customers")
 export class CustomersController {
-  constructor(private readonly customers: CustomersService) {}
+  constructor(private readonly customers: CustomersService, private readonly users: UsersService) {}
 
   @Get()
   findAll(@Query() query: CustomerQuery) {
@@ -29,12 +30,14 @@ export class CustomersController {
   }
 
   @Patch(":id")
-  update(@Param("id") id: string, @Body() dto: UpdateCustomerDto) {
+  async update(@Param("id") id: string, @Body() dto: UpdateCustomerDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.customers.update(id, dto);
   }
 
   @Delete(":id")
-  remove(@Param("id") id: string) {
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
     return this.customers.remove(id);
   }
 }

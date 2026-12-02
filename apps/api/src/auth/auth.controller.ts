@@ -5,6 +5,7 @@ import type { Request } from "express";
 import { CurrentUser } from "../common/current-user.decorator";
 import { Public } from "../common/public.decorator";
 import { LoginLogService, type LoginMetadata } from "../mongo/login-log.service";
+import { UsersService } from "../users/users.service";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
 import { SignupDto } from "./dto/signup.dto";
@@ -20,6 +21,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly loginLog: LoginLogService,
+    private readonly users: UsersService,
   ) {}
 
   private metadata(request: Request): LoginMetadata {
@@ -38,10 +40,11 @@ export class AuthController {
 
   /** Recent sign-ins from the MongoDB "users" collection. */
   @Get("logins")
-  async logins(@Query("limit") limit?: string) {
+  async logins(@CurrentUser() user: SessionUser, @Query("limit") limit?: string) {
+    const userId = (await this.users.isAdmin(user.id)) ? undefined : user.id;
     const [data, total] = await Promise.all([
-      this.loginLog.recent(limit ? Number(limit) : 50),
-      this.loginLog.count(),
+      this.loginLog.recent(limit ? Number(limit) : 50, userId),
+      this.loginLog.count(userId),
     ]);
     return { data, total };
   }

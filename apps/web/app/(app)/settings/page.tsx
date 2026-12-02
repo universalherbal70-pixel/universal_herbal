@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   Bell,
@@ -17,7 +19,6 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UserRound,
   Users,
@@ -41,9 +42,11 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
+import { AccountIdentity } from "@/components/ui/account-identity";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { NotificationInbox } from "@/components/settings/notification-inbox";
+import { SalesAccountModal } from "@/components/settings/sales-account-modal";
 import { DataJobPanel } from "@/components/settings/data-job-panel";
 import { cn } from "@/lib/utils";
 
@@ -55,10 +58,13 @@ const tabs: Array<{ id: Tab; label: string }> = [
   { id: "profile", label: "Profile" },
   { id: "business", label: "Business" },
   { id: "notifications", label: "Notifications" },
-  { id: "team", label: "Team" },
+  { id: "team", label: "Sales team" },
   { id: "activity", label: "Login activity" },
   { id: "data", label: "Data & metrics" },
 ];
+
+const contactSettings = settingsSchema.pick({ name: true, email: true, phone: true });
+const businessSettings = settingsSchema.pick({ businessName: true, gstin: true, address: true, currency: true });
 
 const roleLabels: Record<string, string> = {
   owner: "Owner",
@@ -91,28 +97,40 @@ function messageOf(error: unknown) {
 }
 
 export default function SettingsPage() {
+  return (
+    <Suspense fallback={<PageHeader eyebrow="Workspace" title="Settings" />}>
+      <SettingsContent />
+    </Suspense>
+  );
+}
+
+function SettingsContent() {
+  const requestedTab = useSearchParams().get("tab");
   const {
     state,
+    hydrated,
     updateSettings,
     saveMetric: saveMetricToApi,
     deleteMetric: deleteMetricFromApi,
     reloadWorkspace,
     user,
   } = useCrm();
-  const team = state.insights.team;
+  const isAdmin = user?.role === "admin";
+  const availableTabs = isAdmin ? tabs : tabs.filter((item) => item.id !== "team");
+  const tab = availableTabs.find((item) => item.id === requestedTab)?.id ?? "profile";
+  const team = state.insights.team.filter((member) => member.role === "sales");
   const warehouse = state.products[0]?.warehouse ?? "—";
   const { toast } = useToast();
-  const [tab, setTab] = useState<Tab>("profile");
   const [form, setForm] = useState<WorkspaceSettings>(state.settings);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [createSalesOpen, setCreateSalesOpen] = useState(false);
   const [reloadOpen, setReloadOpen] = useState(false);
 
-  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>({
-    inApp: true,
-    email: false,
-  });
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences | null>(null);
+  const [notificationError, setNotificationError] = useState("");
+  const [loadingPrefs, setLoadingPrefs] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
 
   const [loginLogs, setLoginLogs] = useState<LoginLogEntry[]>([]);
   const [loginLogsTotal, setLoginLogsTotal] = useState(0);
@@ -127,7 +145,12 @@ export default function SettingsPage() {
   const [syncedSettings, setSyncedSettings] = useState(state.settings);
   if (state.settings !== syncedSettings) {
     setSyncedSettings(state.settings);
-    setForm(state.settings);
+    setForm((draft) => ({
+      ...state.settings,
+      ...Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+        value !== syncedSettings[key as keyof WorkspaceSettings],
+      )),
+    }));
   }
 
   const [syncedMetrics, setSyncedMetrics] = useState(state.metrics);
@@ -151,38 +174,43 @@ export default function SettingsPage() {
   };
 
   const loadNotificationPrefs = async () => {
+    setLoadingPrefs(true);
+    setNotificationError("");
     try {
       setNotificationPrefs(await getNotificationPreferences());
     } catch (caught) {
-      setErrors({ form: messageOf(caught) });
+      setNotificationError(messageOf(caught));
+    } finally {
+      setLoadingPrefs(false);
     }
   };
 
   const changeTab = (next: Tab) => {
-    setTab(next);
-    if (next === "activity") void loadLoginLogs();
-    if (next === "notifications") void loadNotificationPrefs();
+    const url = new URL(window.location.href);
+    if (next === "profile") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
   };
 
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("tab") as Tab | null;
-    // Only honor the incoming deep link on first render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (requested && tabs.some((item) => item.id === requested)) changeTab(requested);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (tab === "activity") void loadLoginLogs();
+    if (tab === "notifications") void loadNotificationPrefs();
+  }, [tab]);
 
-  const dirty = useMemo(
-    () => (Object.keys(form) as Array<keyof WorkspaceSettings>).some((key) => form[key] !== state.settings[key]),
-    [form, state.settings],
-  );
+  const settingsSection = tab === "business" ? businessSettings : contactSettings;
+  const changedFields = Object.keys(settingsSection.shape).filter((field) => {
+    const key = field as keyof WorkspaceSettings;
+    return form[key] !== state.settings[key];
+  });
+  const dirty = changedFields.length > 0;
 
   const set = <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
   };
 
   const save = async () => {
-    const parsed = settingsSchema.safeParse(form);
+    const parsed = settingsSection.safeParse(form);
     if (!parsed.success) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -195,7 +223,8 @@ export default function SettingsPage() {
 
     setSaving(true);
     try {
-      await updateSettings(parsed.data);
+      const patch = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => changedFields.includes(key)));
+      await updateSettings(patch);
       setErrors({});
       toast({ title: "Settings saved", description: "Your workspace preferences are up to date." });
     } catch (caught) {
@@ -291,37 +320,24 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="Workspace"
         title="Settings"
-        description="Your name, your business, the little preferences that make the workspace feel like yours."
+        description="Manage workspace details, notifications, and account access."
         actions={
           tab === "profile" || tab === "business" ? (
-            <button type="button" onClick={() => void save()} disabled={saving || !dirty} className="btn-primary">
-              {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-              {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
+            <button type="button" onClick={() => void save()} disabled={!hydrated || saving || !dirty} className={dirty ? "btn-primary" : "btn-secondary"}>
+              {saving ? <Loader2 className="size-3.5 animate-spin" /> : dirty ? <Save className="size-3.5" /> : <Check className="size-3.5" />}
+              {saving ? "Saving…" : !hydrated ? "Loading…" : dirty ? "Save changes" : "Up to date"}
             </button>
           ) : null
         }
       />
 
-      <section className="grid gap-3.5 xl:grid-cols-[300px_1fr]">
-        <div className="space-y-3.5">
-          <div className="card relative overflow-hidden p-5">
-            <div className="pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-mint/50 blur-2xl" />
-            <div className="relative flex items-center gap-3">
-              <Avatar
-                initials={user?.initials ?? "—"}
-                name={user?.name ?? form.name}
-                accent={user?.avatarColor}
-                size="xl"
-              />
-              <div className="min-w-0">
-                <p className="truncate text-[14px] font-bold text-ink">{(user?.name ?? form.name) || "Your profile"}</p>
-                <p className="truncate text-[11px] text-muted">{(user?.email ?? form.email) || "—"}</p>
-                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-soft/60 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-amber-800">
-                  <ShieldCheck className="size-2.5" /> {user ? roleLabels[user.role] ?? user.role : "—"}
-                </span>
-              </div>
+      <section className="grid items-start gap-4 xl:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)]">
+        <aside className="order-2 grid gap-4 md:grid-cols-2 xl:order-1 xl:grid-cols-1" aria-label="Account and shortcuts">
+          <div className="card overflow-hidden">
+            <div className="border-b border-line/70 bg-mint/25 p-4 sm:p-5">
+              <AccountIdentity account={user} size="lg" />
             </div>
-            <dl className="relative mt-4 space-y-2.5 border-t border-line/60 pt-3 text-[11px]">
+            <dl className="space-y-3 p-4 text-xs">
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-muted">Workspace</dt>
                 <dd className="truncate font-semibold text-ink">{form.businessName || "—"}</dd>
@@ -330,28 +346,29 @@ export default function SettingsPage() {
                 <dt className="text-muted">Currency</dt>
                 <dd className="font-semibold text-ink">{form.currency || "—"}</dd>
               </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted">Team</dt>
-                <dd className="font-semibold text-ink">{team.length} members</dd>
-              </div>
+              {isAdmin ? (
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted">Sales team</dt>
+                  <dd className="font-semibold text-ink">{team.length} accounts</dd>
+                </div>
+              ) : null}
             </dl>
-            <div className="relative mt-4 rounded-xl bg-mint/30 p-3">
-              <p className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-forest">
-                <Sparkles className="size-3" /> Little tip
-              </p>
-              <p className="mt-1 text-[10.5px] leading-relaxed text-forest/70">
-                A complete business address makes invoices feel more trustworthy. It takes
-                two minutes and pays back in small ways.
-              </p>
-            </div>
           </div>
 
-          <div className="card p-4">
-            <p className="eyebrow">Quick links</p>
-            <ul className="mt-2 space-y-1">
+          <div className="card p-2">
+            <h2 className="px-3 pb-1 pt-2 text-xs font-semibold text-ink">Quick links</h2>
+            <ul className="space-y-0.5">
+              {isAdmin ? (
+                <li>
+                  <Link href="/admin" className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-forest transition hover:bg-mint/40">
+                    <ShieldCheck className="size-3.5" />
+                    Admin dashboard
+                    <ChevronRight className="ml-auto size-3 text-muted/60" />
+                  </Link>
+                </li>
+              ) : null}
               {[
                 { label: "Reload workspace data", icon: <RotateCcw className="size-3.5" />, action: () => setReloadOpen(true) },
-                { label: "Invite a teammate", icon: <Users className="size-3.5" />, action: () => { setTab("team"); setInviteOpen(true); } },
                 { label: "Sign out", icon: <LogOut className="size-3.5" />, action: async () => {
                   await logoutWithApi();
                   window.location.assign(new URL("/login", window.location.origin));
@@ -361,23 +378,25 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => void item.action()}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[11.5px] font-semibold text-ink-soft transition hover:bg-paper hover:text-forest"
+                    className={cn(
+                      "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium transition",
+                      item.label === "Sign out" ? "text-clay hover:bg-clay/10" : "text-ink-soft hover:bg-mint/40 hover:text-forest",
+                    )}
                   >
-                    <span className="text-muted">{item.icon}</span>
+                    {item.icon}
                     {item.label}
-                    <ChevronRight className="ml-auto size-3 text-muted/60" />
                   </button>
                 </li>
               ))}
             </ul>
           </div>
-        </div>
+        </aside>
 
-        <div className="space-y-3.5">
+        <div className="order-1 min-w-0 space-y-3.5 xl:order-2">
           <div className="card overflow-hidden">
-            <div className="border-b border-line/70 p-3">
+            <div className="border-b border-line/70 bg-paper/40 p-2.5 sm:p-3">
               <Tabs
-                items={tabs}
+                items={availableTabs}
                 value={tab}
                 onChange={(value) => changeTab(value as Tab)}
                 layoutId="settings-tabs"
@@ -393,7 +412,7 @@ export default function SettingsPage() {
                 transition={{ duration: 0.25 }}
                 className="space-y-5 p-5"
               >
-                <SectionHeading icon={<UserRound className="size-4" />} title="Your profile" description="How you appear across the workspace and on customer emails." />
+                <SectionHeading icon={<UserRound className="size-4" />} title="Workspace contact" description="Set the name, email and phone used for workspace correspondence." />
                 {errors.form ? <InlineError message={errors.form} /> : null}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Full name" error={errors.name}>
@@ -488,12 +507,16 @@ export default function SettingsPage() {
                 transition={{ duration: 0.25 }}
                 className="space-y-4 p-5"
               >
-                <SectionHeading icon={<Bell className="size-4" />} title="Notifications" description="Gentle nudges, never noise. Choose what reaches you." />
-                {errors.form ? <InlineError message={errors.form} /> : null}
+                <SectionHeading icon={<Bell className="size-4" />} title="Notifications" description="Manage delivery preferences and review your inbox." />
+                {notificationError ? <InlineError message={notificationError} /> : null}
 
                 <div className="space-y-2">
                   <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Delivery</p>
-                  {[
+                  {loadingPrefs ? <p className="text-sm text-muted">Loading preferences…</p> : null}
+                  {!loadingPrefs && !notificationPrefs && notificationError ? (
+                    <button type="button" className="btn-secondary" onClick={() => void loadNotificationPrefs()}>Retry</button>
+                  ) : null}
+                  {notificationPrefs ? [
                     {
                       key: "inApp" as const,
                       title: "In-app notifications",
@@ -503,7 +526,7 @@ export default function SettingsPage() {
                     {
                       key: "email" as const,
                       title: "Email mirror",
-                      detail: "Forward in-app events to your configured webhook or mail provider.",
+                      detail: "Send a copy of new in-app notifications when email delivery is configured.",
                       icon: <Mail className="size-3.5" />,
                     },
                   ].map((item) => (
@@ -518,86 +541,31 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       <Toggle
+                        label={item.title}
                         checked={notificationPrefs[item.key]}
+                        disabled={loadingPrefs || savingPrefs || (item.key === "email" && !notificationPrefs.inApp)}
                         onChange={async (value) => {
-                          const previous = notificationPrefs;
-                          setNotificationPrefs((current) => ({ ...current, [item.key]: value }));
+                          setSavingPrefs(true);
+                          setNotificationError("");
                           try {
-                            await updateNotificationPreferences({ [item.key]: value });
+                            setNotificationPrefs(await updateNotificationPreferences({ [item.key]: value }));
                             toast({
                               title: `${item.title} ${value ? "on" : "off"}`,
                               tone: "info",
                             });
                           } catch (caught) {
-                            setNotificationPrefs(previous);
-                            setErrors({ form: messageOf(caught) });
+                            setNotificationError(messageOf(caught));
+                          } finally {
+                            setSavingPrefs(false);
                           }
                         }}
                       />
                     </div>
-                  ))}
+                  )) : null}
                 </div>
 
                 <NotificationInbox />
 
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Workspace events</p>
-                {[
-                  {
-                    key: "lowStockAlerts" as const,
-                    title: "Low stock alerts",
-                    detail: "When a product drops to its reorder level or runs out.",
-                    icon: <Bell className="size-3.5" />,
-                  },
-                  {
-                    key: "weeklyDigest" as const,
-                    title: "Weekly harvest digest",
-                    detail: "A Monday summary of revenue, orders and customer movement.",
-                    icon: <Mail className="size-3.5" />,
-                  },
-                  {
-                    key: "orderNotifications" as const,
-                    title: "Order updates",
-                    detail: "When an order is placed, paid, packed or delivered.",
-                    icon: <Sparkles className="size-3.5" />,
-                  },
-                ].map((item) => (
-                  <div key={item.key} className="flex items-start justify-between gap-4 rounded-2xl border border-line/70 p-3.5">
-                    <div className="flex items-start gap-2.5">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-mint/50 text-forest">
-                        {item.icon}
-                      </span>
-                      <div>
-                        <p className="text-[12px] font-bold text-ink">{item.title}</p>
-                        <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">{item.detail}</p>
-                      </div>
-                    </div>
-                    <Toggle
-                      checked={form[item.key]}
-                      onChange={async (value) => {
-                        set(item.key, value);
-                        try {
-                          await updateSettings({ [item.key]: value });
-                          toast({
-                            title: `${item.title} ${value ? "on" : "off"}`,
-                            description: value ? "You will hear about it when it matters." : "The workspace will stay quiet about this.",
-                            tone: "info",
-                          });
-                        } catch {
-                          set(item.key, !value);
-                          setErrors({ form: `Could not save ${item.title.toLowerCase()}.` });
-                        }
-                      }}
-                    />
-                  </div>
-                ))}
-                <div className="rounded-2xl bg-paper/50 p-3.5">
-                  <p className="text-[10.5px] leading-relaxed text-muted">
-                    In-app events are stored in PostgreSQL. Email mirroring is sent to the server&apos;s
-                    configured webhook (set <span className="font-mono">NOTIFICATION_EMAIL_WEBHOOK_URL</span>);
-                    leave it unset to keep everything in-app. Workspace contact:{" "}
-                    <span className="font-semibold text-ink-soft">{form.email || "—"}</span>.
-                  </p>
-                </div>
               </motion.div>
             ) : null}
 
@@ -610,14 +578,14 @@ export default function SettingsPage() {
                 className="space-y-4 p-5"
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <SectionHeading icon={<Users className="size-4" />} title="Team" description="The people who tend the shop with you." />
-                  <button type="button" onClick={() => setInviteOpen(true)} className="btn-primary shrink-0 text-[11.5px]">
-                    <Users className="size-3.5" /> Invite teammate
+                  <SectionHeading icon={<Users className="size-4" />} title="Sales team" description="View and create sales accounts." />
+                  <button type="button" onClick={() => setCreateSalesOpen(true)} className="btn-primary shrink-0 text-[11.5px]">
+                    <Plus className="size-3.5" /> Add sales account
                   </button>
                 </div>
                 {team.length === 0 ? (
                   <p className="rounded-2xl border border-line/70 bg-paper/30 p-5 text-center text-[12px] text-muted">
-                    Team members will appear here once they are added to the workspace.
+                    No sales accounts yet.
                   </p>
                 ) : (
                   <ul className="divide-y divide-line/60">
@@ -629,30 +597,13 @@ export default function SettingsPage() {
                           <p className="truncate text-[10.5px] text-muted">{member.email}</p>
                         </div>
                         <div className="hidden text-right sm:block">
-                          <p className="text-[10.5px] font-semibold capitalize text-ink-soft">{roleLabels[member.role] ?? member.role}</p>
-                          <p className="text-[9.5px] text-muted">{member.territory || "—"}</p>
+                          {member.phone ? <p className="text-[10.5px] text-ink-soft">{member.phone}</p> : null}
+                          {member.territory ? <p className="text-[9.5px] text-muted">{member.territory}</p> : null}
                         </div>
-                        <span
-                          className={cn(
-                            "chip capitalize",
-                            member.role === "owner"
-                              ? "bg-gold-soft/60 text-amber-800 ring-amber-600/15"
-                              : "bg-paper text-muted ring-line",
-                          )}
-                        >
-                          {roleLabels[member.role] ?? member.role}
-                        </span>
                       </li>
                     ))}
                   </ul>
                 )}
-                <div className="rounded-2xl border border-line/70 bg-paper/30 p-3.5">
-                  <p className="text-[11.5px] font-bold text-ink">Roles, simply put</p>
-                  <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
-                    Owners see everything. Managers run customers and leads. Sales focus on
-                    pipeline. Fulfilment owns stock and dispatch.
-                  </p>
-                </div>
               </motion.div>
             ) : null}
 
@@ -668,7 +619,7 @@ export default function SettingsPage() {
                   <SectionHeading
                     icon={<History className="size-4" />}
                     title="Login activity"
-                    description={`Recent sign-ins stored in MongoDB · ${loginLogsTotal} total`}
+                    description={`${isAdmin ? "Workspace sign-ins" : "Your sign-ins"} · ${loginLogsTotal} total`}
                   />
                   <button
                     type="button"
@@ -952,51 +903,9 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <Modal
-        open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
-        title="Invite a teammate"
-        description="Invitations are coordinated with your workspace administrator."
-        size="sm"
-        footer={
-          <>
-            <button type="button" onClick={() => setInviteOpen(false)} className="btn-ghost">
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setInviteOpen(false);
-                toast({
-                  title: "Invitation details captured",
-                  description: "Your administrator will complete the invitation.",
-                  tone: "info",
-                });
-              }}
-              className="btn-primary"
-            >
-              <Mail className="size-3.5" /> Continue
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Field label="Email address">
-            <input className="input" type="email" placeholder="teammate@company.com" autoFocus />
-          </Field>
-          <Field label="Role">
-            <select className="select" defaultValue="sales">
-              <option value="manager">Manager</option>
-              <option value="sales">Sales</option>
-              <option value="fulfillment">Fulfilment</option>
-            </select>
-          </Field>
-          <p className="text-[10.5px] leading-relaxed text-muted">
-            Invitations can be revoked at any time. New accounts appear in the sign-in register
-            after their first login.
-          </p>
-        </div>
-      </Modal>
+      {isAdmin && createSalesOpen ? (
+        <SalesAccountModal onClose={() => setCreateSalesOpen(false)} onCreated={reloadWorkspace} />
+      ) : null}
 
       <Modal
         open={reloadOpen}
@@ -1081,20 +990,26 @@ function InlineError({ message }: { message: string }) {
 }
 
 function Toggle({
+  label,
   checked,
+  disabled,
   onChange,
 }: {
+  label: string;
   checked: boolean;
+  disabled: boolean;
   onChange: (value: boolean) => void;
 }) {
   return (
     <button
       type="button"
       role="switch"
+      aria-label={label}
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200",
+        "relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50",
         checked ? "bg-forest" : "bg-line",
       )}
     >

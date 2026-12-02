@@ -1,39 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
 import type { Product, ProductCategory, ProductForm } from "@herbal/types";
-import { productCategories } from "@herbal/config";
+import { productCategories, warehouseLocations } from "@herbal/config";
 import { productSchema } from "@herbal/validations";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
-import { cn } from "@/lib/utils";
 
 interface AddProductModalProps {
   open: boolean;
   onClose: () => void;
+  product?: Product;
 }
 
-const categoryAccents: Record<ProductCategory, [string, string]> = {
-  adaptogens: ["#1F5A41", "#3F8E68"],
-  immunity: ["#8A5A1F", "#D9A441"],
-  digestive: ["#4A5A2F", "#9CB06A"],
-  "skin-hair": ["#3A4A2F", "#8FB06A"],
-  women: ["#7A4668", "#C08AAE"],
-  mens: ["#3A2F24", "#8A6B3A"],
-  bulk: ["#6B5A3A", "#A08A5A"],
-};
+const editableProductSchema = productSchema.omit({ stock: true }).partial();
 
-export function AddProductModal({ open, onClose }: AddProductModalProps) {
-  const { state, addProduct } = useCrm();
+export function AddProductModal({ open, onClose, product }: AddProductModalProps) {
+  const { state, addProduct, updateProduct } = useCrm();
   const { toast } = useToast();
-  const defaultWarehouse = state.products.find((product) => product.warehouse)?.warehouse ?? "";
+  const warehouses = [...new Set<string>([
+    ...warehouseLocations,
+    ...state.products.map((item) => item.warehouse).filter(Boolean),
+    ...(product?.warehouse ? [product.warehouse] : []),
+  ])];
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const submit = (formData: FormData) => {
-    const input = {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    const formData = new FormData(event.currentTarget);
+    const fields = {
       name: String(formData.get("name") ?? ""),
       botanicalName: String(formData.get("botanicalName") ?? ""),
       sku: String(formData.get("sku") ?? "").toUpperCase(),
@@ -41,7 +40,6 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
       form: String(formData.get("form") ?? "capsules") as ProductForm,
       price: Number(formData.get("price") ?? 0),
       cost: Number(formData.get("cost") ?? 0),
-      stock: Number(formData.get("stock") ?? 0),
       reorderLevel: Number(formData.get("reorderLevel") ?? 0),
       warehouse: String(formData.get("warehouse") ?? ""),
       unit: String(formData.get("unit") ?? ""),
@@ -52,7 +50,15 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
         .filter(Boolean),
     };
 
-    const parsed = productSchema.safeParse(input);
+    const stock = Number(formData.get("stock") ?? 0);
+    const changedFields = product
+      ? Object.fromEntries(Object.entries(fields).filter(([key, value]) =>
+          JSON.stringify(value) !== JSON.stringify(product[key as keyof typeof fields]),
+        ))
+      : fields;
+    const parsed = product
+      ? editableProductSchema.safeParse(changedFields)
+      : productSchema.safeParse({ ...fields, stock });
     if (!parsed.success) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -64,33 +70,25 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
     }
 
     setSaving(true);
-    window.setTimeout(() => {
-      const product: Product = {
-        id: `prd_${Date.now().toString(36)}`,
-        sku: parsed.data.sku,
-        name: parsed.data.name,
-        botanicalName: parsed.data.botanicalName,
-        category: parsed.data.category,
-        form: parsed.data.form,
-        price: parsed.data.price,
-        cost: parsed.data.cost,
-        stock: parsed.data.stock,
-        reorderLevel: parsed.data.reorderLevel,
-        warehouse: parsed.data.warehouse,
-        status: "active",
-        description: parsed.data.description,
-        benefits: parsed.data.benefits,
-        accent: categoryAccents[parsed.data.category],
-        unit: parsed.data.unit,
-        soldThisMonth: 0,
-        rating: 0,
-      };
-      addProduct(product);
-      setSaving(false);
+    try {
+      if (product) {
+        const patch = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => Object.hasOwn(changedFields, key)));
+        if (Object.keys(patch).length) await updateProduct(product.id, patch);
+      } else {
+        await addProduct({
+          ...fields,
+          stock,
+          status: "active",
+        });
+      }
       setErrors({});
-      toast({ title: "Product added", description: `${product.name} is now part of your catalogue.` });
+      toast({ title: product ? "Product updated" : "Product added", description: fields.name });
       onClose();
-    }, 450);
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Could not save the product." });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -99,12 +97,12 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
       onClose={() => {
         if (!saving) onClose();
       }}
-      title="Add a herbal product"
-      description="A new remedy for the shelf. Fill in what you know — you can refine it later."
+      title={product ? "Edit product" : "Add product"}
+      description={product?.name}
       size="lg"
       footer={
         <>
-          <button type="button" onClick={onClose} className="btn-ghost">
+          <button type="button" onClick={onClose} disabled={saving} className="btn-ghost">
             Cancel
           </button>
           <button type="submit" form="add-product-form" disabled={saving} className="btn-primary">
@@ -114,22 +112,23 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
         </>
       }
     >
-      <form id="add-product-form" action={submit} className="space-y-4">
+      <form id="add-product-form" onSubmit={(event) => void submit(event)} className="space-y-4">
+        {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Product name" error={errors.name}>
-            <input name="name" className="input" placeholder="Product name" autoFocus />
+            <input name="name" className="input" placeholder="Product name" defaultValue={product?.name} autoFocus />
           </Field>
           <Field label="Botanical name" error={errors.botanicalName}>
-            <input name="botanicalName" className="input" placeholder="Botanical name" />
+            <input name="botanicalName" className="input" placeholder="Botanical name" defaultValue={product?.botanicalName} />
           </Field>
           <Field label="SKU" error={errors.sku}>
-            <input name="sku" className="input uppercase" placeholder="SKU" />
+            <input name="sku" className="input uppercase" placeholder="SKU" defaultValue={product?.sku} />
           </Field>
           <Field label="Unit" error={errors.unit}>
-            <input name="unit" className="input" placeholder="Unit or pack size" />
+            <input name="unit" className="input" placeholder="Unit or pack size" defaultValue={product?.unit} />
           </Field>
           <Field label="Category" error={errors.category}>
-            <select name="category" className="select" defaultValue="adaptogens">
+            <select name="category" className="select" defaultValue={product?.category ?? "adaptogens"}>
               {productCategories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.label}
@@ -138,7 +137,7 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
             </select>
           </Field>
           <Field label="Form" error={errors.form}>
-            <select name="form" className="select" defaultValue="capsules">
+            <select name="form" className="select" defaultValue={product?.form ?? "capsules"}>
               <option value="capsules">Capsules</option>
               <option value="powder">Powder</option>
               <option value="tincture">Tincture</option>
@@ -148,31 +147,32 @@ export function AddProductModal({ open, onClose }: AddProductModalProps) {
             </select>
           </Field>
           <Field label="Selling price (₹)" error={errors.price}>
-            <input name="price" type="number" min={1} className="input" placeholder="Price" />
+            <input name="price" type="number" min={1} className="input" placeholder="Price" defaultValue={product?.price} />
           </Field>
           <Field label="Cost price (₹)" error={errors.cost}>
-            <input name="cost" type="number" min={0} className="input" placeholder="Cost" />
+            <input name="cost" type="number" min={0} className="input" placeholder="Cost" defaultValue={product?.cost} />
           </Field>
-          <Field label="Opening stock" error={errors.stock}>
+          {!product ? <Field label="Opening stock" error={errors.stock}>
             <input name="stock" type="number" min={0} className="input" placeholder="Stock on hand" />
-          </Field>
+          </Field> : null}
           <Field label="Reorder level" error={errors.reorderLevel}>
-            <input name="reorderLevel" type="number" min={0} className="input" placeholder="Reorder level" />
+            <input name="reorderLevel" type="number" min={0} className="input" placeholder="Reorder level" defaultValue={product?.reorderLevel} />
           </Field>
           <Field label="Warehouse" error={errors.warehouse}>
-            <input name="warehouse" className="input" defaultValue={defaultWarehouse} placeholder="Warehouse" />
+            <select name="warehouse" className="select" defaultValue={product?.warehouse ?? ""} required>
+              <option value="" disabled>Select a warehouse</option>
+              {warehouses.map((warehouse) => (
+                <option key={warehouse} value={warehouse}>{warehouse}</option>
+              ))}
+            </select>
           </Field>
           <Field label="Benefits" error={errors.benefits}>
-            <input name="benefits" className="input" placeholder="Separate benefits with commas" />
+            <input name="benefits" className="input" placeholder="Separate benefits with commas" defaultValue={product?.benefits.join(", ")} />
           </Field>
         </div>
         <Field label="Description" error={errors.description}>
-          <textarea name="description" className="textarea" placeholder="What makes this remedy special?" />
+          <textarea name="description" className="textarea" placeholder="Product description" defaultValue={product?.description} />
         </Field>
-        <div className="rounded-xl bg-mint/30 px-3 py-2.5 text-[10.5px] leading-relaxed text-forest">
-          Tip: keep SKUs unique — they flow through orders, inventory and reports automatically.
-        </div>
-        <span className={cn("hidden", errors.price && "block")} />
       </form>
     </Modal>
   );

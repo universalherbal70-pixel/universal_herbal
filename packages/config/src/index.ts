@@ -11,10 +11,13 @@ export const brand = {
   timezone: "Asia/Kolkata",
 } as const;
 
+export const warehouseLocations = ["Mumbai", "Bengaluru", "Delhi", "Pune", "Hyderabad"] as const;
+
 export type NavIcon =
   | "layout-dashboard"
   | "users"
   | "target"
+  | "megaphone"
   | "package"
   | "warehouse"
   | "receipt"
@@ -41,6 +44,7 @@ export const navigation: NavSection[] = [
       { label: "Overview", href: "/dashboard", icon: "layout-dashboard" },
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Leads", href: "/leads", icon: "target", badge: "leads" },
+      { label: "Marketing", href: "/marketing", icon: "megaphone" },
     ],
   },
   {

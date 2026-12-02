@@ -9,8 +9,9 @@ export class UsersController {
   constructor(private readonly users: UsersService) {}
 
   @Get()
-  findAll() {
-    return this.users.findAll();
+  async findAll(@CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.users.listSalesAccounts();
   }
 
   @Get("me")
@@ -24,12 +25,15 @@ export class UsersController {
   }
 
   @Post()
-  create(@Body() dto: CreateUserDto) {
+  async create(@CurrentUser() user: SessionUser, @Body() dto: CreateUserDto) {
+    await this.users.requireAdmin(user.id);
     return this.users.create(dto);
   }
 
   @Get(":id")
-  findOne(@Param("id") id: string) {
-    return this.users.findOne(id);
+  async findOne(@CurrentUser() user: SessionUser, @Param("id") id: string) {
+    if (user.id === id) return this.users.findOne(id);
+    await this.users.requireAdmin(user.id);
+    return this.users.findOne(id, true);
   }
 }

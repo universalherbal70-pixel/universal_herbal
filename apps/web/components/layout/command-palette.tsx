@@ -26,7 +26,8 @@ interface Result {
 
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
-  const { state } = useCrm();
+  const { state, user } = useCrm();
+  const isAdmin = user?.role === "admin";
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -36,9 +37,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     const pages: Result[] = navigation.flatMap((section) =>
       section.items.map((item) => ({
         id: `page-${item.href}`,
-        title: item.label,
+        title: item.href === "/dashboard" && isAdmin ? "Admin dashboard" : item.label,
         subtitle: section.label,
-        href: item.href,
+        href: item.href === "/dashboard" && isAdmin ? "/admin" : item.href,
         group: "Pages",
         icon: <NavGlyph name={item.icon} className="size-4" />,
       })),
@@ -81,7 +82,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         `${result.title} ${result.subtitle ?? ""} ${result.group}`.toLowerCase().includes(search),
       )
       .slice(0, 14);
-  }, [query, state.customers, state.orders, state.products]);
+  }, [isAdmin, query, state.customers, state.orders, state.products]);
 
   useEffect(() => {
     if (!open) return;

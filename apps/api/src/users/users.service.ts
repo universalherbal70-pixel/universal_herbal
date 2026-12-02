@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { User } from "@herbal/types";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { mapUser } from "../common/mappers";
 import { PrismaService } from "../prisma/prisma.service";
@@ -19,32 +20,54 @@ const ACCENTS = ["#0E3527", "#A06B9A", "#3E7CB1", "#C58A2C", "#B06A6A"];
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(): Promise<User[]> {
-    const rows = await this.prisma.user.findMany({ orderBy: { name: "asc" } });
+  async isAdmin(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    return user?.role === "admin";
+  }
+
+  async requireAdmin(userId: string): Promise<void> {
+    if (!(await this.isAdmin(userId))) throw new ForbiddenException("Administrator access is required");
+  }
+
+  async listSalesAccounts(): Promise<User[]> {
+    const rows = await this.prisma.user.findMany({ where: { role: "sales" }, orderBy: { name: "asc" } });
     return rows.map(mapUser);
   }
 
-  async findOne(id: string): Promise<User> {
-    const row = await this.prisma.user.findUnique({ where: { id } });
+  async visibleTeam(userId: string): Promise<User[]> {
+    const ownProfile = await this.findOne(userId);
+    return ownProfile.role === "admin" ? [ownProfile, ...await this.listSalesAccounts()] : [ownProfile];
+  }
+
+  async findOne(id: string, salesOnly = false): Promise<User> {
+    const row = await this.prisma.user.findUnique({ where: { id, ...(salesOnly ? { role: "sales" } : {}) } });
     if (!row) throw new NotFoundException("Team member not found");
     return mapUser(row);
   }
 
   async create(dto: CreateUserDto): Promise<User> {
     const count = await this.prisma.user.count();
-    const row = await this.prisma.user.create({
-      data: {
-        name: dto.name,
-        email: dto.email.trim().toLowerCase(),
-        role: dto.role,
-        phone: dto.phone,
-        territory: dto.territory,
-        initials: initialsOf(dto.name),
-        avatarColor: ACCENTS[count % ACCENTS.length],
-        passwordHash: await bcrypt.hash(dto.password, 10),
-      },
-    });
-    return mapUser(row);
+    const name = dto.name.trim();
+    try {
+      const row = await this.prisma.user.create({
+        data: {
+          name,
+          email: dto.email.trim().toLowerCase(),
+          role: "sales",
+          phone: dto.phone,
+          territory: dto.territory,
+          initials: initialsOf(name),
+          avatarColor: ACCENTS[count % ACCENTS.length],
+          passwordHash: await bcrypt.hash(dto.password, 12),
+        },
+      });
+      return mapUser(row);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("An account with this email already exists");
+      }
+      throw error;
+    }
   }
 
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<User> {

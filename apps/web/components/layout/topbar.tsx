@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Bell,
@@ -11,23 +11,21 @@ import {
   Command,
   LogOut,
   Menu,
-  RotateCcw,
   Search,
-  Settings,
 } from "lucide-react";
 import type { Notification } from "@herbal/types";
 import { navigation } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import {
-  getUnreadNotificationCount,
   listNotifications,
   logoutWithApi,
   markNotificationRead,
+  notificationsChanged,
 } from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
 import { Avatar } from "@/components/ui/avatar";
 import { LeafMark } from "@/components/icons";
-import { formatOptionalDateTime } from "@/lib/utils";
+import { cn, formatOptionalDateTime } from "@/lib/utils";
 
 interface TopbarProps {
   onOpenMenu: () => void;
@@ -36,26 +34,30 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
   const pathname = usePathname();
-  const { state, reloadWorkspace, user } = useCrm();
+  const router = useRouter();
+  const { user: account } = useCrm();
   const { toast } = useToast();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const markingRead = useRef(new Set<string>());
+  const [{ items: notifications, count: unreadCount }, setUnread] = useState<{ items: Notification[]; count: number }>({
+    items: [],
+    count: 0,
+  });
+  const [notificationStatus, setNotificationStatus] = useState<"loading" | "ready" | "error">("loading");
+  const notificationRequest = useRef(0);
+  const openingNotification = useRef(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = useCallback(async () => {
+    const request = ++notificationRequest.current;
     try {
-      const [count, list] = await Promise.all([
-        getUnreadNotificationCount(),
-        listNotifications({ pageSize: 8, unread: true }),
-      ]);
-      setUnreadCount(count.count);
-      setNotifications(list.data);
+      const list = await listNotifications({ pageSize: 8, unread: true });
+      if (request !== notificationRequest.current) return;
+      setUnread({ items: list.data, count: list.total });
+      setNotificationStatus("ready");
     } catch {
-      // Keep the last successful snapshot when the API is temporarily offline.
+      if (request === notificationRequest.current) setNotificationStatus("error");
     }
   }, []);
 
@@ -64,7 +66,12 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadNotifications();
     const timer = window.setInterval(() => void loadNotifications(), 30_000);
-    return () => window.clearInterval(timer);
+    window.addEventListener(notificationsChanged, loadNotifications);
+    return () => {
+      notificationRequest.current += 1;
+      window.clearInterval(timer);
+      window.removeEventListener(notificationsChanged, loadNotifications);
+    };
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -82,6 +89,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
 
     const closePopoversOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (userOpen) userRef.current?.querySelector("button")?.focus();
       setNotificationsOpen(false);
       setUserOpen(false);
     };
@@ -95,40 +103,22 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
   }, [notificationsOpen, userOpen]);
 
   const openNotification = async (item: Notification) => {
-    setNotificationsOpen(false);
-
-    // A read notification is finished in the bell menu: remove it on the first
-    // click so the same item can never be counted or opened twice.
-    setNotifications((current) => current.filter((entry) => entry.id !== item.id));
-    if (item.readAt || markingRead.current.has(item.id)) return;
-
-    markingRead.current.add(item.id);
-    setUnreadCount((count) => Math.max(0, count - 1));
-
+    if (openingNotification.current) return;
+    openingNotification.current = true;
     try {
       await markNotificationRead(item.id);
-      try {
-        const { count } = await getUnreadNotificationCount();
-        setUnreadCount(count);
-      } catch {
-        // The optimistic count already matches the click; keep it if the
-        // reconciliation request is temporarily unavailable.
-      }
+      setUnread((current) => {
+        const items = current.items.filter((entry) => entry.id !== item.id);
+        return items.length === current.items.length ? current : { items, count: Math.max(0, current.count - 1) };
+      });
+      setNotificationsOpen(false);
+      router.push(item.href ?? "/settings?tab=notifications");
     } catch {
-      setUnreadCount((count) => count + 1);
-      setNotifications((current) =>
-        [...current, item].sort(
-          (left, right) =>
-            new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
-        ),
-      );
+      toast({ title: "Could not mark notification as read", tone: "error" });
     } finally {
-      markingRead.current.delete(item.id);
+      openingNotification.current = false;
     }
   };
-
-  const account = user ?? state.insights.team[0];
-  const roleLabel = account ? account.role.charAt(0).toUpperCase() + account.role.slice(1) : "Workspace";
 
   const current = navigation.flatMap((section) => section.items).find((item) =>
     pathname === item.href || pathname.startsWith(`${item.href}/`),
@@ -143,44 +133,46 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/60 bg-paper/75 backdrop-blur-xl">
-      <div className="mx-auto flex h-[64px] w-full max-w-[1480px] items-center gap-3 px-4 sm:px-6 lg:h-[70px] lg:px-8">
+      <div className="app-topbar-inner flex w-full items-center gap-3">
         <button
           type="button"
           onClick={onOpenMenu}
-          className="icon-btn lg:hidden"
+          className="icon-btn app-menu-button"
           aria-label="Open navigation"
         >
           <Menu className="size-4" />
         </button>
 
-        <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
+        <Link href={account?.role === "admin" ? "/admin" : "/dashboard"} className="app-mobile-logo flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-[10px] bg-forest text-gold">
             <LeafMark className="size-5" />
           </span>
         </Link>
 
-        <div className="hidden min-w-0 items-center gap-2 lg:flex">
+        <div className="app-desktop-only min-w-0 items-center gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
             {section?.label ?? "Workspace"}
           </span>
           <span className="text-muted/50">/</span>
-          <span className="truncate text-[12.5px] font-bold text-ink">{current?.label ?? "Overview"}</span>
+          <span className="truncate text-[12.5px] font-bold text-ink">
+            {pathname === "/admin" && account?.role === "admin" ? "Admin dashboard" : current?.label ?? "Overview"}
+          </span>
         </div>
 
         <button
           type="button"
           onClick={onOpenCommand}
-          className="group ml-auto flex h-9 items-center gap-2 rounded-full border border-line bg-surface/80 px-3 text-[12px] text-muted shadow-sm transition-all hover:border-emerald/25 hover:text-ink sm:min-w-[220px] lg:min-w-[260px]"
+          className="app-search group ml-auto flex h-9 items-center gap-2 rounded-full border border-line bg-surface/80 px-3 text-[12px] text-muted shadow-sm transition-all hover:border-emerald/25 hover:text-ink"
         >
           <Search className="size-3.5" />
-          <span className="hidden flex-1 text-left sm:inline">Search anything…</span>
-          <span className="ml-auto hidden items-center gap-1 sm:flex">
+          <span className="app-desktop-only flex-1 text-left">Search anything…</span>
+          <span className="app-desktop-only ml-auto items-center gap-1">
             <Command className="size-3" />
             <span className="text-[10px] font-bold">K</span>
           </span>
         </button>
 
-        <div className="hidden items-center gap-2 rounded-full border border-emerald/15 bg-mint/40 px-2.5 py-1.5 md:flex">
+        <div className="app-desktop-only items-center gap-2 rounded-full border border-emerald/15 bg-mint/40 px-2.5 py-1.5">
           <span className="relative flex size-1.5">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald opacity-60" />
             <span className="relative inline-flex size-1.5 rounded-full bg-emerald" />
@@ -197,12 +189,13 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
               if (!notificationsOpen) void loadNotifications();
             }}
             className="icon-btn relative"
-            aria-label="Notifications"
+            aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+            aria-expanded={notificationsOpen}
           >
             <Bell className="size-4" />
             {unreadCount > 0 ? (
               <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[8px] font-bold text-white ring-2 ring-surface">
-                {unreadCount > 9 ? "9+" : unreadCount}
+                {unreadCount}
               </span>
             ) : null}
           </button>
@@ -219,27 +212,35 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
                   <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
                     <div>
                       <p className="text-[13px] font-bold text-ink">Notifications</p>
-                      <p className="text-[10.5px] text-muted">
-                        Updated {formatOptionalDateTime(notifications[0]?.createdAt)}
-                      </p>
                     </div>
-                    <span className="chip bg-clay/10 text-clay ring-clay/15">{unreadCount} new</span>
+                    <span className="chip bg-clay/10 text-clay ring-clay/15">{unreadCount} unread</span>
                   </div>
                   <div className="scroll-thin max-h-[320px] overflow-y-auto">
-                    {notifications.length === 0 ? (
+                    {notificationStatus === "error" ? (
+                      <div className="flex items-center justify-between gap-2 px-4 py-3 text-xs">
+                        <p role="status" className="text-clay">Could not refresh notifications.</p>
+                        <button type="button" className="btn-ghost" onClick={() => void loadNotifications()}>Retry</button>
+                      </div>
+                    ) : null}
+                    {notificationStatus === "loading" ? (
+                      <p role="status" className="px-4 py-8 text-center text-xs text-muted">Loading notifications…</p>
+                    ) : notificationStatus === "ready" && notifications.length === 0 ? (
                       <p className="px-4 py-8 text-center text-[11px] text-muted">
-                        No notifications yet. Import, export and stock events will appear here.
+                        You’re all caught up.
                       </p>
                     ) : (
                       notifications.map((item) => (
                         <Link
                           key={item.id}
                           href={item.href ?? "/settings?tab=notifications"}
-                          onClick={() => void openNotification(item)}
-                          className={`flex gap-3 border-b border-line/40 px-4 py-3 transition hover:bg-paper/50 last:border-0 ${item.readAt ? "opacity-70" : ""}`}
+                          onNavigate={(event) => {
+                            event.preventDefault();
+                            void openNotification(item);
+                          }}
+                          className="flex gap-3 border-b border-line/40 px-4 py-3 transition hover:bg-paper/50 last:border-0"
                         >
-                          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-mint/60 text-[10px] font-bold uppercase text-forest">
-                            {item.type.slice(0, 2)}
+                          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-mint/60 text-forest" aria-hidden="true">
+                            <Bell className="size-3.5" />
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block text-[11.5px] font-semibold leading-snug text-ink">
@@ -276,8 +277,12 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
               setUserOpen((open) => !open);
               setNotificationsOpen(false);
             }}
-            className="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pl-1 pr-2 transition hover:border-emerald/25 hover:shadow-sm"
+            className={cn(
+              "flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-1 transition hover:border-emerald/30 hover:bg-mint/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest sm:pr-3",
+              userOpen && "border-emerald/30 bg-mint/50",
+            )}
             aria-label="Account menu"
+            aria-expanded={userOpen}
           >
             <Avatar
               initials={account?.initials ?? "—"}
@@ -285,87 +290,41 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
               accent={account?.avatarColor}
               size="sm"
             />
-            <ChevronDown className="hidden size-3 text-muted sm:block" />
+            {account ? (
+              <span className="app-desktop-only max-w-28 truncate text-xs font-semibold text-ink">{account.name}</span>
+            ) : null}
+            <ChevronDown className={cn("hidden size-3.5 text-muted transition-transform sm:block", userOpen && "rotate-180")} aria-hidden="true" />
           </button>
           <AnimatePresence>
             {userOpen ? (
-              <>
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 4, scale: 0.99 }}
-                  transition={{ duration: 0.18 }}
-                  className="absolute right-0 z-50 mt-2 w-[248px] overflow-hidden rounded-2xl border border-line bg-surface shadow-lift"
-                >
-                  <div className="border-b border-line/70 px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-[13px] font-bold text-ink">{account?.name ?? "Loading…"}</p>
-                      <span className="chip shrink-0 bg-mint/60 text-forest ring-emerald/15">
-                        {roleLabel}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-muted">{account?.email ?? "Workspace"}</p>
-                  </div>
-                  <div className="p-1.5">
-                    <MenuLink icon={<CircleUserRound className="size-3.5" />} href="/settings" onClick={() => setUserOpen(false)}>
-                      Profile & preferences
-                    </MenuLink>
-                    <MenuLink icon={<Settings className="size-3.5" />} href="/settings" onClick={() => setUserOpen(false)}>
-                      Workspace settings
-                    </MenuLink>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void reloadWorkspace();
-                        setUserOpen(false);
-                        toast({
-                          title: "Workspace refreshed",
-                          description: "Customers, orders and stock were reloaded from the API.",
-                          tone: "info",
-                        });
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12px] font-medium text-ink-soft transition hover:bg-paper"
-                    >
-                      <RotateCcw className="size-3.5" /> Reload workspace data
-                    </button>
-                  </div>
-                  <div className="border-t border-line/70 p-1.5">
-                    <button
-                      type="button"
-                      onClick={signOut}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12px] font-medium text-clay transition hover:bg-clay/10"
-                    >
-                      <LogOut className="size-3.5" /> Sign out
-                    </button>
-                  </div>
-                </motion.div>
-              </>
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 4, scale: 0.99 }}
+                transition={{ duration: 0.18 }}
+                className="absolute right-0 z-50 mt-2 w-52 origin-top-right overflow-hidden rounded-2xl border border-line bg-surface shadow-lift"
+              >
+                <div className="space-y-1 p-2">
+                  <Link
+                    href="/settings"
+                    onClick={() => setUserOpen(false)}
+                    className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-ink-soft transition hover:bg-mint/40 hover:text-forest"
+                  >
+                    <CircleUserRound className="size-3.5" /> Profile &amp; preferences
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={signOut}
+                    className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-semibold text-clay transition hover:bg-clay/10"
+                  >
+                    <LogOut className="size-3.5" /> Sign out
+                  </button>
+                </div>
+              </motion.div>
             ) : null}
           </AnimatePresence>
         </div>
       </div>
     </header>
-  );
-}
-
-function MenuLink({
-  href,
-  icon,
-  children,
-  onClick,
-}: {
-  href: string;
-  icon: React.ReactNode;
-  children: React.ReactNode;
-  onClick: () => void;
-}) {
-  return (
-    <Link
-      href={href}
-      onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[12px] font-medium text-ink-soft transition hover:bg-paper"
-    >
-      {icon} {children}
-    </Link>
   );
 }

@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Product } from "@herbal/types";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { mapProduct } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
@@ -116,15 +116,15 @@ export class ProductsService {
   }
 
   async remove(id: string) {
-    const items = await this.prisma.orderItem.count({ where: { productId: id } });
-    if (items > 0) {
-      const row = await this.prisma.product.update({
-        where: { id },
-        data: { status: "archived" },
-      });
-      return { id: row.id, archived: true };
+    try {
+      const result = await this.prisma.product.deleteMany({ where: { id } });
+      if (!result.count) throw new NotFoundException("Product not found");
+      return { id, deleted: true };
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2003") throw error;
+      const result = await this.prisma.product.updateMany({ where: { id }, data: { status: "archived" } });
+      if (!result.count) throw new NotFoundException("Product not found");
+      return { id, archived: true };
     }
-    await this.prisma.product.delete({ where: { id } });
-    return { id, deleted: true };
   }
 }

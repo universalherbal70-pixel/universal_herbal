@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
-import type { LeadSource, LeadStage } from "@herbal/types";
+import type { Lead, LeadSource, LeadStage } from "@herbal/types";
 import { leadSchema } from "@herbal/validations";
 import { leadStages } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
@@ -13,7 +13,10 @@ interface AddLeadModalProps {
   open: boolean;
   onClose: () => void;
   defaultStage?: LeadStage;
+  lead?: Lead;
 }
+
+const editLeadSchema = leadSchema.partial();
 
 const sources: Array<{ id: LeadSource; label: string }> = [
   { id: "website", label: "Website" },
@@ -25,13 +28,16 @@ const sources: Array<{ id: LeadSource; label: string }> = [
   { id: "marketplace", label: "Marketplace" },
 ];
 
-export function AddLeadModal({ open, onClose, defaultStage = "new" }: AddLeadModalProps) {
-  const { addLead } = useCrm();
+export function AddLeadModal({ open, onClose, defaultStage = "new", lead }: AddLeadModalProps) {
+  const { addLead, updateLead, state } = useCrm();
   const { toast } = useToast();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const submit = (formData: FormData) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    const formData = new FormData(event.currentTarget);
     const input = {
       name: String(formData.get("name") ?? ""),
       company: String(formData.get("company") ?? ""),
@@ -49,7 +55,12 @@ export function AddLeadModal({ open, onClose, defaultStage = "new" }: AddLeadMod
       notes: String(formData.get("notes") ?? ""),
     };
 
-    const parsed = leadSchema.safeParse(input);
+    const fields = lead
+      ? Object.fromEntries(Object.entries(input).filter(([key, value]) =>
+          JSON.stringify(value) !== JSON.stringify(lead[key as keyof Lead] ?? ""),
+        ))
+      : input;
+    const parsed = (lead ? editLeadSchema : leadSchema).safeParse(fields);
     if (!parsed.success) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -61,16 +72,26 @@ export function AddLeadModal({ open, onClose, defaultStage = "new" }: AddLeadMod
     }
 
     setSaving(true);
-    window.setTimeout(() => {
-      addLead(parsed.data as Parameters<typeof addLead>[0]);
-      setSaving(false);
+    try {
+      if (lead) {
+        const patch: Partial<Lead> = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => Object.hasOwn(fields, key)));
+        const ownerId = String(formData.get("ownerId") ?? "");
+        if (ownerId !== lead.ownerId) patch.ownerId = ownerId;
+        if (Object.keys(patch).length) await updateLead(lead.id, patch);
+      } else {
+        await addLead(input);
+      }
       setErrors({});
       toast({
-        title: "Lead planted",
-        description: `${parsed.data.name} is now in your pipeline. Give them a warm welcome.`,
+        title: lead ? "Lead updated" : "Lead added",
+        description: input.name,
       });
       onClose();
-    }, 450);
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Could not save the lead." });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -79,11 +100,11 @@ export function AddLeadModal({ open, onClose, defaultStage = "new" }: AddLeadMod
       onClose={() => {
         if (!saving) onClose();
       }}
-      title="Plant a new lead"
-      description="Every relationship starts as a small seed. Capture what you know."
+      title={lead ? "Edit lead" : "Add lead"}
+      description={lead?.name}
       footer={
         <>
-          <button type="button" onClick={onClose} className="btn-ghost">
+          <button type="button" onClick={onClose} disabled={saving} className="btn-ghost">
             Cancel
           </button>
           <button type="submit" form="add-lead-form" disabled={saving} className="btn-primary">
@@ -93,25 +114,26 @@ export function AddLeadModal({ open, onClose, defaultStage = "new" }: AddLeadMod
         </>
       }
     >
-      <form id="add-lead-form" action={submit} className="space-y-4">
+      <form id="add-lead-form" onSubmit={(event) => void submit(event)} className="space-y-4">
+        {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Full name" error={errors.name}>
-            <input name="name" className="input" placeholder="Full name" autoFocus />
+            <input name="name" className="input" placeholder="Full name" defaultValue={lead?.name} autoFocus />
           </Field>
           <Field label="Company / clinic" error={errors.company}>
-            <input name="company" className="input" placeholder="Company or clinic" />
+            <input name="company" className="input" placeholder="Company or clinic" defaultValue={lead?.company} />
           </Field>
           <Field label="Email" error={errors.email}>
-            <input name="email" type="email" className="input" placeholder="name@company.com" />
+            <input name="email" type="email" className="input" placeholder="name@company.com" defaultValue={lead?.email} />
           </Field>
           <Field label="Phone" error={errors.phone}>
-            <input name="phone" className="input" placeholder="Phone number" />
+            <input name="phone" className="input" placeholder="Phone number" defaultValue={lead?.phone} />
           </Field>
           <Field label="City" error={errors.city}>
-            <input name="city" className="input" placeholder="City" />
+            <input name="city" className="input" placeholder="City" defaultValue={lead?.city} />
           </Field>
           <Field label="Source" error={errors.source}>
-            <select name="source" className="select" defaultValue="website">
+            <select name="source" className="select" defaultValue={lead?.source ?? "website"}>
               {sources.map((source) => (
                 <option key={source.id} value={source.id}>
                   {source.label}
@@ -120,26 +142,38 @@ export function AddLeadModal({ open, onClose, defaultStage = "new" }: AddLeadMod
             </select>
           </Field>
           <Field label="Stage" error={errors.stage}>
-            <select name="stage" className="select" defaultValue={defaultStage}>
+            <select name="stage" className="select" defaultValue={lead?.stage ?? defaultStage}>
               {leadStages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
                   {stage.label}
                 </option>
               ))}
+              {lead ? <option value="lost">Lost</option> : null}
             </select>
           </Field>
+          {lead ? (
+            <Field label="Assigned to">
+              <select name="ownerId" className="select" defaultValue={lead.ownerId}>
+                <option value="">Unassigned</option>
+                {lead.ownerId && !state.insights.team.some((member) => member.id === lead.ownerId) ? (
+                  <option value={lead.ownerId}>Current owner</option>
+                ) : null}
+                {state.insights.team.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </select>
+            </Field>
+          ) : null}
           <Field label="Deal value (₹)" error={errors.value}>
-            <input name="value" type="number" min={0} step={1000} className="input" placeholder="Estimated value" />
+            <input name="value" type="number" min={0} className="input" placeholder="Estimated value" defaultValue={lead?.value} />
           </Field>
           <Field label="Probability (%)" error={errors.probability}>
-            <input name="probability" type="number" min={0} max={100} step={5} className="input" defaultValue={20} />
+            <input name="probability" type="number" min={0} max={100} className="input" defaultValue={lead?.probability ?? 20} />
           </Field>
           <Field label="Tags" error={errors.tags}>
-            <input name="tags" className="input" placeholder="Separate tags with commas" />
+            <input name="tags" className="input" placeholder="Separate tags with commas" defaultValue={lead?.tags.join(", ")} />
           </Field>
         </div>
         <Field label="Notes" error={errors.notes}>
-          <textarea name="notes" className="textarea" placeholder="What did they ask for? What matters to them?" />
+          <textarea name="notes" className="textarea" placeholder="Lead notes" defaultValue={lead?.notes} />
         </Field>
       </form>
     </Modal>

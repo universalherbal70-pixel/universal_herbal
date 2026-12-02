@@ -18,7 +18,7 @@ export default function SettingsScreen() {
   const { settings, dashboard, user, toggleSetting, signOut, reloadWorkspace } = useApp();
   const [busy, setBusy] = useState(false);
   const [prefs, setPrefs] = useState<NotificationPreferences>({ inApp: true, email: false });
-  const team = dashboard?.team ?? [];
+  const team = dashboard?.team.filter((member) => member.role === "sales") ?? [];
 
   useEffect(() => {
     api
@@ -179,8 +179,9 @@ export default function SettingsScreen() {
         </Card>
       </FadeIn>
 
-      <FadeIn index={4}>
-        <Text style={styles.sectionTitle}>The team</Text>
+      {user?.role === "admin" ? (
+        <FadeIn index={4}>
+          <Text style={styles.sectionTitle}>Sales team</Text>
         <Card style={styles.list}>
           {team.length ? (
             team.map((member, index) => (
@@ -197,10 +198,11 @@ export default function SettingsScreen() {
               </View>
             ))
           ) : (
-            <Text style={styles.empty}>No team members yet.</Text>
+            <Text style={styles.empty}>No sales accounts yet.</Text>
           )}
         </Card>
-      </FadeIn>
+        </FadeIn>
+      ) : null}
 
       <FadeIn index={5}>
         <Text style={styles.sectionTitle}>Workspace</Text>

@@ -28,6 +28,7 @@ import {
   removeImportJob,
 } from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
+import { useCrm } from "@/lib/crm-store";
 
 const IMPORT_RESOURCES: ImportResource[] = ["customers", "leads", "products"];
 const EXPORT_RESOURCES: ExportResource[] = [
@@ -82,8 +83,10 @@ function validateFile(file: File) {
 }
 
 export function DataJobPanel() {
+  const { user } = useCrm();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [importResource, setImportResource] = useState<ImportResource>("customers");
+  const [requestedImportResource, setImportResource] = useState<ImportResource>("customers");
+  const importResource = user?.role === "admin" ? requestedImportResource : "leads";
   const [exportResource, setExportResource] = useState<ExportResource>("customers");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("csv");
   const [file, setFile] = useState<File | null>(null);
@@ -278,7 +281,7 @@ export function DataJobPanel() {
               className="select"
               aria-label="Import resource"
             >
-              {IMPORT_RESOURCES.map((item) => (
+              {IMPORT_RESOURCES.filter((item) => item === "leads" || user?.role === "admin").map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>

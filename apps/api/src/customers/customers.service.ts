@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Customer } from "@herbal/types";
-import type { Prisma } from "@prisma/client";
-import { mapCustomer } from "../common/mappers";
+import { Prisma } from "@prisma/client";
+import { customerOrderHistory, mapCustomer } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateCustomerDto, UpdateCustomerDto } from "./dto/customer.dto";
@@ -52,11 +52,15 @@ export class CustomersService {
     const sort = query.sort && SORTS.has(query.sort) ? query.sort : "createdAt";
     const direction = query.direction === "asc" ? "asc" : "desc";
     const where = this.where(query);
+    const orderBy: Prisma.CustomerOrderByWithRelationInput = sort === "ordersCount"
+      ? { orders: { _count: direction } }
+      : { [sort]: direction };
 
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.customer.findMany({
         where,
-        orderBy: { [sort]: direction },
+        orderBy: [orderBy, { id: "asc" }],
+        include: customerOrderHistory,
         skip,
         take,
       }),
@@ -67,7 +71,7 @@ export class CustomersService {
   }
 
   async findOne(id: string): Promise<Customer> {
-    const row = await this.prisma.customer.findUnique({ where: { id } });
+    const row = await this.prisma.customer.findUnique({ where: { id }, include: customerOrderHistory });
     if (!row) throw new NotFoundException("Customer not found");
     return mapCustomer(row);
   }
@@ -85,6 +89,7 @@ export class CustomersService {
     const count = await this.prisma.customer.count();
     try {
       const row = await this.prisma.customer.create({
+        include: customerOrderHistory,
         data: {
           name: dto.name,
           company: dto.company,
@@ -130,6 +135,7 @@ export class CustomersService {
     try {
       const row = await this.prisma.customer.update({
         where: { id },
+        include: customerOrderHistory,
         data: {
           ...dto,
           ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
@@ -146,11 +152,15 @@ export class CustomersService {
   }
 
   async remove(id: string) {
-    const orders = await this.prisma.order.count({ where: { customerId: id } });
-    if (orders > 0) {
-      throw new ConflictException("Reassign or archive this customer's orders first");
+    try {
+      const result = await this.prisma.customer.deleteMany({ where: { id } });
+      if (!result.count) throw new NotFoundException("Customer not found");
+      return { id, deleted: true };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new ConflictException("This customer has order history. Set their status to Inactive to keep those orders.");
+      }
+      throw error;
     }
-    await this.prisma.customer.delete({ where: { id } });
-    return { id, deleted: true };
   }
 }
