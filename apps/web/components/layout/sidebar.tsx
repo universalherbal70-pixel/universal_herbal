@@ -189,7 +189,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                           return (
                             <li key={item.href}>
                               <Link
-                                href={href === "/leads" ? "/leads/new" : href}
+                                href={href}
                                 onClick={onCloseMobile}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
