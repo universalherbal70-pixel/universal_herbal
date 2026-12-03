@@ -21,7 +21,7 @@ _connection_pool: ConnectionPool | None = None
 # Prisma keeps camelCase column names in PostgreSQL (e.g. "customerId"),
 # so they must be quoted. snake_case aliases keep the Python payload simple.
 ORDER_COLUMNS = """
-    o.id, o.number, o.status,
+    o.id, o.number, o.status, o."customerId" AS customer_id,
     o."paymentStatus" AS payment_status, o."paymentMethod" AS payment_method,
     o.subtotal, o.tax, o.shipping, o.discount, o.total,
     o.city, o.channel,
@@ -60,6 +60,7 @@ def close_pool() -> None:
 def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
     with _get_pool().connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
             cursor.execute(query, params)
             return [dict(row) for row in cursor.fetchall()]
 
@@ -67,6 +68,7 @@ def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
 def fetch_one(query: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
     with _get_pool().connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
             cursor.execute(query, params)
             row = cursor.fetchone()
             return dict(row) if row else None
@@ -84,19 +86,39 @@ def _digits(value: str) -> str:
 def find_orders(
     *,
     number: str | None = None,
+    order_id: str | None = None,
+    customer_id: str | None = None,
+    product_sku: str | None = None,
     email: str | None = None,
     phone: str | None = None,
     customer_name: str | None = None,
     status: str | None = None,
     limit: int = 5,
 ) -> list[dict[str, Any]]:
-    """Find orders by order number, customer email, phone or name."""
+    """Find orders by identity, customer, the SKU on a line item, or status."""
     conditions: list[str] = []
     params: list[Any] = []
 
     if number:
-        conditions.append("o.number ILIKE %s")
-        params.append(f"%{number.strip()}%")
+        if re.fullmatch(r"UH-\d{4}-\d{3,}", number.strip(), re.IGNORECASE):
+            conditions.append("o.number = %s")
+            params.append(number.strip().upper())
+        else:
+            conditions.append("o.number ILIKE %s")
+            params.append(f"%{number.strip()}%")
+    if order_id:
+        conditions.append("o.id = %s")
+        params.append(order_id.strip())
+    if customer_id:
+        conditions.append('o."customerId" = %s')
+        params.append(customer_id.strip())
+    if product_sku:
+        conditions.append('''EXISTS (
+            SELECT 1 FROM order_items oi
+            JOIN products p ON p.id = oi."productId"
+            WHERE oi."orderId" = o.id AND (lower(oi.sku) = lower(%s) OR lower(p.sku) = lower(%s))
+        )''')
+        params.extend([product_sku.strip(), product_sku.strip()])
     if email:
         conditions.append("c.email ILIKE %s")
         params.append(f"%{email.strip()}%")
@@ -120,7 +142,7 @@ def find_orders(
         FROM orders o
         JOIN customers c ON c.id = o."customerId"
         WHERE {where}
-        ORDER BY o."createdAt" DESC
+        ORDER BY o."createdAt" DESC, o.id DESC
         LIMIT %s
         """,
         tuple(params),
@@ -137,7 +159,7 @@ def get_order_details(number: str) -> dict[str, Any] | None:
         return None
 
     order = dict(columns[0])
-    order_id = order.pop("id")
+    order_id = order["id"]
     order["items"] = fetch_all(
         """
         SELECT name, sku, quantity, "unitPrice" AS unit_price
@@ -238,4 +260,88 @@ def workspace_details() -> dict[str, Any] | None:
         SELECT name, "businessName" AS business_name, email, phone, gstin, address, currency
         FROM workspace_settings WHERE id = 'workspace'
         """
+    )
+
+
+def customer_locations(city: str = "", limit: int = 10) -> list[dict[str, Any]]:
+    return fetch_all(
+        """
+        SELECT city, state, count(*) AS customers
+        FROM customers WHERE city ILIKE %s
+        GROUP BY city, state ORDER BY customers DESC, city, state LIMIT %s
+        """,
+        (f"%{city.strip()}%", max(1, min(int(limit), 20))),
+    )
+
+
+def find_products(query: str = "", limit: int = 10) -> list[dict[str, Any]]:
+    term = f"%{query.strip()}%"
+    return fetch_all(
+        """
+        SELECT sku, name, category, price, stock, warehouse, status
+        FROM products
+        WHERE sku ILIKE %s OR name ILIKE %s OR category ILIKE %s
+        ORDER BY (status = 'active') DESC, name, id LIMIT %s
+        """,
+        (term, term, term, max(1, min(int(limit), 20))),
+    )
+
+
+def lead_pipeline() -> list[dict[str, Any]]:
+    return fetch_all(
+        """
+        SELECT stage, count(*) AS leads, sum(value) AS value
+        FROM leads GROUP BY stage ORDER BY count(*) DESC, stage
+        """
+    )
+
+
+def find_leads(query: str, limit: int = 10) -> list[dict[str, Any]]:
+    term = f"%{query.strip()}%"
+    return fetch_all(
+        """
+        SELECT name, company, city, stage, value, "expectedCloseAt" AS expected_close_at
+        FROM leads WHERE name ILIKE %s OR company ILIKE %s OR city ILIKE %s
+        ORDER BY "updatedAt" DESC, id LIMIT %s
+        """,
+        (term, term, term, max(1, min(int(limit), 20))),
+    )
+
+
+def payment_summary() -> dict[str, Any]:
+    return fetch_one(
+        """
+        SELECT
+          count(*) FILTER (WHERE p.status IN ('pending', 'partial', 'overdue')) AS open_payments,
+          count(*) FILTER (
+            WHERE p.status = 'overdue'
+              OR (p.status IN ('pending', 'partial') AND p."dueAt" < timezone('UTC', now()))
+          ) AS overdue_payments,
+          coalesce(sum(CASE
+            WHEN p.status = 'partial' THEN greatest(o.total - p.amount, 0)
+            WHEN p.status IN ('pending', 'overdue') THEN p.amount ELSE 0 END), 0) AS outstanding,
+          coalesce(sum(p.amount) FILTER (WHERE p.status IN ('paid', 'partial')), 0) AS collected
+        FROM payments p JOIN orders o ON o.id = p."orderId"
+        """
+    ) or {}
+
+
+def recent_inventory(limit: int = 8) -> list[dict[str, Any]]:
+    return fetch_all(
+        """
+        SELECT p.name, p.sku, m.type, m.quantity, m.warehouse, m."createdAt" AS created_at
+        FROM inventory_movements m JOIN products p ON p.id = m."productId"
+        ORDER BY m."createdAt" DESC, m.id DESC LIMIT %s
+        """,
+        (max(1, min(int(limit), 20)),),
+    )
+
+
+def recent_activity(limit: int = 8) -> list[dict[str, Any]]:
+    return fetch_all(
+        """
+        SELECT kind, title, "createdAt" AS created_at
+        FROM activities ORDER BY "createdAt" DESC, id DESC LIMIT %s
+        """,
+        (max(1, min(int(limit), 20)),),
     )

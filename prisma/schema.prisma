@@ -27,6 +27,7 @@ model User {
   updatedAt    DateTime @updatedAt
 
   customers  Customer[]  @relation("CustomerOwner")
+  accounts   BusinessAccount[]
   leads      Lead[]      @relation("LeadOwner")
   orders     Order[]     @relation("OrderOwner")
   movements  InventoryMovement[]
@@ -44,6 +45,8 @@ model Customer {
   id            String   @id @default(cuid())
   name          String
   company       String?
+  website       String?
+  contactDetails Json?
   email         String   @unique
   phone         String
   type          String   @default("retail")
@@ -74,10 +77,43 @@ model Customer {
   @@map("customers")
 }
 
+model BusinessAccount {
+  id              String   @id @default(cuid())
+  name            String
+  ownerId         String?
+  parentId        String?
+  site            String?
+  number          String?
+  type            String?
+  industry        String?
+  annualRevenue   Float?
+  rating          String?
+  phone           String?
+  email           String?
+  fax             String?
+  website         String?
+  ticker          String?
+  ownership       String?
+  employees       Int?
+  sicCode         String?
+  billingAddress  Json?
+  shippingAddress Json?
+  createdAt       DateTime @default(now())
+
+  owner    User?             @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  parent   BusinessAccount?  @relation("AccountHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children BusinessAccount[] @relation("AccountHierarchy")
+
+  @@index([ownerId])
+  @@index([parentId])
+  @@map("business_accounts")
+}
+
 model Lead {
   id              String   @id @default(cuid())
   name            String
   company         String?
+  details         Json?
   email           String
   phone           String
   stage           String   @default("new")

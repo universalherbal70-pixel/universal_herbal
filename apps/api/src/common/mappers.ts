@@ -31,6 +31,7 @@ export const mapUser = (row: UserRow): User => ({
 
 export const customerOrderHistory = {
   _count: { select: { orders: true } },
+  owner: { select: { name: true } },
   orders: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
 } satisfies Prisma.CustomerInclude;
 
@@ -38,6 +39,8 @@ export const mapCustomer = (row: Prisma.CustomerGetPayload<{ include: typeof cus
   id: row.id,
   name: row.name,
   company: row.company ?? undefined,
+  website: row.website || undefined,
+  contactDetails: row.contactDetails as Customer["contactDetails"] ?? undefined,
   email: row.email,
   phone: row.phone,
   type: row.type as Customer["type"],
@@ -56,6 +59,7 @@ export const mapCustomer = (row: Prisma.CustomerGetPayload<{ include: typeof cus
   lastOrderAt: iso(row.orders[0]?.createdAt),
   createdAt: row.createdAt.toISOString(),
   ownerId: row.ownerId ?? "",
+  ownerName: row.owner?.name,
   tags: row.tags,
   notes: row.notes ?? undefined,
   accent: row.accent,
@@ -66,6 +70,7 @@ export const mapLead = (row: LeadRow): Lead => ({
   id: row.id,
   name: row.name,
   company: row.company ?? undefined,
+  details: (row.details as Lead["details"] | null) ?? undefined,
   email: row.email,
   phone: row.phone,
   stage: row.stage as Lead["stage"],
@@ -167,6 +172,7 @@ export const mapPayment = (row: PaymentWithRelations): Payment => ({
   customerName: row.order.customer.name,
   customerInitials: row.order.customer.initials,
   amount: row.amount,
+  orderTotal: row.order.total,
   method: row.method as Payment["method"],
   status: row.status as Payment["status"],
   paidAt: iso(row.paidAt),

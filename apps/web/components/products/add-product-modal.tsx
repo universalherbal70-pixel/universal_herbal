@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
 import type { Product, ProductCategory, ProductForm } from "@herbal/types";
-import { productCategories, warehouseLocations } from "@herbal/config";
+import { productCategories } from "@herbal/config";
 import { productSchema } from "@herbal/validations";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
@@ -12,16 +12,16 @@ import { Modal } from "@/components/ui/modal";
 interface AddProductModalProps {
   open: boolean;
   onClose: () => void;
+  onCreated?: () => void;
   product?: Product;
 }
 
 const editableProductSchema = productSchema.omit({ stock: true }).partial();
 
-export function AddProductModal({ open, onClose, product }: AddProductModalProps) {
+export function AddProductModal({ open, onClose, onCreated, product }: AddProductModalProps) {
   const { state, addProduct, updateProduct } = useCrm();
   const { toast } = useToast();
   const warehouses = [...new Set<string>([
-    ...warehouseLocations,
     ...state.products.map((item) => item.warehouse).filter(Boolean),
     ...(product?.warehouse ? [product.warehouse] : []),
   ])];
@@ -41,7 +41,7 @@ export function AddProductModal({ open, onClose, product }: AddProductModalProps
       price: Number(formData.get("price") ?? 0),
       cost: Number(formData.get("cost") ?? 0),
       reorderLevel: Number(formData.get("reorderLevel") ?? 0),
-      warehouse: String(formData.get("warehouse") ?? ""),
+      warehouse: String(formData.get("warehouse") ?? "").trim(),
       unit: String(formData.get("unit") ?? ""),
       description: String(formData.get("description") ?? ""),
       benefits: String(formData.get("benefits") ?? "")
@@ -80,6 +80,7 @@ export function AddProductModal({ open, onClose, product }: AddProductModalProps
           stock,
           status: "active",
         });
+        onCreated?.();
       }
       setErrors({});
       toast({ title: product ? "Product updated" : "Product added", description: fields.name });
@@ -159,12 +160,12 @@ export function AddProductModal({ open, onClose, product }: AddProductModalProps
             <input name="reorderLevel" type="number" min={0} className="input" placeholder="Reorder level" defaultValue={product?.reorderLevel} />
           </Field>
           <Field label="Warehouse" error={errors.warehouse}>
-            <select name="warehouse" className="select" defaultValue={product?.warehouse ?? ""} required>
-              <option value="" disabled>Select a warehouse</option>
+            <input name="warehouse" list="product-warehouses" className="input" defaultValue={product?.warehouse ?? ""} required />
+            <datalist id="product-warehouses">
               {warehouses.map((warehouse) => (
                 <option key={warehouse} value={warehouse}>{warehouse}</option>
               ))}
-            </select>
+            </datalist>
           </Field>
           <Field label="Benefits" error={errors.benefits}>
             <input name="benefits" className="input" placeholder="Separate benefits with commas" defaultValue={product?.benefits.join(", ")} />

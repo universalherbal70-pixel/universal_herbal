@@ -15,14 +15,13 @@ import {
   SlidersHorizontal,
   Users,
 } from "lucide-react";
-import type { CustomerStatus, CustomerType } from "@herbal/types";
+import { customerTypeLabels, customerTypes, type CustomerStatus, type CustomerType } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
 import { PageHeader } from "@/components/ui/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AddCustomerModal } from "@/components/customers/add-customer-modal";
 import { CustomerActions } from "@/components/customers/customer-actions";
 import { useToast } from "@/components/ui/toast";
 import { downloadCsv, timeAgoWithReference } from "@/lib/utils";
@@ -38,15 +37,11 @@ export default function CustomersPage() {
   const [status, setStatus] = useState<"all" | CustomerStatus>("all");
   const [type, setType] = useState<"all" | CustomerType>("all");
   const [sort, setSort] = useState<SortKey>("recent");
-  const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
-      // The query string is an external navigation intent; open once, then tidy the URL.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setModalOpen(true);
-      router.replace("/customers");
+      router.replace("/customers/new");
     }
   }, [router]);
 
@@ -118,9 +113,9 @@ export default function CustomersPage() {
             <button type="button" onClick={exportCsv} className="btn-secondary">
               <Download className="size-3.5" /> Export
             </button>
-            <button type="button" onClick={() => setModalOpen(true)} className="btn-primary">
+            <Link href="/customers/new" className="btn-primary">
               <Plus className="size-3.5" /> Add customer
-            </button>
+            </Link>
           </>
         }
       />
@@ -179,10 +174,7 @@ export default function CustomersPage() {
             </select>
             <select value={type} onChange={(event) => setType(event.target.value as typeof type)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All types</option>
-              <option value="retail">Retail</option>
-              <option value="clinic">Clinic</option>
-              <option value="distributor">Distributor</option>
-              <option value="wellness">Wellness</option>
+              {customerTypes.map((id) => <option key={id} value={id}>{customerTypeLabels[id]}</option>)}
             </select>
             <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="select w-auto py-2 text-[11.5px]">
               <option value="recent">Recent order</option>
@@ -208,9 +200,9 @@ export default function CustomersPage() {
               title="No customers match those filters"
               description="Try a different search, or add the person you had in mind."
               action={
-                <button type="button" onClick={() => setModalOpen(true)} className="btn-primary">
+                <Link href="/customers/new" className="btn-primary">
                   <Plus className="size-3.5" /> Add customer
-                </button>
+                </Link>
               }
             />
           </div>
@@ -252,7 +244,7 @@ export default function CustomersPage() {
                           </span>
                         </Link>
                       </td>
-                      <td className="capitalize">{customer.type}</td>
+                      <td>{customerTypeLabels[customer.type]}</td>
                       <td><StatusBadge kind="customer" value={customer.status} /></td>
                       <td>
                         <span className="flex items-center gap-1 text-[11.5px]">
@@ -266,7 +258,7 @@ export default function CustomersPage() {
                           ? timeAgoWithReference(customer.lastOrderAt, state.insights.now)
                           : "No orders yet"}
                       </td>
-                      {isAdmin ? <td><CustomerActions customer={customer} /></td> : null}
+                      {isAdmin ? <td className="w-px"><CustomerActions customer={customer} compact /></td> : null}
                       <td>
                         <Link href={`/customers/${customer.id}`} className="icon-btn size-7" aria-label={`Open ${customer.name}`}>
                           <ArrowUpRight className="size-3.5" />
@@ -291,7 +283,7 @@ export default function CustomersPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-[12.5px] font-bold text-ink">{customer.name}</p>
-                          <p className="truncate text-[10.5px] text-muted">{customer.company ?? customer.type}</p>
+                          <p className="truncate text-[10.5px] text-muted">{customer.company ?? customerTypeLabels[customer.type]}</p>
                         </div>
                         <StatusBadge kind="customer" value={customer.status} />
                       </div>
@@ -365,7 +357,6 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      <AddCustomerModal open={modalOpen} onClose={() => setModalOpen(false)} />
     </div>
   );
 }

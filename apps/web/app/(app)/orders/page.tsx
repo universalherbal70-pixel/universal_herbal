@@ -19,6 +19,7 @@ import type { OrderStatus } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
 import { orderStatuses } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
+import type { OrderDraft } from "@/lib/crm-store-types";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
@@ -40,7 +41,7 @@ const statusLabels: Record<OrderStatus, string> = {
 };
 
 function OrdersPageContent() {
-  const { state, user } = useCrm();
+  const { state, user, orderDraft, setOrderDraft } = useCrm();
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
@@ -51,19 +52,25 @@ function OrdersPageContent() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | OrderStatus>("all");
   const [payment, setPayment] = useState("all");
-  const [newOpen, setNewOpen] = useState(false);
+  const [draft, setDraft] = useState<{ customerId?: string; saved?: OrderDraft } | null>(null);
+  const openOrder = () => setDraft(orderDraft ? { saved: orderDraft } : {});
 
   useEffect(() => {
     if (searchParams.get("new") === "1") {
       // The query string is an external navigation intent; open once, then tidy the URL.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setNewOpen(true);
+      setDraft({
+        customerId: searchParams.get("customerId") || undefined,
+        saved: searchParams.get("resume") === "1" ? orderDraft ?? undefined : undefined,
+      });
       const params = new URLSearchParams(searchParams.toString());
       params.delete("new");
+      params.delete("customerId");
+      params.delete("resume");
       const query = params.toString();
       router.replace(query ? `/orders?${query}` : "/orders");
     }
-  }, [router, searchParams]);
+  }, [orderDraft, router, searchParams]);
 
   const baseOrders = useMemo(
     () => (overviewLimit ? latestOrders(state.orders, overviewLimit) : state.orders),
@@ -139,8 +146,8 @@ function OrdersPageContent() {
             <button type="button" onClick={exportCsv} className="btn-secondary hidden sm:inline-flex">
               <Download className="size-3.5" /> Export
             </button>
-            <button type="button" onClick={() => setNewOpen(true)} className="btn-primary">
-              <Plus className="size-3.5" /> New order
+            <button type="button" onClick={openOrder} className="btn-primary">
+              <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New order"}
             </button>
           </>
         }
@@ -266,8 +273,8 @@ function OrdersPageContent() {
               title="No orders in this view"
               description="Try another status or search — or place a fresh order."
               action={
-                <button type="button" onClick={() => setNewOpen(true)} className="btn-primary">
-                  <Plus className="size-3.5" /> New order
+                <button type="button" onClick={openOrder} className="btn-primary">
+                  <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New order"}
                 </button>
               }
             />
@@ -275,7 +282,7 @@ function OrdersPageContent() {
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
-              <table className="data-table min-w-[900px]">
+              <table className={isAdmin ? "data-table min-w-[900px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3" : "data-table min-w-[900px]"}>
                 <thead>
                   <tr>
                     <th>Order</th>
@@ -293,7 +300,7 @@ function OrdersPageContent() {
                 <tbody>
                   {orders.map((order) => (
                     <tr key={order.id}>
-                      <td>
+                      <td className={isAdmin ? "whitespace-nowrap" : undefined}>
                         <Link href={`/orders/${order.id}`} className="font-bold text-ink hover:text-emerald">
                           {order.number}
                         </Link>
@@ -330,7 +337,7 @@ function OrdersPageContent() {
                       <td className="text-[11px] capitalize">{order.channel}</td>
                       <td className="text-[11px] text-muted">{formatDate(order.expectedAt)}</td>
                       <td className="text-right font-bold text-ink tabular">{currency(order.total)}</td>
-                      {isAdmin ? <td><AdminOrderActions order={order} /></td> : null}
+                      {isAdmin ? <td className="w-px"><AdminOrderActions order={order} compact /></td> : null}
                       <td>
                         <Link href={`/orders/${order.id}`} className="icon-btn size-7" aria-label={`Open ${order.number}`}>
                           <ArrowUpRight className="size-3.5" />
@@ -412,7 +419,18 @@ function OrdersPageContent() {
         </div>
       </div>
 
-      <NewOrderModal open={newOpen} onClose={() => setNewOpen(false)} />
+      {draft ? (
+        <NewOrderModal
+          key={draft.saved ? "resumed" : draft.customerId ?? "new"}
+          open initialCustomerId={draft.customerId} initialDraft={draft.saved}
+          onBrowseProducts={(nextDraft) => {
+            setOrderDraft(nextDraft);
+            setDraft(null);
+            router.push("/products?orderDraft=1");
+          }}
+          onClose={() => { setDraft(null); setOrderDraft(null); }}
+        />
+      ) : null}
     </div>
   );
 }

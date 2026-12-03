@@ -1,15 +1,163 @@
 import {
   IsArray,
   IsEmail,
+  IsDateString,
   IsIn,
+  IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
   MinLength,
+  ValidateIf,
+  ValidateNested,
 } from "class-validator";
-import type { CustomerStatus, CustomerType } from "@herbal/types";
+import { Type } from "class-transformer";
+import type { LeadSource } from "@herbal/types";
+import { customerTypes, type CustomerStatus, type CustomerType } from "@herbal/types";
 
-const TYPES: CustomerType[] = ["retail", "clinic", "distributor", "wellness"];
 const STATUSES: CustomerStatus[] = ["active", "vip", "at-risk", "new", "inactive"];
+
+export class ContactAddressDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  country?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  building?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  line1?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  postalCode?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
+
+}
+
+export class CustomerContactDetailsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  salutation?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  lastName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  vendorName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  department?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  otherPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  homePhone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  mobile?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  fax?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  assistant?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  assistantPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  mailingBuilding?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsIn(["unknown", "website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"])
+  leadSource?: LeadSource;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  mailingLatitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  mailingLongitude?: number;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ContactAddressDto)
+  otherAddress?: ContactAddressDto;
+}
 
 export class CreateCustomerDto {
   @IsString()
@@ -20,6 +168,20 @@ export class CreateCustomerDto {
   @IsString()
   company?: string;
 
+  @IsOptional()
+  @ValidateIf((_customer, website) => website !== "")
+  @IsUrl({ protocols: ["http", "https"], require_protocol: true, require_tld: false })
+  website?: string;
+
+  @IsOptional()
+  @IsString()
+  ownerId?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CustomerContactDetailsDto)
+  contactDetails?: CustomerContactDetailsDto;
+
   @IsEmail()
   email!: string;
 
@@ -27,7 +189,7 @@ export class CreateCustomerDto {
   @MinLength(8)
   phone!: string;
 
-  @IsIn(TYPES)
+  @IsIn(customerTypes)
   type!: CustomerType;
 
   @IsOptional()
@@ -75,6 +237,11 @@ export class UpdateCustomerDto {
   company?: string;
 
   @IsOptional()
+  @ValidateIf((_customer, website) => website !== "")
+  @IsUrl({ protocols: ["http", "https"], require_protocol: true, require_tld: false })
+  website?: string;
+
+  @IsOptional()
   @IsEmail()
   email?: string;
 
@@ -84,7 +251,7 @@ export class UpdateCustomerDto {
   phone?: string;
 
   @IsOptional()
-  @IsIn(TYPES)
+  @IsIn(customerTypes)
   type?: CustomerType;
 
   @IsOptional()

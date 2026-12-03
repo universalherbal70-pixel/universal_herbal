@@ -1,0 +1,11 @@
+name: crm_sales
+version: '1.0.0'
+config-version: 2
+profile: crm_sales
+model-paths: [models]
+models:
+  crm_sales:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

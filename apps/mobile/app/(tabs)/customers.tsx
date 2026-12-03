@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { CustomerType } from "@herbal/types";
+import { customerTypeLabels, customerTypes, type CustomerType } from "@herbal/types";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Avatar,
@@ -27,16 +27,13 @@ import {
   SearchField,
 } from "@/components/ui";
 import { errorMessage } from "@/api";
-import { compactInr, shortDate, titleCase } from "@/format";
+import { compactInr, shortDate } from "@/format";
 import { colors, fonts, radius, shadow } from "@/theme";
 import { useApp } from "@/store";
 
 const filters: Array<{ id: "all" | CustomerType; label: string }> = [
   { id: "all", label: "All" },
-  { id: "clinic", label: "Clinics" },
-  { id: "retail", label: "Retail" },
-  { id: "distributor", label: "Distributors" },
-  { id: "wellness", label: "Wellness" },
+  ...customerTypes.map((id) => ({ id, label: customerTypeLabels[id] })),
 ];
 
 export default function CustomersScreen() {
@@ -121,7 +118,7 @@ export default function CustomersScreen() {
                       <Pill label={customer.status} tone={customer.status} />
                     </View>
                     <Text numberOfLines={1} style={styles.meta}>
-                      {customer.company ?? titleCase(customer.type)} · {customer.city}
+                      {customer.company ?? customerTypeLabels[customer.type]} · {customer.city}
                     </Text>
                   </View>
                 </View>
@@ -277,10 +274,10 @@ function AddCustomerSheet({
                 <View style={{ gap: 7 }}>
                   <Text style={styles.label}>Type</Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                    {(["retail", "clinic", "distributor", "wellness"] as CustomerType[]).map((item) => (
+                    {customerTypes.map((item) => (
                       <Chip
                         key={item}
-                        label={titleCase(item)}
+                        label={customerTypeLabels[item]}
                         active={type === item}
                         onPress={() => setType(item)}
                       />

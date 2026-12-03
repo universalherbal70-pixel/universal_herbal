@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { currency, number, percent } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
+import { MonthlyTargets } from "@/components/dashboard/monthly-targets";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
@@ -26,7 +27,7 @@ import { BarChart } from "@/components/charts/bar-chart";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { Sparkline } from "@/components/charts/sparkline";
 import { useToast } from "@/components/ui/toast";
-import { cn, downloadCsv, formatOptionalDateTime, formatOptionalMonth } from "@/lib/utils";
+import { cn, downloadCsv, formatOptionalDateTime } from "@/lib/utils";
 
 const rangeCopy = {
   "30d": "Last 30 days",
@@ -43,7 +44,6 @@ export default function ReportsPage() {
   const {
     categories: categorySales,
     customerGrowth,
-    monthlyTargets,
     regions: regionSales,
     revenue: revenueSeries,
     kpis,
@@ -71,7 +71,6 @@ export default function ReportsPage() {
   }));
 
   const regionTotal = regionSales.reduce((sum, item) => sum + item.revenue, 0);
-  const lastTarget = monthlyTargets[monthlyTargets.length - 1];
   const sparkFor = (id: string) => kpis.find((kpi) => kpi.id === id)?.spark ?? [];
 
   const signals = [
@@ -114,7 +113,7 @@ export default function ReportsPage() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Insight"
-        title="Reports"
+        title="Reports & Analytics"
         description="The quiet patterns behind the shop — where revenue grows, who returns, and what the herbs are telling you."
         actions={
           <>
@@ -307,54 +306,7 @@ export default function ReportsPage() {
           )}
         </div>
 
-        <div className="card p-5 xl:col-span-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="eyebrow">Targets</p>
-              <h2 className="section-title mt-1">Progress against plan</h2>
-            </div>
-            <span className="chip bg-mint/50 text-forest ring-emerald/10">
-              {monthlyTargets.length} months
-            </span>
-          </div>
-          <ul className="mt-4 space-y-3">
-            {monthlyTargets.length === 0 ? (
-              <li className="py-6 text-center text-[12px] text-muted">No targets saved yet.</li>
-            ) : (
-              monthlyTargets.map((item) => {
-                const ratio = item.target === 0 ? 0 : (item.achieved / item.target) * 100;
-                return (
-                  <li key={item.month}>
-                    <div className="flex items-baseline justify-between text-[11px]">
-                      <span className="font-semibold text-ink-soft">{formatOptionalMonth(item.month)}</span>
-                      <span className="text-muted">
-                        {currency(item.achieved, true)}{" "}
-                        <span className="text-[10px]">/ {currency(item.target, true)}</span>
-                      </span>
-                    </div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-paper-deep">
-                      <div
-                        className={cn(
-                          "h-full rounded-full",
-                          ratio >= 100 ? "bg-emerald" : "bg-gold",
-                        )}
-                        style={{ width: `${Math.min(ratio, 100)}%` }}
-                      />
-                    </div>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-          <div className="mt-4 rounded-xl bg-gold-soft/40 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-amber-800">Latest target</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-amber-900/70">
-              {lastTarget
-                ? `${formatOptionalMonth(lastTarget.month)} target is ${currency(lastTarget.target, true)}. ${currency(lastTarget.achieved, true)} achieved so far.`
-                : "Add a monthly target in Settings → Data & metrics."}
-            </p>
-          </div>
-        </div>
+        <MonthlyTargets className="xl:col-span-4" />
 
         <div className="card p-5 xl:col-span-4">
           <div className="flex items-center justify-between">

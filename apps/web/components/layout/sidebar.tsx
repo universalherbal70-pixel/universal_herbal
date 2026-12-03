@@ -2,23 +2,39 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronsLeft, ChevronsRight, Sparkles, X } from "lucide-react";
-import { brand, navigation } from "@herbal/config";
+import { Activity, BarChart3, Briefcase, ChevronDown, House, Megaphone, PanelsTopLeft, TrendingUp, Warehouse, X } from "lucide-react";
+import { navigation } from "@herbal/config";
 import { cn } from "@/lib/utils";
 import { useCrm } from "@/lib/crm-store";
 import { LeafMark, NavGlyph } from "@/components/icons";
 import { Avatar } from "@/components/ui/avatar";
+import { MarketingSubmenu } from "./marketing-submenu";
+import { ReportsSubmenu } from "./reports-submenu";
+
+export type SidebarPanel = "home" | "crm" | null;
 
 interface SidebarProps {
-  collapsed: boolean;
-  onToggle: () => void;
+  panel: SidebarPanel;
+  onPanelChange: (panel: SidebarPanel) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
-export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: SidebarProps) {
+const moduleIcons: Record<string, typeof TrendingUp> = {
+  Sales: TrendingUp,
+  Activity,
+  Inventory: Warehouse,
+  Marketing: Megaphone,
+  "Reports & Goals": BarChart3,
+};
+
+export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
+  const [mobilePanel, setMobilePanel] = useState<SidebarPanel>(null);
+  const [dashboardExpanded, setDashboardExpanded] = useState(true);
+  const [closedSections, setClosedSections] = useState<Record<string, string | undefined>>({});
   const { state, user: account } = useCrm();
   const isAdmin = account?.role === "admin";
   const dashboard = isAdmin ? "/admin" : "/dashboard";
@@ -29,194 +45,206 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
 
   const badges = { leads: openLeads, orders: openOrders, stock: lowStock };
 
-  const accountFooter = (mobile: boolean) => {
-    const accountClass = cn(
-      "flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2",
-      collapsed && !mobile && "justify-center border-transparent bg-transparent p-0",
-    );
-    const accountDetails = (
-      <>
-        <Avatar
-          initials={account?.initials ?? "—"}
-          name={account?.name}
-          accent={account?.avatarColor || "#c9a24b"}
-          size="sm"
-        />
-        {!collapsed || mobile ? (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-bold text-cream">{account?.name ?? "Loading…"}</p>
-            <p className="truncate text-[10px] text-cream/40">
-              {account
-                ? `${account.role.charAt(0).toUpperCase()}${account.role.slice(1)} · ${account.email}`
-                : "Workspace team"}
-            </p>
-          </div>
-        ) : null}
-      </>
-    );
-
-    return isAdmin ? (
-      <Link
-        href="/admin"
-        onClick={onCloseMobile}
-        aria-label="Open admin dashboard"
-        className={cn(accountClass, "transition hover:bg-white/10")}
-      >
-        {accountDetails}
-      </Link>
-    ) : <div className={accountClass}>{accountDetails}</div>;
+  const closeDrawer = () => {
+    setMobilePanel(null);
+    onCloseMobile();
   };
 
-  const content = (mobile = false) => (
-    <div className="flex h-full flex-col">
-      <div
-        className={cn(
-          "flex items-center gap-3 px-4 pt-5 pb-6",
-          collapsed && !mobile && "justify-center px-0",
-        )}
-      >
-        <Link href={dashboard} className="group flex items-center gap-3" onClick={onCloseMobile}>
-          <span className="relative flex size-10 items-center justify-center rounded-[14px] bg-gold text-forest-deep shadow-[0_8px_20px_-10px_rgba(201,162,75,0.9)] transition-transform duration-300 group-hover:-rotate-3">
-            <LeafMark className="size-7" />
-          </span>
-          {!collapsed || mobile ? (
-            <span className="min-w-0">
-              <span className="display block whitespace-nowrap text-[17px] leading-none text-cream">
-                {brand.name}
-              </span>
-              <span className="mt-1 block text-[9.5px] font-bold uppercase tracking-[0.24em] text-cream/40">
-                {brand.product}
-              </span>
-            </span>
+  const content = (mobile = false) => {
+    const activePanel = mobile ? mobilePanel : panel;
+    const panelId = mobile ? "workspace-panel-mobile" : "workspace-panel-desktop";
+    const dashboardMenuId = mobile ? "dashboard-menu-mobile" : "dashboard-menu-desktop";
+    const dashboardLinks = [
+      { label: "Sales", href: `${dashboard}#dashboard-sales`, icon: BarChart3 },
+      { label: "Activity", href: "/dashboard/activity", icon: Activity },
+      { label: "Marketing", href: "/marketing", icon: Megaphone },
+      { label: "Reports & Goals", href: "/reports", icon: BarChart3 },
+    ];
+    const togglePanel = (next: NonNullable<SidebarPanel>) => {
+      const selection = activePanel === next ? null : next;
+      if (mobile) setMobilePanel(selection);
+      else onPanelChange(selection);
+    };
+    const railItem = "flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs font-semibold text-cream/75 transition enabled:hover:bg-white/10 focus-visible:outline-gold";
+
+    return (
+      <div className="flex h-full">
+        <nav aria-label="Workspace" className="relative flex w-[var(--sidebar-width-collapsed)] shrink-0 flex-col items-center gap-1 overflow-y-auto bg-forest-deep px-2 py-3">
+          {mobile ? (
+            <button type="button" onClick={closeDrawer} className={railItem} aria-label="Close menu">
+              <X className="size-5" />
+            </button>
           ) : null}
-        </Link>
-        {mobile ? (
+          <LeafMark className="mb-3 size-8 shrink-0 text-gold" />
           <button
             type="button"
-            onClick={onCloseMobile}
-            className="ml-auto flex size-9 items-center justify-center rounded-full text-cream/60 transition hover:bg-white/10 hover:text-cream"
-            aria-label="Close menu"
+            aria-expanded={activePanel === "home"}
+            aria-controls={panelId}
+            onClick={() => togglePanel("home")}
+            className={cn(railItem, activePanel === "home" && "bg-white/10 text-gold")}
           >
-            <X className="size-4" />
+            <House aria-hidden="true" className="size-5" />
+            Home
           </button>
-        ) : null}
-      </div>
+          <button
+            type="button"
+            aria-expanded={activePanel === "crm"}
+            aria-controls={panelId}
+            onClick={() => togglePanel("crm")}
+            className={cn(railItem, activePanel === "crm" && "bg-white/10 text-gold")}
+          >
+            <PanelsTopLeft aria-hidden="true" className="size-5" />
+            CRM
+          </button>
+          <button type="button" disabled title="Projects is unavailable" className={cn(railItem, "opacity-45")}>
+            <Briefcase aria-hidden="true" className="size-5" />
+            Projects
+          </button>
+        </nav>
 
-      <nav className={cn("scroll-thin flex-1 overflow-y-auto px-3", collapsed && !mobile && "px-2")}>
-        {navigation.map((section) => (
-          <div key={section.label} className="mb-5">
-            {!collapsed || mobile ? (
-              <p className="mb-1.5 px-3 text-[9px] font-bold uppercase tracking-[0.2em] text-cream/30">
-                {section.label}
-              </p>
-            ) : (
-              <div className="mx-auto mb-2 h-px w-6 bg-white/10" />
-            )}
-            <ul className="space-y-1">
-              {section.items.map((item) => {
-                const href = item.href === "/dashboard" ? dashboard : item.href;
-                const label = href === "/admin" ? "Admin dashboard" : item.label;
-                const active = pathname === href || pathname.startsWith(`${href}/`);
-                const badge = item.badge ? badges[item.badge] : 0;
-                return (
-                  <li key={item.href}>
+        <section id={panelId} hidden={!activePanel} aria-label={activePanel === "home" ? "Home panel" : "CRM panel"} className="min-w-0 flex-1 border-l border-white/10">
+          {activePanel === "home" ? (
+            <nav aria-label="Home navigation" className="px-2 pt-3">
+              <div className={cn("flex items-center rounded-2xl", pathname === dashboard && "bg-mint")}>
+                <Link
+                  href={dashboard}
+                  onClick={mobile ? closeDrawer : undefined}
+                  aria-current={pathname === dashboard ? "page" : undefined}
+                  className={cn("sidebar-link min-w-0 flex-1", pathname === dashboard && "sidebar-link-active")}
+                >
+                  <NavGlyph name="layout-dashboard" className="size-[18px] shrink-0" />
+                  Dashboard
+                </Link>
+                <button
+                  type="button"
+                  aria-label={dashboardExpanded ? "Collapse Dashboard submenu" : "Expand Dashboard submenu"}
+                  aria-expanded={dashboardExpanded}
+                  aria-controls={dashboardMenuId}
+                  onClick={() => setDashboardExpanded((expanded) => !expanded)}
+                  className={cn("mr-1 flex size-9 shrink-0 items-center justify-center rounded-xl hover:bg-emerald/15 focus-visible:outline-gold", pathname === dashboard ? "text-forest" : "text-cream/75")}
+                >
+                  <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !dashboardExpanded && "-rotate-90")} />
+                </button>
+              </div>
+              <ul id={dashboardMenuId} hidden={!dashboardExpanded} className="ml-2 mt-1 space-y-1 border-l border-white/10 pl-1">
+                {dashboardLinks.map(({ label, href, icon: Icon }) => (
+                  <li key={label}>
                     <Link
                       href={href}
-                      onClick={onCloseMobile}
-                      title={collapsed && !mobile ? label : undefined}
-                      aria-label={collapsed && !mobile ? label : undefined}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "sidebar-link",
-                        active && "sidebar-link-active",
-                        collapsed && !mobile && "justify-center px-0",
-                      )}
+                      onClick={mobile ? closeDrawer : undefined}
+                      aria-current={pathname === href ? "page" : undefined}
+                      className={cn("sidebar-link", pathname === href && "bg-mint sidebar-link-active")}
                     >
-                      {active ? (
-                        <motion.span
-                          layoutId={mobile ? "sidebar-active-mobile" : "sidebar-active"}
-                          className="absolute inset-0 rounded-2xl bg-mint shadow-[0_8px_20px_-14px_rgba(0,0,0,0.7)]"
-                          transition={{ type: "spring", stiffness: 380, damping: 34 }}
-                        />
-                      ) : null}
-                      <span className="relative flex size-5 items-center justify-center">
-                        <NavGlyph name={item.icon} className="size-[18px]" />
-                      </span>
-                      {!collapsed || mobile ? (
-                        <>
-                          <span className="relative flex-1 whitespace-nowrap">{label}</span>
-                          {badge > 0 ? (
-                            <span
-                              className={cn(
-                                "relative rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tabular",
-                                active ? "bg-forest/10 text-forest" : "bg-white/10 text-cream/60",
-                              )}
-                            >
-                              {badge}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : badge > 0 ? (
-                        <span className="absolute right-2 top-2 size-1.5 rounded-full bg-gold" />
-                      ) : null}
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                      {label}
                     </Link>
                   </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
+                ))}
+              </ul>
+            </nav>
+          ) : activePanel === "crm" ? (
+            <div className="flex h-full flex-col">
+              <nav aria-label="CRM modules" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pt-3">
+                {navigation.filter((section) => section.label !== "CRM").map((section, index) => {
+                  const GroupIcon = moduleIcons[section.label] ?? PanelsTopLeft;
+                  const isMarketing = section.label === "Marketing";
+                  const sectionActive = isMarketing
+                    ? pathname === "/marketing" || pathname.startsWith("/marketing/")
+                    : section.items.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+                  const closedOn = closedSections[section.label];
+                  const expanded = closedOn === undefined || (sectionActive && closedOn !== pathname);
+                  const sectionId = `crm-modules-${mobile ? "mobile" : "desktop"}-${index}`;
 
-      <div className={cn("px-3 pb-3", collapsed && !mobile && "px-2")}>
-        {!collapsed || mobile ? (
-          <div className="relative mb-3 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.055] p-3.5">
-            <div className="absolute -right-5 -top-6 size-20 rounded-full bg-gold/20 blur-2xl" />
-            <div className="relative flex items-center gap-2 text-gold">
-              <Sparkles className="size-3.5" />
-              <span className="text-[9.5px] font-bold uppercase tracking-[0.16em]">Harvest note</span>
+                  return (
+                    <div key={section.label} className="mb-2">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={sectionId}
+                        onClick={() => setClosedSections((previous) => ({
+                          ...previous,
+                          [section.label]: expanded ? pathname : undefined,
+                        }))}
+                        className={cn(
+                          "mb-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold text-cream/75 transition hover:bg-white/10 focus-visible:outline-gold",
+                          sectionActive && "bg-white/10 text-cream",
+                        )}
+                      >
+                        <GroupIcon aria-hidden="true" className="size-4 shrink-0 text-gold" />
+                        <span className="flex-1">{section.label}</span>
+                        <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !expanded && "-rotate-90")} />
+                      </button>
+                      <ul id={sectionId} hidden={!expanded} className="ml-2 space-y-1 border-l border-white/10 pl-1">
+                        {expanded && section.items.map((item) => {
+                          const { href, label } = item;
+                          if (href === "/reports") {
+                            return (
+                              <li key={href}>
+                                <ReportsSubmenu label={label} pathname={pathname} onNavigate={onCloseMobile} />
+                              </li>
+                            );
+                          }
+                          const active = pathname === href || pathname.startsWith(`${href}/`);
+                          const badge = item.badge ? badges[item.badge] : 0;
+                          return (
+                            <li key={item.href}>
+                              <Link
+                                href={href === "/leads" ? "/leads/new" : href}
+                                onClick={onCloseMobile}
+                                aria-current={active ? "page" : undefined}
+                                className={cn(
+                                  "sidebar-link",
+                                  active && "sidebar-link-active",
+                                )}
+                              >
+                                {active ? (
+                                  <motion.span
+                                    layoutId={mobile ? "sidebar-active-mobile" : "sidebar-active"}
+                                    className="absolute inset-0 rounded-2xl bg-mint shadow-[0_8px_20px_-14px_rgba(0,0,0,0.7)]"
+                                    transition={{ type: "spring", stiffness: 380, damping: 34 }}
+                                  />
+                                ) : null}
+                                <span className="relative flex size-5 items-center justify-center">
+                                  <NavGlyph name={item.icon} className="size-[18px]" />
+                                </span>
+                                <span className="relative min-w-0 flex-1 truncate">{label}</span>
+                                {badge > 0 ? (
+                                  <span className={cn(
+                                    "relative rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular",
+                                    active ? "bg-forest/10 text-forest" : "bg-white/10 text-cream/60",
+                                  )}>
+                                    {badge}
+                                  </span>
+                                ) : null}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                        {expanded && isMarketing ? (
+                          <MarketingSubmenu pathname={pathname} onNavigate={onCloseMobile} />
+                        ) : null}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </nav>
+              <div className="flex items-center gap-2 border-t border-white/10 p-3">
+                <Avatar initials={account?.initials ?? "UH"} name={account?.name} accent={account?.avatarColor || "#c9a24b"} size="sm" />
+                <p className="min-w-0 truncate text-xs font-semibold text-cream">{account?.name ?? "Workspace team"}</p>
+              </div>
             </div>
-            <p className="relative mt-1.5 text-[11.5px] leading-snug text-cream/70">
-              {lowStock > 0
-                ? `${lowStock} ${lowStock === 1 ? "product needs" : "products need"} restocking.`
-                : "No low-stock products right now."}
-            </p>
-            <Link
-              href="/inventory"
-              onClick={onCloseMobile}
-              className="relative mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-gold transition hover:gap-2"
-            >
-              View inventory <span aria-hidden>→</span>
-            </Link>
-          </div>
-        ) : null}
-
-        {accountFooter(mobile)}
-
-        {!mobile ? (
-          <button
-            type="button"
-            onClick={onToggle}
-            className={cn(
-              "mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[11px] font-semibold text-cream/40 transition hover:bg-white/5 hover:text-cream/80",
-              collapsed && "justify-center px-0",
-            )}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {collapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
-            {!collapsed ? <span>Collapse</span> : null}
-          </button>
-        ) : null}
+          ) : null}
+        </section>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <>
       <aside
         className={cn(
           "app-sidebar sticky top-0 z-30 h-dvh shrink-0 self-start overflow-hidden border-r border-white/5 bg-forest-deep text-cream transition-[width] duration-300 ease-out",
-          collapsed ? "w-[var(--sidebar-width-collapsed)]" : "w-[var(--sidebar-width)]",
+          panel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]",
         )}
       >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.35),transparent_45%),radial-gradient(circle_at_90%_100%,rgba(201,162,75,0.16),transparent_40%)]" />
@@ -232,14 +260,14 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="absolute inset-0 bg-forest-deep/50 backdrop-blur-[2px]"
-              onClick={onCloseMobile}
+              onClick={closeDrawer}
             />
             <motion.aside
               initial={{ x: -300 }}
               animate={{ x: 0 }}
               exit={{ x: -300 }}
               transition={{ type: "spring", stiffness: 340, damping: 34 }}
-              className="relative h-full w-[var(--sidebar-width)] overflow-hidden bg-forest-deep text-cream shadow-2xl"
+              className={cn("relative h-full max-w-full overflow-hidden bg-forest-deep text-cream shadow-2xl", mobilePanel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]")}
             >
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.35),transparent_45%),radial-gradient(circle_at_90%_100%,rgba(201,162,75,0.16),transparent_40%)]" />
               <div className="leaf-grid absolute inset-0 opacity-20" />

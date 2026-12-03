@@ -1,31 +1,25 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, Loader2, Store, Stethoscope, Truck, HeartHandshake } from "lucide-react";
-import type { Customer, CustomerStatus, CustomerType } from "@herbal/types";
+import { Check, Loader2 } from "lucide-react";
+import { customerTypeLabels, customerTypes, type Customer, type CustomerStatus, type CustomerType } from "@herbal/types";
 import type { AddCustomerInput } from "@/lib/crm-store";
 import { customerSchema } from "@herbal/validations";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
-import { cn } from "@/lib/utils";
 
 interface AddCustomerModalProps {
   open: boolean;
   onClose: () => void;
   customer?: Customer;
+  onCreateOrder?: (customerId: string) => void;
+  accountMode?: boolean;
 }
 
 const editableCustomerSchema = customerSchema.partial();
 
-const types: Array<{ id: CustomerType; label: string; icon: React.ReactNode }> = [
-  { id: "retail", label: "Retail", icon: <Store className="size-3.5" /> },
-  { id: "clinic", label: "Clinic", icon: <Stethoscope className="size-3.5" /> },
-  { id: "distributor", label: "Distributor", icon: <Truck className="size-3.5" /> },
-  { id: "wellness", label: "Wellness", icon: <HeartHandshake className="size-3.5" /> },
-];
-
-export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalProps) {
+export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accountMode = false }: AddCustomerModalProps) {
   const { addCustomer, updateCustomer } = useCrm();
   const { toast } = useToast();
   const [type, setType] = useState<CustomerType>(customer?.type ?? "retail");
@@ -41,10 +35,15 @@ export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalPr
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const createOrder = submitter instanceof HTMLButtonElement && submitter.value === "create-order";
     const formData = new FormData(event.currentTarget);
+    const company = String(formData.get("company") ?? "");
+    const website = String(formData.get("website") ?? "").trim();
     const input: AddCustomerInput = {
       name: String(formData.get("name") ?? ""),
-      company: String(formData.get("company") ?? ""),
+      company: accountMode ? company.trim() : company,
+      ...(website || customer?.website ? { website } : {}),
       email: String(formData.get("email") ?? ""),
       phone: String(formData.get("phone") ?? ""),
       type,
@@ -57,6 +56,11 @@ export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalPr
         .filter(Boolean),
       notes: String(formData.get("notes") ?? ""),
     };
+
+    if (accountMode && !input.company) {
+      setErrors({ company: "Enter the account name." });
+      return;
+    }
 
     const changed = customer
       ? Object.fromEntries(Object.entries(input).filter(([key, value]) =>
@@ -77,6 +81,7 @@ export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalPr
     setSaving(true);
     setErrors({});
     try {
+      let createdId: string | undefined;
       if (customer) {
         const patch: Partial<AddCustomerInput> = Object.fromEntries(
           Object.entries(parsed.data).filter(([key]) => Object.hasOwn(changed, key)),
@@ -87,15 +92,16 @@ export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalPr
         }
         if (Object.keys(patch).length) await updateCustomer(customer.id, patch);
       } else {
-        await addCustomer(input);
+        createdId = (await addCustomer(input)).id;
       }
       setErrors({});
       setType("retail");
       toast({
-        title: customer ? "Customer updated" : "Customer added",
+        title: customer ? "Customer updated" : accountMode ? "Account created" : "Customer added",
         description: input.name,
       });
       onClose();
+      if (createdId && createOrder) onCreateOrder?.(createdId);
     } catch (caught) {
       setErrors({ form: caught instanceof Error ? caught.message : "Could not save the customer." });
     } finally {
@@ -107,7 +113,7 @@ export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalPr
     <Modal
       open={open}
       onClose={close}
-      title={customer ? "Edit customer" : "Add a customer"}
+      title={customer ? "Edit customer" : accountMode ? "Create account" : "Add a customer"}
       description={customer?.name}
       size="md"
       footer={
@@ -117,40 +123,33 @@ export function AddCustomerModal({ open, onClose, customer }: AddCustomerModalPr
           </button>
           <button type="submit" form="add-customer-form" disabled={saving} className="btn-primary">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {saving ? "Saving…" : "Save customer"}
+            {saving ? "Saving…" : accountMode ? "Save account" : "Save customer"}
           </button>
+          {!customer && onCreateOrder ? (
+            <button type="submit" form="add-customer-form" value="create-order" disabled={saving} className="btn-secondary">
+              Save and create order
+            </button>
+          ) : null}
         </>
       }
     >
       <form id="add-customer-form" onSubmit={(event) => void submit(event)} className="space-y-4">
         {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
-        <div>
-          <span className="label">Customer type</span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {types.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setType(item.id)}
-                className={cn(
-                  "flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11.5px] font-semibold transition-all",
-                  type === item.id
-                    ? "border-forest bg-forest text-cream shadow-sm"
-                    : "border-line bg-surface text-ink-soft hover:border-emerald/30",
-                )}
-              >
-                {item.icon} {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Field label="Customer type" error={errors.type}>
+          <select className="select" value={type} onChange={(event) => setType(event.target.value as CustomerType)}>
+            {customerTypes.map((id) => <option key={id} value={id}>{customerTypeLabels[id]}</option>)}
+          </select>
+        </Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Full name" error={errors.name}>
+          <Field label={accountMode ? "Contact name" : "Full name"} error={errors.name}>
             <input name="name" className="input" placeholder="Full name" defaultValue={customer?.name} autoFocus />
           </Field>
-          <Field label="Company / clinic" error={errors.company}>
-            <input name="company" className="input" placeholder="Company or clinic" defaultValue={customer?.company} />
+          <Field label={accountMode ? "Account name" : "Company / clinic"} error={errors.company}>
+            <input name="company" className="input" placeholder="Company or clinic" defaultValue={customer?.company} required={accountMode} />
+          </Field>
+          <Field label="Website" error={errors.website}>
+            <input name="website" type="url" className="input" placeholder="https://example.com" defaultValue={customer?.website} />
           </Field>
           <Field label="Email" error={errors.email}>
             <input name="email" type="email" className="input" placeholder="name@company.com" defaultValue={customer?.email} />

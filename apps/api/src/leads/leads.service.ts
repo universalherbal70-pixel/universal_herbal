@@ -94,7 +94,7 @@ export class LeadsService {
     return mapLead(row);
   }
 
-  async create(dto: CreateLeadDto, userId: string): Promise<Lead> {
+  async create(dto: CreateLeadDto, userId: string, ownerId = userId): Promise<Lead> {
     const count = await this.prisma.lead.count();
     const expected = dto.expectedCloseAt
       ? new Date(dto.expectedCloseAt)
@@ -104,17 +104,18 @@ export class LeadsService {
       data: {
         name: dto.name,
         company: dto.company,
-        email: dto.email.trim().toLowerCase(),
-        phone: dto.phone,
+        email: dto.email?.trim().toLowerCase() ?? "",
+        phone: dto.phone ?? "",
+        details: dto.details ? { ...dto.details, address: dto.details.address ? { ...dto.details.address } : undefined } : undefined,
         stage: dto.stage ?? "new",
         source: dto.source,
         value: dto.value,
         probability: dto.probability ?? 20,
-        city: dto.city,
+        city: dto.city ?? "",
         expectedCloseAt: expected,
         tags: dto.tags ?? [],
         notes: dto.notes,
-        ownerId: userId,
+        ownerId,
         accent: ACCENTS[count % ACCENTS.length],
         initials: initialsOf(dto.name),
       },
@@ -124,7 +125,7 @@ export class LeadsService {
       data: {
         kind: "lead",
         title: "New lead captured",
-        detail: `${row.name} · ${row.city} · ${dto.source}`,
+        detail: [row.name, row.city, dto.source === "unknown" ? "" : dto.source].filter(Boolean).join(" · "),
         actor: "API",
         actorId: userId,
         href: `/leads/${row.id}`,

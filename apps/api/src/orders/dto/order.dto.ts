@@ -35,23 +35,12 @@ export class OrderItemDto {
   quantity!: number;
 }
 
-export class CreateOrderDto {
-  @IsString()
-  @MinLength(1)
-  customerId!: string;
-
+export class OrderQuoteDto {
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items!: OrderItemDto[];
-
-  @IsOptional()
-  @IsIn(ORDER_STATUSES)
-  status?: OrderStatus;
-
-  @IsIn(PAYMENT_METHODS)
-  paymentMethod!: PaymentMethod;
 
   @IsOptional()
   @IsInt()
@@ -62,6 +51,19 @@ export class CreateOrderDto {
   @IsInt()
   @Min(0)
   shipping?: number;
+}
+
+export class CreateOrderDto extends OrderQuoteDto {
+  @IsString()
+  @MinLength(1)
+  customerId!: string;
+
+  @IsOptional()
+  @IsIn(ORDER_STATUSES)
+  status?: OrderStatus;
+
+  @IsIn(PAYMENT_METHODS)
+  paymentMethod!: PaymentMethod;
 
   @IsOptional()
   @IsIn(CHANNELS)

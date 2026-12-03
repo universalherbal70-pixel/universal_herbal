@@ -1,16 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Banknote, Check, MapPin, Package, Printer, Truck } from "lucide-react";
-import type { OrderStatus, PaymentMethod } from "@herbal/types";
+import { ArrowLeft, ArrowRight, Banknote, Check, FileText, MapPin, Package, Truck } from "lucide-react";
+import type { Order, OrderStatus, PaymentMethod } from "@herbal/types";
 import { currency, formatDate, formatDateTime } from "@herbal/shared";
-import { AdminOrderActions } from "@/components/orders/admin-order-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
+import { getOrder } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { cn } from "@/lib/utils";
 
@@ -31,17 +30,31 @@ const paymentMethods: Record<PaymentMethod, string> = {
 };
 
 export function OrderDetail({ id }: { id: string }) {
-  const router = useRouter();
   const { state, hydrated, updateOrderStatus, markOrderPaid } = useCrm();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"delivery" | "payment" | null>(null);
-  const order = state.orders.find((item) => item.id === id);
+  const cachedOrder = state.orders.find((item) => item.id === id);
+  const [lookup, setLookup] = useState<{ id: string; order: Order } | { id: string; error: string }>();
+  const result = lookup?.id === id ? lookup : undefined;
+  const order = cachedOrder ?? (result && "order" in result ? result.order : undefined);
+
+  useEffect(() => {
+    if (!hydrated || cachedOrder) return;
+    let active = true;
+    getOrder(id).then(
+      (order) => { if (active) setLookup({ id, order }); },
+      (error: unknown) => {
+        if (active) setLookup({ id, error: error instanceof Error ? error.message : "Unable to load this order." });
+      },
+    );
+    return () => { active = false; };
+  }, [cachedOrder, hydrated, id]);
 
   if (!order) {
-    return hydrated ? (
+    return result && "error" in result ? (
       <EmptyState
-        title="Order not found"
-        description="This order may have been removed, or the link is out of date."
+        title="Could not load order"
+        description={result.error}
         action={<Link href="/orders" className="btn-primary"><ArrowLeft className="size-4" /> Back to orders</Link>}
       />
     ) : (
@@ -102,15 +115,14 @@ export function OrderDetail({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <AdminOrderActions order={order} onDeleted={() => router.push("/orders")} />
-          <button type="button" onClick={() => window.print()} className="btn-secondary">
-            <Printer className="size-4" /> Print invoice
-          </button>
+          <Link href={`/orders/${order.id}/invoice`} className="btn-secondary">
+            <FileText className="size-4" /> View invoice
+          </Link>
         </div>
       </header>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)]">
-        <div className="min-w-0 space-y-4">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-5">
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:space-y-5">
           <section className="card overflow-hidden" aria-labelledby="order-tracking">
             <header className={cn("flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6", isCancelled ? "bg-clay/10" : "bg-mint/40")}>
               <div className="flex items-center gap-3">
@@ -121,7 +133,9 @@ export function OrderDetail({ id }: { id: string }) {
                   <h2 id="order-tracking" className="section-title">
                     {isCancelled ? "Order cancelled" : isDelivered ? "Order delivered" : "Expected " + formatDate(order.expectedAt)}
                   </h2>
-                  <p className="mt-1 text-xs text-muted">{isCancelled ? "This order will not be shipped." : "Delivery status"}</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {isCancelled ? "This order will not be shipped." : <><span className="lg:hidden">Delivery status</span><span className="hidden lg:inline">Delivery tracking</span></>}
+                  </p>
                 </div>
               </div>
               <StatusBadge kind="order" value={order.status} />
@@ -129,20 +143,20 @@ export function OrderDetail({ id }: { id: string }) {
 
             {!isCancelled ? (
               <div className="px-5 py-5 sm:px-6">
-                <ol aria-label="Delivery progress" className="grid sm:grid-cols-5">
+                <ol aria-label="Delivery progress" className="grid sm:grid-cols-5 lg:grid-cols-1">
                   {deliverySteps.map((step, index) => {
                     const complete = index < currentStep || isDelivered;
                     const current = index === currentStep;
                     return (
-                      <li key={step.status} aria-current={current ? "step" : undefined} className="relative flex min-w-0 items-start gap-3 pb-5 last:pb-0 sm:block sm:pb-0">
+                      <li key={step.status} aria-current={current ? "step" : undefined} className="relative flex min-w-0 items-start gap-3 pb-5 last:pb-0 sm:block sm:pb-0 lg:flex lg:items-center lg:pb-3 lg:last:pb-0">
                         {index < deliverySteps.length - 1 ? (
-                          <span aria-hidden="true" className={cn("absolute left-3.5 top-7 h-[calc(100%-1.75rem)] w-0.5 -translate-x-1/2 sm:left-7 sm:top-3.5 sm:h-0.5 sm:w-[calc(100%-1.75rem)] sm:translate-x-0", index < currentStep ? "bg-forest" : "bg-line")} />
+                          <span aria-hidden="true" className={cn("absolute left-3.5 top-7 h-[calc(100%-1.75rem)] w-0.5 -translate-x-1/2 sm:left-7 sm:top-3.5 sm:h-0.5 sm:w-[calc(100%-1.75rem)] sm:translate-x-0 lg:left-3.5 lg:top-7 lg:h-[calc(100%-1.75rem)] lg:w-0.5 lg:-translate-x-1/2", index < currentStep ? "bg-forest" : "bg-line")} />
                         ) : null}
                         <span aria-hidden="true" className={cn("relative flex size-7 shrink-0 items-center justify-center rounded-full border-2",
                           complete ? "border-forest bg-forest text-white" : current ? "border-forest bg-mint text-forest" : "border-line bg-surface text-muted")}>
                           {complete ? <Check className="size-3.5" /> : <span className={cn("size-2 rounded-full", current ? "bg-forest" : "bg-line")} />}
                         </span>
-                        <span className={cn("block pt-1 text-xs sm:pt-2", complete || current ? "font-semibold text-ink" : "text-muted")}>
+                        <span className={cn("block pt-1 text-xs sm:pt-2 lg:pt-0 lg:text-sm", complete || current ? "font-semibold text-ink" : "text-muted")}>
                           {step.label}
                           {complete ? <span className="sr-only"> complete</span> : null}
                         </span>
@@ -192,7 +206,7 @@ export function OrderDetail({ id }: { id: string }) {
           ) : null}
         </div>
 
-        <aside className="min-w-0 space-y-4" aria-label="Order summary and customer details">
+        <aside className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1 lg:space-y-5" aria-label="Order summary and customer details">
           <section className="card p-5" aria-labelledby="order-summary">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="order-summary" className="section-title">Order summary</h2>
@@ -205,7 +219,7 @@ export function OrderDetail({ id }: { id: string }) {
                   <dd className="text-right font-medium text-ink tabular-nums">{row.value}</dd>
                 </div>
               ))}
-              <div className="flex items-center justify-between gap-4 border-t border-line/70 pt-3">
+              <div className="flex items-center justify-between gap-4 border-t border-line/70 pt-3 lg:rounded-xl lg:border-t-0 lg:bg-mint/35 lg:px-4 lg:py-3">
                 <dt className="font-semibold text-ink">Order total</dt>
                 <dd className="text-xl font-semibold text-forest tabular-nums">{currency(order.total)}</dd>
               </div>

@@ -28,7 +28,23 @@ export interface SalesRepPerformance {
 
 /* ----------------------------- Customers -------------------------- */
 
-export type CustomerType = "retail" | "clinic" | "distributor" | "wellness";
+export const customerTypeLabels = {
+  distributor: "Distributor",
+  wholesaler: "Wholesaler",
+  retailer: "Retailer",
+  manufacturer: "Manufacturer",
+  hospital: "Hospital",
+  pharmacy: "Pharmacy",
+  clinic: "Ayurvedic Clinic",
+  wellness: "Wellness Centre",
+  supplier: "Supplier",
+  "business-partner": "Business Partner",
+  "corporate-customer": "Corporate Customer",
+  retail: "Individual Customer",
+} as const;
+
+export type CustomerType = keyof typeof customerTypeLabels;
+export const customerTypes = Object.keys(customerTypeLabels) as [CustomerType, ...CustomerType[]];
 
 export type CustomerStatus = "active" | "vip" | "at-risk" | "new" | "inactive";
 
@@ -40,10 +56,71 @@ export interface Address {
   country: string;
 }
 
+export type BusinessAddress = Partial<Address> & {
+  building?: string;
+  latitude?: number;
+  longitude?: number;
+};
+
+export interface BusinessAccountInput {
+  name: string;
+  ownerId?: string;
+  parentId?: string;
+  site?: string;
+  number?: string;
+  type?: CustomerType;
+  industry?: string;
+  annualRevenue?: number;
+  rating?: string;
+  phone?: string;
+  email?: string;
+  fax?: string;
+  website?: string;
+  ticker?: string;
+  ownership?: string;
+  employees?: number;
+  sicCode?: string;
+  billingAddress?: BusinessAddress;
+  shippingAddress?: BusinessAddress;
+}
+
+export interface BusinessAccount extends BusinessAccountInput {
+  id: string;
+  ownerName?: string;
+  parentName?: string;
+}
+
+export interface CustomerContactDetails {
+  salutation?: string;
+  firstName?: string;
+  lastName?: string;
+  vendorName?: string;
+  title?: string;
+  department?: string;
+  otherPhone?: string;
+  homePhone?: string;
+  mobile?: string;
+  fax?: string;
+  assistant?: string;
+  assistantPhone?: string;
+  dateOfBirth?: string;
+  leadSource?: LeadSource;
+  mailingBuilding?: string;
+  mailingLatitude?: number;
+  mailingLongitude?: number;
+  otherAddress?: Partial<Pick<Address, "country" | "line1" | "city" | "state" | "postalCode">> & {
+    building?: string;
+    latitude?: number;
+    longitude?: number;
+  };
+}
+
 export interface Customer {
   id: string;
   name: string;
   company?: string;
+  website?: string;
+  contactDetails?: CustomerContactDetails;
   email: string;
   phone: string;
   type: CustomerType;
@@ -56,6 +133,7 @@ export interface Customer {
   lastOrderAt: ISODate | null;
   createdAt: ISODate;
   ownerId: string;
+  ownerName?: string;
   tags: string[];
   notes?: string;
   accent: string;
@@ -74,6 +152,7 @@ export type LeadStage =
   | "lost";
 
 export type LeadSource =
+  | "unknown"
   | "website"
   | "referral"
   | "instagram"
@@ -82,10 +161,29 @@ export type LeadSource =
   | "cold-call"
   | "marketplace";
 
+export interface LeadDetails {
+  salutation?: string;
+  firstName?: string;
+  lastName?: string;
+  title?: string;
+  fax?: string;
+  mobile?: string;
+  website?: string;
+  industry?: string;
+  employees?: number;
+  annualRevenue?: number;
+  rating?: string;
+  emailOptOut?: boolean;
+  skypeId?: string;
+  secondaryEmail?: string;
+  address?: BusinessAddress;
+}
+
 export interface Lead {
   id: string;
   name: string;
   company?: string;
+  details?: LeadDetails;
   email: string;
   phone: string;
   stage: LeadStage;
@@ -218,6 +316,7 @@ export interface Payment {
   customerName: string;
   customerInitials: string;
   amount: number;
+  orderTotal?: number;
   method: PaymentMethod;
   status: PaymentStatus;
   paidAt: ISODate | null;
@@ -237,6 +336,21 @@ export interface Activity {
   actor: string;
   createdAt: ISODate;
   href?: string;
+}
+
+export type SalesActivityKind = "call-connected" | "call-no-answer" | "call-other" | "email" | "meeting" | "task";
+
+export interface SalesActivityInput {
+  kind: SalesActivityKind;
+  title: string;
+  detail?: string;
+}
+
+export interface SalesActivityEntry extends SalesActivityInput {
+  id: string;
+  actorId: string;
+  actor: string;
+  createdAt: ISODate;
 }
 
 /* ------------------------------ Charts ---------------------------- */

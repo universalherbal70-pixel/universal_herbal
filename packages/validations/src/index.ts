@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { customerTypes } from "@herbal/types";
 
 export const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -17,12 +18,13 @@ export const signupSchema = loginSchema.extend({
 export const customerSchema = z.object({
   name: z.string().min(2, "Name is required"),
   company: z.string().optional(),
+  website: z.string().url("Enter a valid website URL").regex(/^https?:\/\//i, "Use an http or https URL").or(z.literal("")).optional(),
   email: z.string().email("Enter a valid email"),
   phone: z
     .string()
     .min(8, "Enter a valid phone number")
     .regex(/^[+\d][\d\s-]+$/, "Only digits, spaces and + are allowed"),
-  type: z.enum(["retail", "clinic", "distributor", "wellness"]),
+  type: z.enum(customerTypes),
   status: z.enum(["active", "vip", "at-risk", "new", "inactive"]).default("new"),
   city: z.string().min(2, "City is required"),
   state: z.string().min(2, "State is required"),
@@ -33,12 +35,13 @@ export const customerSchema = z.object({
 export const leadSchema = z.object({
   name: z.string().min(2, "Name is required"),
   company: z.string().optional(),
-  email: z.string().email("Enter a valid email"),
-  phone: z.string().min(8, "Enter a valid phone number"),
+  email: z.string().email("Enter a valid email").or(z.literal("")),
+  phone: z.string().min(8, "Enter a valid phone number").or(z.literal("")),
   stage: z
     .enum(["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"])
     .default("new"),
   source: z.enum([
+    "unknown",
     "website",
     "referral",
     "instagram",
@@ -49,7 +52,7 @@ export const leadSchema = z.object({
   ]),
   value: z.coerce.number().min(0, "Value cannot be negative"),
   probability: z.coerce.number().min(0).max(100).default(20),
-  city: z.string().min(2, "City is required"),
+  city: z.string().min(2, "Enter a valid city").or(z.literal("")),
   tags: z.array(z.string()).default([]),
   notes: z.string().max(600).optional(),
 });

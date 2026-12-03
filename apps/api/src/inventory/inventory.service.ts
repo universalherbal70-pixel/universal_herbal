@@ -114,7 +114,7 @@ export class InventoryService {
           title: "Stock replenished",
           detail: `${product.name} · +${dto.quantity} units at ${dto.warehouse}`,
           actor,
-          href: `/inventory`,
+          href: `/products?search=${encodeURIComponent(product.sku)}`,
         },
       }),
     ]);
@@ -143,7 +143,7 @@ export class InventoryService {
   }
 
   private async recordAdjustment(
-    product: Pick<Product, "id" | "stock" | "warehouse" | "name">,
+    product: Pick<Product, "id" | "stock" | "warehouse" | "name" | "sku">,
     quantity: number,
     warehouse: string,
     reference: string,
@@ -177,7 +177,7 @@ export class InventoryService {
           title: "Stock adjusted",
           detail: `${product.name} · ${quantity > 0 ? "+" : ""}${quantity} units · ${reference}`,
           actor,
-          href: `/inventory`,
+          href: `/products?search=${encodeURIComponent(product.sku)}`,
         },
       });
       return movement;

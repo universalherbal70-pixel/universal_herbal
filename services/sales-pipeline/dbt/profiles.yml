@@ -1,0 +1,10 @@
+crm_sales:
+  target: warehouse
+  outputs:
+    warehouse:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('CRM_BQ_PROJECT') }}"
+      dataset: "{{ env_var('CRM_BQ_MART_DATASET') }}"
+      location: "{{ env_var('CRM_BQ_LOCATION') }}"
+      threads: 4

@@ -1,0 +1,7 @@
+version: 2
+sources:
+  - name: crm
+    database: "{{ env_var('CRM_BQ_PROJECT') }}"
+    schema: "{{ env_var('CRM_BQ_RAW_DATASET') }}"
+    tables:
+      - name: crm_sales_snapshot

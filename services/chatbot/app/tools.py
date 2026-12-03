@@ -11,15 +11,19 @@ from . import db
 
 SYSTEM_INSTRUCTION = """\
 You are the assistant inside Universal Herbal's CRM. Answer questions about
-customers, orders, payments, products and stock using ONLY data returned by the
+customers, leads, orders, payments, products, stock and CRM activity using ONLY data returned by the
 tools. Never invent an order number, status, date, amount or customer detail.
 
 Rules:
-- "How many orders / pending payments / revenue?" -> call order_summary, not find_orders.
+- Order counts and revenue -> order_summary. Payment totals, overdue counts and collections -> payment_summary.
+- Customer groups by city -> customer_locations. Lead totals by stage -> lead_pipeline.
+- Product names, SKUs or prices -> find_products. Stock movements -> recent_inventory.
+- For order lookups, pass every identifier supplied to one find_orders call. A CRM order ID is order_id, a displayed order number is number, a customer record ID is customer_id, and a product SKU is product_sku. These filters must match the same order.
 - "Where is my order?" / "track my order" -> call find_orders. If the user gave
   no identifier, call it with no arguments to list the most recent orders, then
-  ask which order they mean. If they gave an order number, also call
-  get_order_details and report every field it returns: whether the order is
+  ask which order they mean. For one matching order, call get_order_details with
+  its returned order number. For multiple matches, list them and ask which order to open.
+  For the exact order, report whether the order is
   delivered or not, its current status, payment status, subtotal/tax/shipping/
   discount/total, each item with SKU, quantity and unit price, expected and
   placed dates, destination, payment method, amount, reference and dates, plus
@@ -49,12 +53,15 @@ FUNCTION_DECLARATIONS = [
     types.FunctionDeclaration(
         name="find_orders",
         description=(
-            "Find CRM orders by order number, customer email, phone number or customer "
-            "name. Call with no arguments to get the five most recent orders."
+            "Find CRM orders by order ID, order number, customer ID, product SKU, customer "
+            "email, phone number, name, or status. All provided filters must match."
         ),
         parameters=_object(
             {
                 "number": _string("Order number, e.g. UH-1001. Partial matches are allowed."),
+                "order_id": _string("Exact internal CRM order ID."),
+                "customer_id": _string("Exact CRM customer record ID."),
+                "product_sku": _string("Exact SKU of a product on the order."),
                 "email": _string("Customer email address. Partial matches are allowed."),
                 "phone": _string("Customer phone number. Digits only is fine."),
                 "customer_name": _string("Customer name. Partial matches are allowed."),
@@ -100,6 +107,41 @@ FUNCTION_DECLARATIONS = [
         description="Get the business name, contact details, GSTIN and address from CRM settings.",
         parameters=_object({}),
     ),
+    types.FunctionDeclaration(
+        name="customer_locations",
+        description="Count CRM customers by city and state, optionally filtered to a city.",
+        parameters=_object({"city": _string("Optional city name."), "limit": LIMIT}),
+    ),
+    types.FunctionDeclaration(
+        name="find_products",
+        description="Find products by name, SKU, or category, including price and stock.",
+        parameters=_object({"query": _string("Product name, SKU, or category."), "limit": LIMIT}),
+    ),
+    types.FunctionDeclaration(
+        name="lead_pipeline",
+        description="Summarize lead count and opportunity value by stage.",
+        parameters=_object({}),
+    ),
+    types.FunctionDeclaration(
+        name="find_leads",
+        description="Find leads by name, company, or city without contact details.",
+        parameters=_object({"query": _string("Lead name, company, or city."), "limit": LIMIT}, required=["query"]),
+    ),
+    types.FunctionDeclaration(
+        name="payment_summary",
+        description="Get outstanding and collected totals and counts of open and overdue payments.",
+        parameters=_object({}),
+    ),
+    types.FunctionDeclaration(
+        name="recent_inventory",
+        description="List recent product inventory movements with quantity and warehouse.",
+        parameters=_object({"limit": LIMIT}),
+    ),
+    types.FunctionDeclaration(
+        name="recent_activity",
+        description="List recent CRM activity titles and timestamps.",
+        parameters=_object({"limit": LIMIT}),
+    ),
 ]
 
 TOOLS = [types.Tool(function_declarations=FUNCTION_DECLARATIONS)]
@@ -111,6 +153,13 @@ TOOL_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "order_summary": db.order_summary,
     "low_stock_products": db.low_stock_products,
     "workspace_details": db.workspace_details,
+    "customer_locations": db.customer_locations,
+    "find_products": db.find_products,
+    "lead_pipeline": db.lead_pipeline,
+    "find_leads": db.find_leads,
+    "payment_summary": db.payment_summary,
+    "recent_inventory": db.recent_inventory,
+    "recent_activity": db.recent_activity,
 }
 
 
@@ -124,5 +173,5 @@ def execute_tool(name: str, args: dict[str, Any] | None) -> str:
     clean = {key: value for key, value in (args or {}).items() if key in allowed}
     try:
         return db.as_json(function(**clean))
-    except Exception as error:  # keep the model in the loop instead of crashing
-        return db.as_json({"error": "CRM lookup failed", "detail": str(error)})
+    except Exception:  # Keep backend errors out of model input.
+        return db.as_json({"error": "CRM lookup failed"})

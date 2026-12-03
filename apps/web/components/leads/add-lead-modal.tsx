@@ -19,6 +19,7 @@ interface AddLeadModalProps {
 const editLeadSchema = leadSchema.partial();
 
 const sources: Array<{ id: LeadSource; label: string }> = [
+  { id: "unknown", label: "Unspecified" },
   { id: "website", label: "Website" },
   { id: "referral", label: "Referral" },
   { id: "instagram", label: "Instagram" },

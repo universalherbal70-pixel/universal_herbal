@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
 import type { OrderChanges } from "@/lib/api";
 
-export function AdminOrderActions({ order, onDeleted }: { order: Order; onDeleted?: () => void }) {
+export function AdminOrderActions({ order, onDeleted, compact = false }: { order: Order; onDeleted?: () => void; compact?: boolean }) {
   const { user, editOrder, deleteOrder } = useCrm();
   const { toast } = useToast();
   const [mode, setMode] = useState<"edit" | "delete" | null>(null);
@@ -65,12 +65,14 @@ export function AdminOrderActions({ order, onDeleted }: { order: Order; onDelete
   };
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => open("edit")} className="btn-secondary">
-        <Pencil className="size-3.5" /> Edit
+    <div className={compact ? "flex w-max items-center gap-1.5" : "flex flex-wrap gap-2"}>
+      <button type="button" onClick={() => open("edit")} className={compact ? "icon-btn size-8" : "btn-secondary"}
+        aria-label={`Edit ${order.number}`} title={compact ? "Edit order" : undefined}>
+        <Pencil className="size-3.5" /> {compact ? null : "Edit"}
       </button>
-      <button type="button" onClick={() => open("delete")} className="btn-ghost text-clay">
-        <Trash2 className="size-3.5" /> Delete
+      <button type="button" onClick={() => open("delete")} className={compact ? "icon-btn size-8 text-clay" : "btn-ghost text-clay"}
+        aria-label={`Delete ${order.number}`} title={compact ? "Delete order" : undefined}>
+        <Trash2 className="size-3.5" /> {compact ? null : "Delete"}
       </button>
       {mode ? createPortal(
         <Modal open size="sm" title={mode === "delete" ? (deleteRestriction ? "Order cannot be deleted" : "Delete order?") : "Edit order"}

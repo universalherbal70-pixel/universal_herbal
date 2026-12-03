@@ -22,8 +22,9 @@
   --rose: #b06a7a;
   --cream: #f9f5ea;
 
-  --sidebar-width: 260px;
+  --sidebar-width: 304px;
   --sidebar-width-collapsed: 80px;
+  --workspace-content-width: 92.5rem;
 }
 
 @theme inline {
@@ -56,15 +57,6 @@
   --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-/*
- * data-layout is set before hydration from a zoom-stable width, so browser
- * zoom (Ctrl +/-) cannot flip the 1024px sidebar breakpoint.
- * Below 1024px: mobile and tablet share the compact drawer.
- * At 1024px and above: the desktop sidebar stays visible.
- */
-.app-shell {
-  width: 100%;
-}
 .app-sidebar {
   display: none;
 }
@@ -80,8 +72,6 @@
 }
 .app-main {
   width: 100%;
-  max-width: 1480px;
-  margin-inline: auto;
   padding: 20px 16px 7rem;
 }
 .app-desktop-only {
@@ -95,27 +85,37 @@
   padding-inline: 16px;
 }
 
-:root[data-layout="desktop"] .app-sidebar {
-  display: block;
-}
-:root[data-layout="desktop"] .app-mobile-overlay,
-:root[data-layout="desktop"] .app-mobile-nav,
-:root[data-layout="desktop"] .app-menu-button,
-:root[data-layout="desktop"] .app-mobile-logo {
-  display: none;
-}
-:root[data-layout="desktop"] .app-main {
-  padding: 28px 32px 48px;
-}
-:root[data-layout="desktop"] .app-search {
-  min-width: 260px;
-}
-:root[data-layout="desktop"] .app-topbar-inner {
-  height: 70px;
-  padding-inline: 32px;
-}
-:root[data-layout="desktop"] .app-desktop-only {
-  display: flex;
+@media (min-width: 64rem) {
+  .app-shell {
+    --workspace-sidebar-width: var(--sidebar-width);
+    max-width: calc(var(--workspace-content-width) + var(--workspace-sidebar-width));
+    margin-inline: auto;
+  }
+  .app-shell[data-sidebar-collapsed="true"] {
+    --workspace-sidebar-width: var(--sidebar-width-collapsed);
+  }
+  .app-sidebar {
+    display: block;
+  }
+  .app-mobile-overlay,
+  .app-mobile-nav,
+  .app-menu-button,
+  .app-mobile-logo {
+    display: none;
+  }
+  .app-main {
+    padding: 24px 28px 48px;
+  }
+  .app-search {
+    flex: 0 1 16rem;
+  }
+  .app-topbar-inner {
+    height: 70px;
+    padding-inline: 28px;
+  }
+  .app-desktop-only {
+    display: flex;
+  }
 }
 
 * {

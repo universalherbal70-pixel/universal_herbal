@@ -85,7 +85,7 @@ export class CustomersService {
     });
   }
 
-  async create(dto: CreateCustomerDto, userId: string): Promise<Customer> {
+  async create(dto: CreateCustomerDto, userId: string, ownerId = userId): Promise<Customer> {
     const count = await this.prisma.customer.count();
     try {
       const row = await this.prisma.customer.create({
@@ -93,6 +93,8 @@ export class CustomersService {
         data: {
           name: dto.name,
           company: dto.company,
+          website: dto.website || null,
+          contactDetails: dto.contactDetails ? { ...dto.contactDetails, otherAddress: dto.contactDetails.otherAddress ? { ...dto.contactDetails.otherAddress } : undefined } : undefined,
           email: dto.email.trim().toLowerCase(),
           phone: dto.phone,
           type: dto.type,
@@ -104,7 +106,7 @@ export class CustomersService {
           country: dto.country ?? "India",
           tags: dto.tags ?? [],
           notes: dto.notes,
-          ownerId: userId,
+          ownerId,
           accent: ACCENTS[count % ACCENTS.length],
           initials: initialsOf(dto.name),
         },
@@ -138,6 +140,7 @@ export class CustomersService {
         include: customerOrderHistory,
         data: {
           ...dto,
+          ...(dto.website === "" ? { website: null } : {}),
           ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
           ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
         },

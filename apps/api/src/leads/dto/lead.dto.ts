@@ -1,15 +1,24 @@
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
+  IsNumber,
+  IsObject,
   IsOptional,
   IsString,
+  IsUrl,
   Max,
   Min,
   MinLength,
+  MaxLength,
+  ValidateIf,
+  ValidateNested,
 } from "class-validator";
+import { Type } from "class-transformer";
 import type { LeadSource, LeadStage } from "@herbal/types";
+import { ContactAddressDto } from "../../customers/dto/customer.dto";
 
 const STAGES: LeadStage[] = [
   "new",
@@ -21,6 +30,7 @@ const STAGES: LeadStage[] = [
   "lost",
 ];
 const SOURCES: LeadSource[] = [
+  "unknown",
   "website",
   "referral",
   "instagram",
@@ -29,6 +39,83 @@ const SOURCES: LeadSource[] = [
   "cold-call",
   "marketplace",
 ];
+
+class LeadDetailsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  salutation?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  lastName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  fax?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  mobile?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  industry?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  rating?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  skypeId?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ["http", "https"], require_protocol: true, require_tld: false })
+  website?: string;
+
+  @IsOptional()
+  @IsEmail()
+  secondaryEmail?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2_147_483_647)
+  employees?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999_999_999_999_999)
+  annualRevenue?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  emailOptOut?: boolean;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ContactAddressDto)
+  address?: ContactAddressDto;
+}
 
 export class CreateLeadDto {
   @IsString()
@@ -39,12 +126,16 @@ export class CreateLeadDto {
   @IsString()
   company?: string;
 
+  @IsOptional()
+  @ValidateIf((_lead, email) => email !== "")
   @IsEmail()
-  email!: string;
+  email?: string;
 
+  @IsOptional()
+  @ValidateIf((_lead, phone) => phone !== "")
   @IsString()
   @MinLength(8)
-  phone!: string;
+  phone?: string;
 
   @IsOptional()
   @IsIn(STAGES)
@@ -63,9 +154,21 @@ export class CreateLeadDto {
   @Max(100)
   probability?: number;
 
+  @IsOptional()
+  @ValidateIf((_lead, city) => city !== "")
   @IsString()
   @MinLength(2)
-  city!: string;
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  ownerId?: string;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => LeadDetailsDto)
+  details?: LeadDetailsDto;
 
   @IsOptional()
   @IsString()
@@ -92,6 +195,7 @@ export class UpdateLeadDto {
   company?: string;
 
   @IsOptional()
+  @ValidateIf((_lead, email) => email !== "")
   @IsEmail()
   email?: string;
 

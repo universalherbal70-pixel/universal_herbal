@@ -16,6 +16,14 @@ export const warehouseLocations = ["Mumbai", "Bengaluru", "Delhi", "Pune", "Hyde
 export type NavIcon =
   | "layout-dashboard"
   | "users"
+  | "building"
+  | "briefcase"
+  | "trending-up"
+  | "file-text"
+  | "clipboard-check"
+  | "calendar-days"
+  | "phone"
+  | "mail"
   | "target"
   | "megaphone"
   | "package"
@@ -23,6 +31,7 @@ export type NavIcon =
   | "receipt"
   | "wallet"
   | "chart"
+  | "sparkles"
   | "settings";
 
 export interface NavItem {
@@ -37,30 +46,54 @@ export interface NavSection {
   items: NavItem[];
 }
 
+export const activityNavigation: NavItem[] = [
+  { label: "Tasks", href: "/activity/tasks", icon: "clipboard-check" },
+  { label: "Meetings", href: "/activity/meetings", icon: "calendar-days" },
+  { label: "Calls", href: "/activity/calls", icon: "phone" },
+  { label: "Email", href: "/activity/email", icon: "mail" },
+];
+
 export const navigation: NavSection[] = [
   {
-    label: "Workspace",
+    label: "CRM",
     items: [
       { label: "Overview", href: "/dashboard", icon: "layout-dashboard" },
-      { label: "Customers", href: "/customers", icon: "users" },
-      { label: "Leads", href: "/leads", icon: "target", badge: "leads" },
-      { label: "Marketing", href: "/marketing", icon: "megaphone" },
     ],
   },
   {
-    label: "Commerce",
+    label: "Sales",
+    items: [
+      { label: "Leads", href: "/leads", icon: "target", badge: "leads" },
+      { label: "Customers", href: "/customers", icon: "users" },
+      { label: "Accounts", href: "/accounts", icon: "building" },
+      { label: "Deals", href: "/deals", icon: "briefcase" },
+      { label: "Forecasts", href: "/forecasts", icon: "trending-up" },
+      { label: "Documents", href: "/documents", icon: "file-text" },
+      { label: "Company", href: "/company", icon: "building" },
+    ],
+  },
+  {
+    label: "Activity",
+    items: activityNavigation,
+  },
+  {
+    label: "Inventory",
     items: [
       { label: "Products", href: "/products", icon: "package" },
-      { label: "Inventory", href: "/inventory", icon: "warehouse", badge: "stock" },
+      { label: "Stock levels", href: "/inventory", icon: "warehouse", badge: "stock" },
       { label: "Orders", href: "/orders", icon: "receipt", badge: "orders" },
       { label: "Payments", href: "/payments", icon: "wallet" },
     ],
   },
   {
-    label: "Insight",
+    label: "Marketing",
+    items: [],
+  },
+  {
+    label: "Reports & Goals",
     items: [
-      { label: "Reports", href: "/reports", icon: "chart" },
-      { label: "Settings", href: "/settings", icon: "settings" },
+      { label: "Reports & Analytics", href: "/reports", icon: "chart" },
+      { label: "Goals", href: "/goals", icon: "target" },
     ],
   },
 ];

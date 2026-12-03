@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { Pencil, Trash2 } from "lucide-react";
 import type { Customer } from "@herbal/types";
 import { AddCustomerModal } from "@/components/customers/add-customer-modal";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
 
-export function CustomerActions({ customer, onDeleted }: { customer: Customer; onDeleted?: () => void }) {
+export function CustomerActions({ customer, onDeleted, compact = false }: { customer: Customer; onDeleted?: () => void; compact?: boolean }) {
   const { user, deleteCustomer } = useCrm();
   const { toast } = useToast();
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
@@ -33,12 +34,20 @@ export function CustomerActions({ customer, onDeleted }: { customer: Customer; o
   };
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className="btn-secondary" onClick={() => setDialog("edit")}>Edit</button>
-      <button type="button" className="btn-secondary text-clay" onClick={() => {
-        setError("");
-        setDialog("delete");
-      }}>Delete</button>
+    <div className={compact ? "flex w-max items-center gap-1.5" : "flex flex-wrap gap-2"}>
+      <button type="button" className={compact ? "icon-btn size-8" : "btn-secondary"}
+        aria-label={`Edit ${customer.name}`} title={compact ? "Edit customer" : undefined}
+        onClick={() => setDialog("edit")}>
+        <Pencil className="size-3.5" /> {compact ? null : "Edit"}
+      </button>
+      <button type="button" className={compact ? "icon-btn size-8 text-clay" : "btn-ghost text-clay"}
+        aria-label={`Delete ${customer.name}`} title={compact ? "Delete customer" : undefined}
+        onClick={() => {
+          setError("");
+          setDialog("delete");
+        }}>
+        <Trash2 className="size-3.5" /> {compact ? null : "Delete"}
+      </button>
       {dialog ? createPortal(
         dialog === "edit" ? (
           <AddCustomerModal open customer={customer} onClose={() => setDialog(null)} />

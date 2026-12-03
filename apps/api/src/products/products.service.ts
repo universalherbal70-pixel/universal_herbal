@@ -50,7 +50,7 @@ export class ProductsService {
     const where = this.where(query);
 
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.product.findMany({ where, orderBy: { [sort]: direction }, skip, take }),
+      this.prisma.product.findMany({ where, orderBy: [{ [sort]: direction }, { id: "asc" }], skip, take }),
       this.prisma.product.count({ where }),
     ]);
 

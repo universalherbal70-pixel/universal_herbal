@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Dispatch,
+  type SetStateAction,
 } from "react";
 import { useRouter } from "next/navigation";
 import type {
@@ -26,6 +28,7 @@ import type {
   AddCustomerInput,
   AddLeadInput,
   AddOrderInput,
+  OrderDraft,
   WorkspaceSettings,
 } from "./crm-store-types";
 import { emptyCharts, emptyInsights, emptySettings, type DashboardInsights } from "./api";
@@ -45,14 +48,16 @@ interface CrmState {
 
 interface CrmContextValue {
   state: CrmState;
+  orderDraft: OrderDraft | null;
+  setOrderDraft: Dispatch<SetStateAction<OrderDraft | null>>;
   hydrated: boolean;
   user: SessionUser | null;
   error: string | null;
   refresh: () => Promise<void>;
-  addCustomer: (input: AddCustomerInput) => Promise<void>;
+  addCustomer: (input: AddCustomerInput) => Promise<Customer>;
   updateCustomer: (id: string, patch: Partial<AddCustomerInput>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
-  addLead: (input: AddLeadInput) => Promise<void>;
+  addLead: (input: AddLeadInput) => Promise<Lead>;
   moveLead: (id: string, stage: Lead["stage"]) => Promise<void>;
   updateLead: (id: string, patch: Partial<Lead>) => Promise<void>;
   deleteLead: (id: string) => Promise<void>;
@@ -97,6 +102,7 @@ const CrmContext = createContext<CrmContextValue | null>(null);
 export function CrmProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [state, setState] = useState<CrmState>(initialState);
+  const [orderDraft, setOrderDraft] = useState<OrderDraft | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,8 +185,12 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       run(async () => {
         const customer = await api.createCustomer(input);
         setState((current) => ({ ...current, customers: upsert(current.customers, customer) }));
+        // The API also writes a "New customer added" activity, so refresh the
+        // workspace to bring the activity feed, insights and order lists in sync.
+        await guard(loadWorkspace);
+        return customer;
       }),
-    [run],
+    [guard, loadWorkspace, run],
   );
 
   const updateCustomer = useCallback(
@@ -188,8 +198,11 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       run(async () => {
         const customer = await api.updateCustomer(id, patch);
         setState((current) => ({ ...current, customers: upsert(current.customers, customer) }));
+        // Keep the activity feed, customer list and orders that reference this
+        // customer in sync after an edit.
+        await guard(loadWorkspace);
       }),
-    [run],
+    [guard, loadWorkspace, run],
   );
 
   const deleteCustomer = useCallback(
@@ -207,6 +220,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       run(async () => {
         const lead = await api.createLead(input);
         setState((current) => ({ ...current, leads: upsert(current.leads, lead) }));
+        return lead;
       }),
     [run],
   );
@@ -402,6 +416,8 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CrmContextValue>(
     () => ({
       state,
+      orderDraft,
+      setOrderDraft,
       hydrated,
       user,
       error,
@@ -445,6 +461,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       markOrderPaid,
       moveLead,
       reloadWorkspace,
+      orderDraft,
       restock,
       setStock,
       saveMetric,

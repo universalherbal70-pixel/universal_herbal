@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { mapOrder } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateOrderDto, UpdateOrderDto } from "./dto/order.dto";
+import { CreateOrderDto, OrderQuoteDto, UpdateOrderDto } from "./dto/order.dto";
 
 export interface OrderQuery extends PageQuery {
   status?: string;
@@ -68,7 +68,7 @@ export class OrdersService {
       this.prisma.order.findMany({
         where,
         include: withRelations,
-        orderBy: { [sort]: direction },
+        orderBy: [{ [sort]: direction }, { id: "asc" }],
         skip,
         take,
       }),
@@ -126,10 +126,7 @@ export class OrdersService {
     throw new BadRequestException("Could not allocate an order number — try again");
   }
 
-  async create(dto: CreateOrderDto, userId: string): Promise<Order> {
-    const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId } });
-    if (!customer) throw new NotFoundException("Customer not found");
-
+  private async priceOrder(dto: OrderQuoteDto) {
     const products = await this.prisma.product.findMany({
       where: { id: { in: dto.items.map((item) => item.productId) } },
     });
@@ -149,6 +146,19 @@ export class OrdersService {
     const shipping = dto.shipping ?? (subtotal >= FREE_SHIPPING ? 0 : STANDARD_SHIPPING);
     const discount = Math.min(dto.discount ?? 0, subtotal + tax + shipping);
     const total = subtotal + tax + shipping - discount;
+    return { lines, subtotal, tax, shipping, discount, total };
+  }
+
+  async quote(dto: OrderQuoteDto) {
+    const { subtotal, tax, shipping, discount, total } = await this.priceOrder(dto);
+    return { subtotal, tax, shipping, discount, total };
+  }
+
+  async create(dto: CreateOrderDto, userId: string): Promise<Order> {
+    const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId } });
+    if (!customer) throw new NotFoundException("Customer not found");
+
+    const { lines, subtotal, tax, shipping, discount, total } = await this.priceOrder(dto);
     const number = await this.nextNumber();
     const now = new Date();
     const expectedAt = dto.expectedAt
@@ -308,7 +318,12 @@ export class OrdersService {
       if (existing.payment) {
         await tx.payment.update({
           where: { orderId: id },
-          data: { amount: total, status: paymentStatus, paidAt, method: dto.paymentMethod ?? existing.paymentMethod },
+          data: {
+            amount: paymentStatus === "partial" || paymentStatus === "refunded" ? existing.payment.amount : total,
+            status: paymentStatus,
+            paidAt,
+            method: dto.paymentMethod ?? existing.payment.method,
+          },
         });
       }
 

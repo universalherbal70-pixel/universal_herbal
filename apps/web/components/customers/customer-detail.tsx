@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -20,6 +20,9 @@ import {
   UserRound,
 } from "lucide-react";
 import { currency, formatDate } from "@herbal/shared";
+import { customerTypeLabels, type Customer } from "@herbal/types";
+import { getCustomer } from "@/lib/api";
+import { leadSourceLabels } from "@/lib/lead-sources";
 import { useCrm } from "@/lib/crm-store";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -36,7 +39,7 @@ import {
 
 export function CustomerDetail({ id }: { id: string }) {
   const router = useRouter();
-  const { state, updateCustomer, user } = useCrm();
+  const { state, hydrated, updateCustomer, user } = useCrm();
   const isAdmin = user?.role === "admin";
   const { team } = state.insights;
   const reference = state.insights.now ? new Date(state.insights.now) : null;
@@ -47,7 +50,23 @@ export function CustomerDetail({ id }: { id: string }) {
   const [savingNote, setSavingNote] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
 
-  const customer = state.customers.find((item) => item.id === id);
+  const cachedCustomer = state.customers.find((item) => item.id === id);
+  const [lookup, setLookup] = useState<{ id: string; customer: Customer } | { id: string; error: string }>();
+  const result = lookup?.id === id ? lookup : undefined;
+  const customer = cachedCustomer ?? (result && "customer" in result ? result.customer : undefined);
+
+  useEffect(() => {
+    if (!hydrated || cachedCustomer) return;
+    let active = true;
+    getCustomer(id).then(
+      (customer) => { if (active) setLookup({ id, customer }); },
+      (error: unknown) => {
+        if (active) setLookup({ id, error: error instanceof Error ? error.message : "Unable to load this customer." });
+      },
+    );
+    return () => { active = false; };
+  }, [cachedCustomer, hydrated, id]);
+
   const orders = useMemo(
     () =>
       state.orders
@@ -57,14 +76,18 @@ export function CustomerDetail({ id }: { id: string }) {
   );
 
   if (!customer) {
+    if (!result || !("error" in result)) {
+      return <p role="status" className="card p-5 text-sm text-muted">Loading customer details…</p>;
+    }
+
     return (
       <div className="space-y-4">
         <Link href="/customers" className="btn-ghost text-[11.5px]">
           <ArrowLeft className="size-3.5" /> Back to customers
         </Link>
         <EmptyState
-          title="We couldn't find that customer"
-          description="They may have been removed, or the link is incomplete."
+          title="Could not load customer"
+          description={result.error}
           action={
             <Link href="/customers" className="btn-primary">
               Browse customers
@@ -124,7 +147,7 @@ export function CustomerDetail({ id }: { id: string }) {
           >
             <Mail className="size-3.5" /> Email
           </button>
-          <Link href="/orders?new=1" className="btn-primary text-[11.5px]">
+          <Link href={{ pathname: "/orders", query: { new: "1", customerId: customer.id } }} className="btn-primary text-[11.5px]">
             <Plus className="size-3.5" /> New order
           </Link>
         </div>
@@ -160,7 +183,7 @@ export function CustomerDetail({ id }: { id: string }) {
                 </div>
                 <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-muted">
                   <Building2 className="size-3.5" /> {customer.company ?? "Independent customer"} ·{" "}
-                  <span className="capitalize">{customer.type}</span>
+                  <span>{customerTypeLabels[customer.type]}</span>
                 </p>
               </div>
             </div>
@@ -300,6 +323,7 @@ export function CustomerDetail({ id }: { id: string }) {
             <div className="card p-5">
               <p className="eyebrow">Delivery address</p>
               <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">
+                {customer.contactDetails?.mailingBuilding ? <>{customer.contactDetails.mailingBuilding}<br /></> : null}
                 {customer.address.line1 || "—"}
                 <br />
                 {customer.address.city}, {customer.address.state} {customer.address.postalCode}
@@ -310,6 +334,7 @@ export function CustomerDetail({ id }: { id: string }) {
                 <Receipt className="size-3.5" /> {orders.length} orders on record
               </div>
             </div>
+            {customer.contactDetails ? <AdditionalContactDetails details={customer.contactDetails} /> : null}
           </div>
         </div>
       ) : null}
@@ -318,7 +343,7 @@ export function CustomerDetail({ id }: { id: string }) {
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="section-title">All orders</h2>
-            <Link href="/orders?new=1" className="btn-secondary text-[11px]">
+            <Link href={{ pathname: "/orders", query: { new: "1", customerId: customer.id } }} className="btn-secondary text-[11px]">
               <Plus className="size-3.5" /> New order
             </Link>
           </div>
@@ -445,6 +470,41 @@ export function CustomerDetail({ id }: { id: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function AdditionalContactDetails({ details }: { details: NonNullable<Customer["contactDetails"]> }) {
+  const other = details.otherAddress;
+  const fields = [
+    ["Title", details.title],
+    ["Department", details.department],
+    ["Vendor", details.vendorName],
+    ["Lead source", details.leadSource ? leadSourceLabels[details.leadSource] : undefined],
+    ["Mobile", details.mobile],
+    ["Other phone", details.otherPhone],
+    ["Home phone", details.homePhone],
+    ["Fax", details.fax],
+    ["Assistant", details.assistant],
+    ["Assistant phone", details.assistantPhone],
+    ["Date of birth", details.dateOfBirth],
+    ["Mailing coordinates", [details.mailingLatitude, details.mailingLongitude].join(", ").replace(/^, $/, "")],
+    ["Other address", other ? [other.building, other.line1, other.city, other.state, other.postalCode, other.country].filter(Boolean).join(", ") : undefined],
+    ["Other coordinates", other ? [other.latitude, other.longitude].join(", ").replace(/^, $/, "") : undefined],
+  ].filter(([, value]) => value);
+
+  if (!fields.length) return null;
+  return (
+    <section className="card p-5">
+      <h3 className="section-title">Additional contact details</h3>
+      <dl className="mt-3 space-y-2 text-sm">
+        {fields.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-2 gap-2">
+            <dt className="text-muted">{label}</dt>
+            <dd className="break-words text-ink-soft">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

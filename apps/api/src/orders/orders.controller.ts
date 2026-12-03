@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestj
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
-import { CreateOrderDto, UpdateOrderDto, UpdateOrderStatusDto } from "./dto/order.dto";
+import { CreateOrderDto, OrderQuoteDto, UpdateOrderDto, UpdateOrderStatusDto } from "./dto/order.dto";
 import { OrdersService, type OrderQuery } from "./orders.service";
 
 @Controller("orders")
@@ -27,6 +27,11 @@ export class OrdersController {
   @Get(":id/timeline")
   timeline(@Param("id") id: string) {
     return this.orders.timeline(id);
+  }
+
+  @Post("quote")
+  quote(@Body() dto: OrderQuoteDto) {
+    return this.orders.quote(dto);
   }
 
   @Post()

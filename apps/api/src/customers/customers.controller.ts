@@ -25,8 +25,13 @@ export class CustomersController {
   }
 
   @Post()
-  create(@Body() dto: CreateCustomerDto, @CurrentUser() user: SessionUser) {
-    return this.customers.create(dto, user.id);
+  async create(@Body() dto: CreateCustomerDto, @CurrentUser() user: SessionUser) {
+    const ownerId = dto.ownerId || user.id;
+    if (ownerId !== user.id) {
+      await this.users.requireAdmin(user.id);
+      await this.users.findOne(ownerId, true);
+    }
+    return this.customers.create(dto, user.id, ownerId);
   }
 
   @Patch(":id")

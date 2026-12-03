@@ -40,12 +40,26 @@ export default function ProductsPage() {
 }
 
 function ProductCatalogue() {
-  const initialSearch = useSearchParams().get("search") ?? "";
-  return <ProductsContent key={initialSearch} initialSearch={initialSearch} />;
+  const params = useSearchParams();
+  const initialSearch = params.get("search") ?? "";
+  return <ProductsContent key={initialSearch} initialSearch={initialSearch} orderMode={params.get("orderDraft") === "1"} />;
 }
 
-function ProductsContent({ initialSearch }: { initialSearch: string }) {
-  const { state, user, deleteProduct } = useCrm();
+function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; orderMode: boolean }) {
+  const { state, user, deleteProduct, orderDraft, setOrderDraft } = useCrm();
+  const picking = orderMode ? orderDraft : null;
+  const orderQuantity = picking?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  const addToOrder = (product: Product) => {
+    setOrderDraft((current) => {
+      if (!current || product.status === "archived" || product.stock <= 0) return current;
+      const line = current.items.find((item) => item.productId === product.id);
+      if ((line?.quantity ?? 0) >= product.stock) return current;
+      const items = line
+        ? current.items.map((item) => item === line ? { ...item, quantity: item.quantity + 1 } : item)
+        : [...current.items, { productId: product.id, quantity: 1 }];
+      return { ...current, items };
+    });
+  };
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const [search, setSearch] = useState(initialSearch);
@@ -57,6 +71,13 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+
+  const handleProductCreated = () => {
+    // Make sure a product created from the order picker is visible even if the
+    // current search or category filter would otherwise hide it.
+    setSearch("");
+    setCategory("all");
+  };
 
   const stats = useMemo(() => {
     const active = state.products.filter((product) => product.status === "active");
@@ -168,9 +189,15 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Catalogue"
-        title="Products"
-        description="Every remedy, its botanical name and the stock behind it. Tended like a good herb garden."
+        title={picking ? "Choose products" : "Products"}
+        description={picking ? "Add products to your order, then return to review it." : "Every remedy, its botanical name and the stock behind it. Tended like a good herb garden."}
         actions={
+          picking ? <>
+            {isAdmin ? <button type="button" onClick={() => setAddOpen(true)} className="btn-secondary">
+              <Plus className="size-3.5" /> Create product
+            </button> : null}
+            <Link href="/orders?new=1&resume=1" className="btn-primary">Review order ({orderQuantity}) <ArrowUpRight className="size-3.5" /></Link>
+          </> :
           <>
             <button
               type="button"
@@ -186,7 +213,7 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
         }
       />
 
-      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      {!picking ? <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {[
           { label: "Active SKUs", value: String(stats.total), hint: `Across ${stats.categories} ${stats.categories === 1 ? "category" : "categories"}`, icon: <Package className="size-4" />, accent: "#2f7a54" },
           { label: "Catalogue value", value: stats.total > 0 ? currency(stats.retailValue, true) : "—", hint: "Retail value of stock on hand", icon: <Boxes className="size-4" />, accent: "#4e7a8a" },
@@ -210,7 +237,7 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
             <p className="mt-1.5 text-[10.5px] text-muted">{stat.hint}</p>
           </motion.div>
         ))}
-      </section>
+      </section> : null}
 
       <section className="card p-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -279,11 +306,11 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
         <EmptyState
           title="No products found"
           description="Try a different search or category — or add a new remedy to the catalogue."
-          action={
+          action={isAdmin ? (
             <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
-              <Plus className="size-3.5" /> Add product
+              <Plus className="size-3.5" /> {picking ? "Create product" : "Add product"}
             </button>
-          }
+          ) : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -291,6 +318,7 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
             {products.map((product, index) => {
               const health = stockHealthOf(product.stock, product.reorderLevel);
               const margin = Math.round(((product.price - product.cost) / product.price) * 100);
+              const quantity = picking?.items.find((item) => item.productId === product.id)?.quantity ?? 0;
               return (
                 <motion.article
                   layout
@@ -353,13 +381,18 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
                   </button>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 px-4 py-3">
                     <span className="text-[9.5px] font-semibold text-muted">{product.sku} · {product.warehouse}</span>
-                    <button
+                    {picking ? (
+                      <button type="button" className="btn-secondary text-xs" onClick={() => addToOrder(product)}
+                        disabled={product.status === "archived" || quantity >= product.stock}>
+                        <Plus className="size-3.5" /> {quantity ? `Add another (${quantity})` : "Add to order"}
+                      </button>
+                    ) : <button
                       type="button"
                       onClick={() => setSelected(product)}
                       className="flex items-center gap-1 text-[10.5px] font-bold text-forest hover:underline"
                     >
                       Details <ArrowUpRight className="size-3" />
-                    </button>
+                    </button>}
                   </div>
                 </motion.article>
               );
@@ -390,7 +423,7 @@ function ProductsContent({ initialSearch }: { initialSearch: string }) {
       </div>
 
       {isAdmin && (addOpen || editingProduct) ? (
-        <AddProductModal open product={editingProduct ?? undefined} onClose={() => {
+        <AddProductModal open product={editingProduct ?? undefined} onCreated={handleProductCreated} onClose={() => {
           setAddOpen(false);
           setEditingProduct(null);
         }} />

@@ -1,5 +1,8 @@
+import type { AgentResult, AssistantMessage, CrmAgent } from "./crm-agents";
 import type {
   Activity,
+  BusinessAccount,
+  BusinessAccountInput,
   CategorySales,
   ChartPoint,
   Customer,
@@ -23,6 +26,8 @@ import type {
   Payment,
   Product,
   RegionSales,
+  SalesActivityEntry,
+  SalesActivityInput,
   SalesRepPerformance,
   SessionUser,
   User,
@@ -181,7 +186,10 @@ export const listLoginLogs = (limit = 50) =>
 
 /* ----------------------------- Collections --------------------------- */
 
-export const listCustomers = () => get<{ data: Customer[] }>("customers?pageSize=100");
+export const listCustomers = () => listAll<Customer>("customers");
+export const listBusinessAccounts = () => listAll<BusinessAccount>("accounts");
+export const getBusinessAccount = (id: string) => get<BusinessAccount>(`accounts/${encodeURIComponent(id)}`);
+export const createBusinessAccount = (input: BusinessAccountInput) => send<BusinessAccount>("POST", "accounts", input);
 export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIComponent(id)}`);
 export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
 export const updateCustomer = (id: string, patch: Partial<AddCustomerInput>) =>
@@ -190,19 +198,21 @@ export const updateCustomer = (id: string, patch: Partial<AddCustomerInput>) =>
 export const deleteCustomer = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `customers/${encodeURIComponent(id)}`);
 
-export async function listLeads() {
+async function listAll<T extends { id: string }>(resource: string) {
   const pageSize = 100;
-  const first = await get<Paginated<Lead>>(`leads?pageSize=${pageSize}`);
-  const leads = new Map(first.data.map((lead) => [lead.id, lead]));
+  const first = await get<Paginated<T>>(`${resource}?pageSize=${pageSize}`);
+  const records = new Map(first.data.map((record) => [record.id, record]));
   const pages = Math.ceil(first.total / first.pageSize);
 
   for (let page = 2; page <= pages; page += 1) {
-    const { data } = await get<Paginated<Lead>>(`leads?pageSize=${pageSize}&page=${page}`);
-    for (const lead of data) leads.set(lead.id, lead);
+    const { data } = await get<Paginated<T>>(`${resource}?pageSize=${pageSize}&page=${page}`);
+    for (const record of data) records.set(record.id, record);
   }
 
-  return { data: [...leads.values()] };
+  return { data: [...records.values()] };
 }
+export const listLeads = () => listAll<Lead>("leads");
+export const getLead = (id: string) => get<Lead>(`leads/${encodeURIComponent(id)}`);
 export const createLead = (input: AddLeadInput) =>
   send<Lead>("POST", "leads", {
     ...input,
@@ -215,8 +225,10 @@ export const updateLead = (id: string, patch: Partial<Lead>) =>
 export const deleteLead = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `leads/${encodeURIComponent(id)}`);
 
-export const listOrders = () => get<{ data: Order[] }>("orders?pageSize=100");
+export const listOrders = () => listAll<Order>("orders");
 export const getOrder = (id: string) => get<Order>(`orders/${encodeURIComponent(id)}`);
+export const quoteOrder = (input: Pick<AddOrderInput, "items" | "discount">) =>
+  send<Pick<Order, "subtotal" | "tax" | "shipping" | "discount" | "total">>("POST", "orders/quote", input);
 export const createOrder = (input: AddOrderInput) =>
   send<Order>("POST", "orders", { ...input, channel: "web" });
 export type OrderChanges = Partial<Pick<Order, "status" | "paymentMethod" | "discount" | "expectedAt" | "note">>;
@@ -230,7 +242,7 @@ export const deleteOrder = (id: string) =>
 export const updateOrderStatus = (id: string, status: OrderStatus) =>
   send<Order>("PATCH", `orders/${encodeURIComponent(id)}/status`, { status });
 
-export const listProducts = () => get<{ data: Product[] }>("products?pageSize=100");
+export const listProducts = () => listAll<Product>("products");
 export type NewProduct = Pick<Product,
   "name" | "botanicalName" | "sku" | "category" | "form" | "price" | "cost" |
   "stock" | "reorderLevel" | "warehouse" | "status" | "description" | "benefits" | "unit"
@@ -281,6 +293,7 @@ export const restockProduct = (
   reference: string,
 ) => send<InventoryMovement>("POST", "inventory/restock", { productId, quantity, warehouse, reference });
 
+export const listPayments = () => listAll<Payment>("payments");
 export const getPaymentForOrder = (orderId: string) =>
   get<Payment | null>(`payments/order/${encodeURIComponent(orderId)}`);
 export const payPayment = (paymentId: string) =>
@@ -367,6 +380,9 @@ export const emptyInsights: DashboardInsights = {
 };
 
 export const getDashboardInsights = () => get<DashboardInsights>("insights/dashboard");
+export const getSalesActivity = () => get<{ entries: SalesActivityEntry[]; now: string }>("insights/sales-activity");
+export const logSalesActivity = (input: SalesActivityInput) =>
+  send<SalesActivityEntry>("POST", "insights/sales-activity", input);
 export const getWeeklyRevenue = () => get<ChartPoint[]>("insights/charts/weekly");
 export const getWorkspaceSettings = () => get<WorkspaceSettings>("insights/settings");
 export const updateWorkspaceSettings = (patch: Partial<WorkspaceSettings>) =>
@@ -521,3 +537,8 @@ export function downloadExport(id: string, fallbackName: string) {
   return downloadFile(`data/exports/${encodeURIComponent(id)}/download`, fallbackName);
 }
 
+
+export const runCrmAgent = (agent: CrmAgent) => send<AgentResult>("POST", "agents", { agent });
+
+export const askCrmAssistant = (message: string, history: AssistantMessage[]) =>
+  send<{ reply: string; source: "gemini" | "rules" }>("POST", "assistant", { message, history });

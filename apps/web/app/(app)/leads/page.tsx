@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -41,6 +42,7 @@ const boardStages: Array<{ id: LeadStage; label: string; accent: string }> = [
 ];
 
 const sourceIcons: Record<LeadSource, React.ReactNode> = {
+  unknown: <Target className="size-3" />,
   website: <Globe2 className="size-3" />,
   referral: <Users className="size-3" />,
   instagram: <Instagram className="size-3" />,
@@ -70,8 +72,6 @@ function LeadsBoard() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [owner, setOwner] = useState("all");
-  const [addOpen, setAddOpen] = useState(false);
-  const [defaultStage, setDefaultStage] = useState<LeadStage>("new");
   const [selected, setSelected] = useState<Lead | null>(null);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -190,16 +190,9 @@ function LeadsBoard() {
             <button type="button" className="btn-secondary hidden sm:inline-flex" onClick={() => toast({ title: "Pipeline exported", description: "A snapshot of all opportunities is ready.", tone: "info" })}>
               <ArrowUpRight className="size-3.5" /> Export pipeline
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDefaultStage("new");
-                setAddOpen(true);
-              }}
-              className="btn-primary"
-            >
+            <Link href="/leads/new" className="btn-primary">
               <Plus className="size-3.5" /> Add lead
-            </button>
+            </Link>
           </>
         }
       />
@@ -347,7 +340,7 @@ function LeadsBoard() {
                           <span className="text-[13px] font-bold text-ink tabular">{currency(lead.value, true)}</span>
                           <span className="chip bg-paper text-muted ring-line">
                             {sourceIcons[lead.source]}
-                            <span className="capitalize">{lead.source.replace("-", " ")}</span>
+                            <span className="capitalize">{leadSourceLabels[lead.source]}</span>
                           </span>
                         </div>
 
@@ -370,7 +363,7 @@ function LeadsBoard() {
                             <span className="text-[9px] text-muted">{lead.ownerId ? "Owner unavailable" : "Unassigned"}</span>
                           )}
                           <span className="flex items-center gap-1 text-[9px] font-semibold text-muted">
-                            <Mail className="size-2.5" /> {lead.email.split("@")[0]}
+                            <Mail className="size-2.5" /> {lead.email ? lead.email.split("@")[0] : "No email"}
                           </span>
                         </div>
                       </motion.article>
@@ -381,30 +374,22 @@ function LeadsBoard() {
                 {stageLeads.length === 0 ? (
                   <div className="flex h-24 flex-col items-center justify-center rounded-2xl border border-dashed border-line/80 text-[10.5px] text-muted">
                     <span>No leads here</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDefaultStage(stage.id);
-                        setAddOpen(true);
-                      }}
+                    <Link
+                      href={`/leads/new?stage=${stage.id}`}
                       className="mt-1 flex items-center gap-0.5 font-bold text-forest hover:underline"
                     >
                       <Plus className="size-3" /> Add one
-                    </button>
+                    </Link>
                   </div>
                 ) : null}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setDefaultStage(stage.id);
-                  setAddOpen(true);
-                }}
+              <Link
+                href={`/leads/new?stage=${stage.id}`}
                 className="mt-2 flex items-center justify-center gap-1 rounded-xl border border-dashed border-line/80 py-2 text-[10.5px] font-semibold text-muted transition hover:border-emerald/30 hover:text-forest"
               >
                 <Plus className="size-3" /> Add lead
-              </button>
+              </Link>
             </div>
           );
         })}
@@ -431,7 +416,6 @@ function LeadsBoard() {
         </span>
       </div>
 
-      <AddLeadModal open={addOpen} onClose={() => setAddOpen(false)} defaultStage={defaultStage} />
       {isAdmin && editingLead ? <AddLeadModal open lead={editingLead} onClose={() => setEditingLead(null)} /> : null}
 
       <Modal
@@ -443,6 +427,7 @@ function LeadsBoard() {
         footer={
           selected ? (
             <div className="flex flex-wrap justify-end gap-2">
+              <Link href={`/leads/${selected.id}`} className="btn-secondary">View details</Link>
               {isAdmin ? (
                 <>
                   <button type="button" className="btn-secondary" onClick={() => {
@@ -462,6 +447,7 @@ function LeadsBoard() {
                   toast({ title: "Email ready", description: `A kind note to ${selected.email} is drafted.`, tone: "info" });
                 }}
                 className="btn-secondary text-[11.5px]"
+                disabled={!selected.email || selected.details?.emailOptOut}
               >
                 <Mail className="size-3.5" /> Email
               </button>

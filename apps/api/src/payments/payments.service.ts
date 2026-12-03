@@ -52,7 +52,7 @@ export class PaymentsService {
     };
 
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.payment.findMany({ where, include, orderBy: { [sort]: direction }, skip, take }),
+      this.prisma.payment.findMany({ where, include, orderBy: [{ [sort]: direction }, { id: "asc" }], skip, take }),
       this.prisma.payment.count({ where }),
     ]);
 
@@ -103,7 +103,7 @@ export class PaymentsService {
     const row = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.payment.update({
         where: { id },
-        data: { status: "paid", paidAt: now },
+        data: { status: "paid", paidAt: now, amount: existing.order.total },
         include,
       });
       await tx.order.update({
@@ -117,9 +117,9 @@ export class PaymentsService {
         data: {
           kind: "payment",
           title: `Payment received for ${existing.order.number}`,
-          detail: `₹${existing.amount.toLocaleString("en-IN")} · ${existing.method}`,
+          detail: `₹${updated.amount.toLocaleString("en-IN")} · ${updated.method}`,
           actor,
-          href: `/payments`,
+          href: `/orders/${existing.orderId}`,
         },
       });
       return updated;
@@ -152,14 +152,17 @@ export class PaymentsService {
         },
         include,
       });
-      await tx.order.update({ where: { id: existing.orderId }, data: { paymentStatus: status } });
+      await tx.order.update({
+        where: { id: existing.orderId },
+        data: { paymentStatus: status, paymentMethod: dto.method },
+      });
       await tx.activity.create({
         data: {
           kind: "payment",
           title: `${fullyPaid ? "Payment received" : "Part payment recorded"}`,
           detail: `${existing.order.number} · ₹${total.toLocaleString("en-IN")} · ${dto.method}`,
           actor,
-          href: `/payments`,
+          href: `/orders/${existing.orderId}`,
         },
       });
       return updated;
@@ -191,7 +194,7 @@ export class PaymentsService {
           title: `Refund issued for ${existing.order.number}`,
           detail: `₹${existing.amount.toLocaleString("en-IN")} returned via ${existing.method}`,
           actor,
-          href: `/payments`,
+          href: `/orders/${existing.orderId}`,
         },
       });
       return updated;

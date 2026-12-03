@@ -208,7 +208,7 @@ export function WorkspaceDashboard() {
                 Open reports <ArrowUpRight className="size-3.5" />
               </Link>
               <Link
-                href="/customers?new=1"
+                href="/customers/new"
                 className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[12px] font-semibold text-cream/80 backdrop-blur transition hover:bg-white/[0.12] hover:text-cream"
               >
                 <Plus className="size-3.5" /> Add customer
@@ -381,7 +381,7 @@ export function WorkspaceDashboard() {
           )}
         </div>
 
-        <div className="card min-w-0 p-5 lg:col-span-4">
+        <div id="dashboard-sales" className="card min-w-0 scroll-mt-24 p-5 lg:col-span-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="eyebrow">Sales pipeline</p>
@@ -485,7 +485,7 @@ export function WorkspaceDashboard() {
           </div>
         </div>
 
-        <div className="card p-5 xl:col-span-4">
+        <div id="dashboard-activity" className="card scroll-mt-24 p-5 xl:col-span-4">
           <div className="flex items-center justify-between">
             <div>
               <p className="eyebrow">Activity</p>
@@ -497,11 +497,7 @@ export function WorkspaceDashboard() {
             </span>
           </div>
           <div className="mt-3">
-            {activities.length > 0 ? (
-              <ActivityFeed items={activities.slice(0, 6)} />
-            ) : (
-              <p className="py-8 text-center text-[12px] text-muted">No activity recorded yet.</p>
-            )}
+            <ActivityFeed items={activities} />
           </div>
         </div>
       </section>

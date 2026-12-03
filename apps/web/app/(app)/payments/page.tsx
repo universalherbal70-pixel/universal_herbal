@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
@@ -14,7 +14,7 @@ import {
   Search,
   Wallet,
 } from "lucide-react";
-import type { PaymentStatus } from "@herbal/types";
+import type { Payment, PaymentStatus } from "@herbal/types";
 import { currency, formatDate, paymentStatusStyles } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
 import { PageHeader } from "@/components/ui/page-header";
@@ -22,7 +22,8 @@ import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
-import { cn, formatOptionalDateTime } from "@/lib/utils";
+import { cn, downloadCsv } from "@/lib/utils";
+import { listPayments, payPayment } from "@/lib/api";
 
 const methodLabels: Record<string, string> = {
   upi: "UPI",
@@ -33,30 +34,45 @@ const methodLabels: Record<string, string> = {
 };
 
 export default function PaymentsPage() {
-  const { state, markOrderPaid } = useCrm();
+  const { refresh } = useCrm();
   const { toast } = useToast();
   const [filter, setFilter] = useState<"all" | PaymentStatus>("all");
   const [search, setSearch] = useState("");
 
-  const rows = useMemo(
-    () =>
-      state.orders
-        .map((order) => ({
-          id: `pay_${order.id}`,
-          orderId: order.id,
-          orderNumber: order.number,
-          customerName: order.customerName,
-          customerInitials: order.customerInitials,
-          amount: order.total,
-          method: order.paymentMethod,
-          status: order.paymentStatus,
-          paidAt: order.paymentStatus === "paid" || order.paymentStatus === "partial" ? order.createdAt : null,
-          dueAt: new Date(new Date(order.createdAt).getTime() + 15 * 86400000).toISOString(),
-          reference: `TXN-${order.number.slice(-6)}`,
-        }))
-        .sort((a, b) => b.dueAt.localeCompare(a.dueAt)),
-    [state.orders],
-  );
+  const [rows, setRows] = useState<Payment[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [settling, setSettling] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    listPayments().then(
+      ({ data }) => {
+        if (active) setRows(data);
+      },
+      (error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : "Unable to load payments.");
+      },
+    ).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const settle = async (row: Payment) => {
+    if (settling) return;
+    setSettling(row.id);
+    try {
+      const saved = await payPayment(row.id);
+      setRows((current) => current.map((payment) => payment.id === saved.id ? saved : payment));
+      toast({ title: "Payment recorded", description: `${saved.orderNumber} · ${currency(saved.amount)} settled.` });
+      await refresh();
+    } catch (error) {
+      toast({ title: "Could not record payment", description: error instanceof Error ? error.message : undefined, tone: "error" });
+    } finally {
+      setSettling(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -69,10 +85,10 @@ export default function PaymentsPage() {
   }, [rows, search, filter]);
 
   const stats = useMemo(() => {
-    const collected = rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + row.amount, 0);
+    const collected = rows.filter((row) => row.status === "paid" || row.status === "partial").reduce((sum, row) => sum + row.amount, 0);
     const outstanding = rows
       .filter((row) => ["pending", "partial", "overdue"].includes(row.status))
-      .reduce((sum, row) => sum + row.amount, 0);
+      .reduce((sum, row) => sum + (row.status === "partial" ? Math.max(0, (row.orderTotal ?? row.amount) - row.amount) : row.amount), 0);
     const overdue = rows.filter((row) => row.status === "overdue");
     const refunded = rows.filter((row) => row.status === "refunded").reduce((sum, row) => sum + row.amount, 0);
     const rate = collected + outstanding > 0 ? (collected / (collected + outstanding)) * 100 : 0;
@@ -90,18 +106,14 @@ export default function PaymentsPage() {
 
   const exportCsv = () => {
     const header = ["Reference", "Order", "Customer", "Amount", "Method", "Status", "Due"];
-    const csv = [header, ...filtered.map((row) => [row.reference, row.orderNumber, row.customerName, row.amount, row.method, row.status, row.dueAt])]
-      .map((row) => row.join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "universal-herbal-payments.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadCsv("universal-herbal-payments.csv", header,
+      filtered.map((row) => [row.reference, row.orderNumber, row.customerName, row.amount, row.method, row.status, row.dueAt]),
+    );
     toast({ title: "Payments exported", description: `${filtered.length} records saved as CSV.` });
   };
+
+  if (loading) return <p role="status" className="card p-5 text-sm text-muted">Loading payments…</p>;
+  if (loadError) return <EmptyState title="Could not load payments" description={loadError} />;
 
   return (
     <div className="space-y-5">
@@ -204,7 +216,7 @@ export default function PaymentsPage() {
           {[
             { label: "Within terms", value: currency(stats.outstanding - stats.overdueValue, true), accent: "text-ink" },
             { label: "Past due", value: currency(stats.overdueValue, true), accent: "text-amber-700" },
-            { label: "Settled this cycle", value: currency(stats.collected, true), accent: "text-emerald" },
+            { label: "Collected", value: currency(stats.collected, true), accent: "text-emerald" },
           ].map((item) => (
             <div key={item.label} className="rounded-xl border border-line/60 bg-paper/30 px-3 py-2.5">
               <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-muted">{item.label}</p>
@@ -300,13 +312,7 @@ export default function PaymentsPage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => {
-                              markOrderPaid(row.orderId);
-                              toast({
-                                title: "Payment recorded",
-                                description: `${row.orderNumber} · ${currency(row.amount)} settled.`,
-                              });
-                            }}
+                            onClick={() => void settle(row)} disabled={settling !== null}
                             className="btn-secondary px-2.5 py-1.5 text-[10.5px]"
                           >
                             <Check className="size-3" /> Mark paid
@@ -337,10 +343,7 @@ export default function PaymentsPage() {
                   {row.status !== "paid" && row.status !== "refunded" ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        markOrderPaid(row.orderId);
-                        toast({ title: "Payment recorded", description: `${row.orderNumber} settled.` });
-                      }}
+                      onClick={() => void settle(row)} disabled={settling !== null}
                       className="btn-primary mt-2.5 w-full py-2 text-[11px]"
                     >
                       <Check className="size-3" /> Mark paid
@@ -371,21 +374,7 @@ export default function PaymentsPage() {
             </p>
           </div>
         </div>
-        {codOverdue.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => toast({ title: "Reminders drafted", description: `${codOverdue.length} payment ${codOverdue.length === 1 ? "reminder is" : "reminders are"} ready in your outbox.`, tone: "info" })}
-            className="btn-secondary shrink-0 text-[11px]"
-          >
-            Draft reminders
-          </button>
-        ) : null}
       </div>
-      {state.insights.now ? (
-        <p className="text-center text-[9.5px] text-muted/70">
-          Last reconciled {formatOptionalDateTime(state.insights.now)} · ledger synced with orders automatically
-        </p>
-      ) : null}
     </div>
   );
 }

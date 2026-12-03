@@ -5,6 +5,7 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtModule } from "@nestjs/jwt";
 import { AppController } from "./app.controller";
+import { AccountsModule } from "./accounts/accounts.module";
 import { JwtAuthGuard } from "./common/jwt-auth.guard";
 import { AuthModule } from "./auth/auth.module";
 import { CustomersModule } from "./customers/customers.module";
@@ -74,6 +75,7 @@ function resolveJwtSecret(config: ConfigService): string {
     AuthModule,
     UsersModule,
     CustomersModule,
+    AccountsModule,
     LeadsModule,
     ProductsModule,
     InventoryModule,

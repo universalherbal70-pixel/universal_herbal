@@ -25,8 +25,13 @@ export class LeadsController {
   }
 
   @Post()
-  create(@Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
-    return this.leads.create(dto, user.id);
+  async create(@Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
+    const ownerId = dto.ownerId || user.id;
+    if (ownerId !== user.id) {
+      await this.users.requireAdmin(user.id);
+      await this.users.findOne(ownerId, true);
+    }
+    return this.leads.create(dto, user.id, ownerId);
   }
 
   @Patch(":id")

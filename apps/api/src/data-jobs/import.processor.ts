@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { Job } from "bullmq";
 import type { Prisma } from "@prisma/client";
+import { customerTypeLabels, customerTypes } from "@herbal/types";
 import type { ImportJobData } from "../queue/queue.types";
 import { DataJobsService } from "./data-jobs.service";
 import { normalizeEnumValue, parseImportContent, type CsvRow } from "./csv.util";
@@ -8,10 +9,9 @@ import { PrismaService } from "../prisma/prisma.service";
 
 type RowOutcome = "created" | "updated";
 
-const CUSTOMER_TYPES = ["retail", "clinic", "distributor", "wellness"];
 const CUSTOMER_STATUSES = ["active", "vip", "at-risk", "new", "inactive"];
 const LEAD_STAGES = ["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"];
-const LEAD_SOURCES = ["website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"];
+const LEAD_SOURCES = ["unknown", "website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"];
 const PRODUCT_CATEGORIES = ["adaptogens", "immunity", "digestive", "skin-hair", "women", "mens", "bulk"];
 const PRODUCT_FORMS = ["capsules", "powder", "tincture", "tea", "oil", "syrup"];
 
@@ -183,8 +183,9 @@ export class ImportProcessor {
   private async customer(row: CsvRow, userId: string): Promise<RowOutcome> {
     const email = required(row, "Email", "email").toLowerCase();
     const name = required(row, "Name", "name");
-    const type = normalizeEnumValue(pick(row, "type"), "retail");
-    if (!CUSTOMER_TYPES.includes(type)) throw new Error(`Unknown customer type "${type}"`);
+    const requestedType = normalizeEnumValue(pick(row, "type"), "retail");
+    const type = customerTypes.find((id) => id === requestedType || normalizeEnumValue(customerTypeLabels[id], "") === requestedType);
+    if (!type) throw new Error(`Unknown customer type "${requestedType}"`);
     const status = normalizeEnumValue(pick(row, "status"), "new");
     if (!CUSTOMER_STATUSES.includes(status)) throw new Error(`Unknown customer status "${status}"`);
 

@@ -1,6 +1,6 @@
-import { callApi, unauthorized } from "@/lib/server/api";
+import { callApi, upstreamError } from "@/lib/server/api";
 
-const CHATBOT_SERVICE_URL = (process.env.CHATBOT_SERVICE_URL ?? "http://localhost:8000").replace(
+const ASSISTANT_URL = (process.env.CRM_ASSISTANT_URL ?? process.env.CHATBOT_SERVICE_URL ?? "http://127.0.0.1:8001").replace(
   /\/+$/,
   "",
 );
@@ -22,14 +22,7 @@ function isChatMessage(value: unknown): value is ChatMessage {
   );
 }
 
-/**
- * Browser -> Next.js BFF -> Python chatbot. The Google key and the shared
- * service key stay server-side; the CRM session is checked with the NestJS API.
- */
 export async function POST(request: Request) {
-  const session = await callApi("auth/me");
-  if (!session.ok) return unauthorized();
-
   let payload: { message?: unknown; history?: unknown };
   try {
     payload = (await request.json()) as typeof payload;
@@ -46,8 +39,11 @@ export async function POST(request: Request) {
     ? payload.history.filter(isChatMessage).slice(-8).map(({ role, content }) => ({ role, content }))
     : [];
 
+  const session = await callApi("auth/me").catch(upstreamError);
+  if (!session.ok) return session;
+
   try {
-    const response = await fetch(`${CHATBOT_SERVICE_URL}/chat`, {
+    const response = await fetch(`${ASSISTANT_URL}/chat`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -60,14 +56,14 @@ export async function POST(request: Request) {
 
     if (!response.ok) {
       return Response.json(
-        { message: "The chatbot could not answer right now. Please try again." },
+        { message: "The CRM assistant could not answer right now. Please try again." },
         { status: 502 },
       );
     }
 
     const body = (await response.json()) as { reply?: unknown; source?: unknown };
     if (typeof body.reply !== "string") {
-      return Response.json({ message: "The chatbot returned an empty reply." }, { status: 502 });
+      return Response.json({ message: "The CRM assistant returned an empty reply." }, { status: 502 });
     }
 
     return Response.json(
@@ -79,7 +75,7 @@ export async function POST(request: Request) {
     );
   } catch {
     return Response.json(
-      { message: "Chatbot is unavailable. Start the Python service and try again." },
+      { message: "The CRM assistant is unavailable. Please try again." },
       { status: 502 },
     );
   }

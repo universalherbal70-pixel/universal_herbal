@@ -1,5 +1,25 @@
 import { Type } from "class-transformer";
-import { IsArray, IsBoolean, IsOptional, IsString } from "class-validator";
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import type { SalesActivityKind } from "@herbal/types";
+
+export const salesActivityKinds = [
+  "call-connected", "call-no-answer", "call-other", "email", "meeting", "task",
+] as const satisfies readonly SalesActivityKind[];
+
+export class LogSalesActivityDto {
+  @IsIn(salesActivityKinds)
+  kind!: SalesActivityKind;
+
+  @IsString()
+  @Matches(/\S/, { message: "Enter an activity title." })
+  @MaxLength(140)
+  title!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  detail?: string;
+}
 
 /** Points are opaque to the API — the workspace UI owns their shape. */
 export class UpdateMetricDto {

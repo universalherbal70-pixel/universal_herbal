@@ -1,20 +1,33 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { Sidebar } from "./sidebar";
+import { Sidebar, type SidebarPanel } from "./sidebar";
 import { Topbar } from "./topbar";
 import { MobileNav } from "./mobile-nav";
 import { CommandPalette } from "./command-palette";
-import { ChatWidget } from "@/components/chatbot/chat-widget";
 
-export function AppShell({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
+function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduced = useReducedMotion();
+
+  return (
+    <motion.div
+      key={pathname}
+      initial={reduced ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [sidebarPanel, setSidebarPanel] = useState<SidebarPanel>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -27,57 +40,39 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Keep the 1024px layout decision stable while browser zoom changes CSS
-  // pixels. Browser zoom changes innerWidth and devicePixelRatio together, so
-  // normalizing against the DPR captured at load keeps the chosen layout (and
-  // the sidebar) from flipping as the user zooms in or out.
   useEffect(() => {
-    const root = document.documentElement;
-
-    const updateLayoutMode = () => {
-      const dpr = window.devicePixelRatio || 1;
-      const baseDpr = Number(root.dataset.baseDpr) || dpr;
-      const width = window.innerWidth * (dpr / baseDpr);
-
-      const mode = width >= 1024 ? "desktop" : "compact";
-      if (root.dataset.layout !== mode) root.dataset.layout = mode;
-      if (mode === "desktop") setMobileOpen(false);
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeDrawerOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobileOpen(false);
     };
-
-    updateLayoutMode();
-    window.addEventListener("resize", updateLayoutMode);
-    return () => window.removeEventListener("resize", updateLayoutMode);
+    desktop.addEventListener("change", closeDrawerOnDesktop);
+    return () => desktop.removeEventListener("change", closeDrawerOnDesktop);
   }, []);
 
   return (
-    <div
-      className="app-shell relative z-10 flex min-h-dvh"
-      onClickCapture={() => {
-        if (mobileOpen) setMobileOpen(false);
-      }}
-    >
-      <Sidebar
-        collapsed={collapsed}
-        onToggle={() => setCollapsed((value) => !value)}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-      />
+    <div className="app-shell relative z-10 flex min-h-dvh w-full" data-sidebar-collapsed={sidebarPanel === null}>
+      <Suspense fallback={<div aria-hidden="true" className="app-sidebar w-[var(--workspace-sidebar-width)] shrink-0 bg-forest-deep" />}>
+        <Sidebar
+          panel={sidebarPanel}
+          onPanelChange={setSidebarPanel}
+          mobileOpen={mobileOpen}
+          onCloseMobile={() => setMobileOpen(false)}
+        />
+      </Suspense>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onOpenMenu={() => setMobileOpen(true)} onOpenCommand={() => setCommandOpen(true)} />
+        <Suspense fallback={<div aria-hidden="true" className="app-topbar-inner border-b border-line/60 bg-paper/75" />}>
+          <Topbar onOpenMenu={() => setMobileOpen(true)} onOpenCommand={() => setCommandOpen(true)} />
+        </Suspense>
         <main className="app-main w-full flex-1">
-          <motion.div
-            key={pathname}
-            initial={reduced ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {children}
-          </motion.div>
+          <Suspense fallback={<p role="status" className="text-sm text-muted">Loading workspace…</p>}>
+            <PageTransition>{children}</PageTransition>
+          </Suspense>
         </main>
       </div>
-      <MobileNav />
+      <Suspense fallback={null}>
+        <MobileNav />
+      </Suspense>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
-      <ChatWidget />
     </div>
   );
 }

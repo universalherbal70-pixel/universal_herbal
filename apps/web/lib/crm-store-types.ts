@@ -1,6 +1,8 @@
 import type {
+  CustomerContactDetails,
   CustomerStatus,
   CustomerType,
+  LeadDetails,
   LeadSource,
   LeadStage,
   OrderStatus,
@@ -12,6 +14,9 @@ export type { WorkspaceSettings } from "@herbal/types";
 export interface AddCustomerInput {
   name: string;
   company?: string;
+  website?: string;
+  contactDetails?: CustomerContactDetails;
+  ownerId?: string;
   email: string;
   phone: string;
   type: CustomerType;
@@ -28,13 +33,15 @@ export interface AddCustomerInput {
 export interface AddLeadInput {
   name: string;
   company?: string;
-  email: string;
-  phone: string;
+  email?: string;
+  phone?: string;
   stage: LeadStage;
   source: LeadSource;
   value: number;
   probability: number;
-  city: string;
+  city?: string;
+  ownerId?: string;
+  details?: LeadDetails;
   tags?: string[];
   notes?: string;
 }
@@ -47,3 +54,8 @@ export interface AddOrderInput {
   discount: number;
   note?: string;
 }
+
+export type OrderDraft = Pick<AddOrderInput, "customerId" | "items" | "status" | "paymentMethod"> & {
+  discount: string;
+  note: string;
+};

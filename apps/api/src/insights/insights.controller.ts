@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
 import type { MetricKey, SessionUser, WorkspaceCharts, WorkspaceSettings } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { Public } from "../common/public.decorator";
-import { UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { LogSalesActivityDto, UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 import { InsightsService } from "./insights.service";
 
 @Controller("insights")
@@ -37,6 +37,16 @@ export class InsightsController {
   @Get("activity")
   activity(@Query("limit") limit?: string) {
     return this.insights.activity(Number(limit) || 10);
+  }
+
+  @Get("sales-activity")
+  salesActivity(@CurrentUser() user: SessionUser) {
+    return this.insights.salesActivity(user.id);
+  }
+
+  @Post("sales-activity")
+  logSalesActivity(@CurrentUser() user: SessionUser, @Body() dto: LogSalesActivityDto) {
+    return this.insights.logSalesActivity(user, dto);
   }
 
   @Get("charts")

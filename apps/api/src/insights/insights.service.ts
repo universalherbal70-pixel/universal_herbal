@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from "@nestjs/common";
-import type { WorkspaceSetting } from "@prisma/client";
+import type { Activity, WorkspaceSetting } from "@prisma/client";
 import type {
   CategorySales,
   ChartPoint,
@@ -8,7 +8,10 @@ import type {
   MetricKey,
   MonthlyTarget,
   RegionSales,
+  SalesActivityEntry,
+  SalesActivityKind,
   SalesRepPerformance,
+  SessionUser,
   User,
   WorkspaceCharts,
   WorkspaceSettings,
@@ -18,11 +21,25 @@ import { MetricModel } from "../mongo/metric.model";
 import { MongoService } from "../mongo/mongo.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
-import type { UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { salesActivityKinds, type LogSalesActivityDto, type UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 
 const METRIC_KEYS: MetricKey[] = ["weeklyRevenue", "monthlyTargets", "customerGrowth"];
 const WORKSPACE_SETTINGS_ID = "workspace";
 const NEUTRAL_ACCENT = "#C9C2B2";
+const SALES_ACTIVITY_PREFIX = "sales-activity:";
+const salesActivityDbKinds = salesActivityKinds.map((kind) => SALES_ACTIVITY_PREFIX + kind);
+
+function mapSalesActivity(row: Activity): SalesActivityEntry {
+  return {
+    id: row.id,
+    kind: row.kind.slice(SALES_ACTIVITY_PREFIX.length) as SalesActivityKind,
+    title: row.title,
+    detail: row.detail,
+    actor: row.actor,
+    actorId: row.actorId ?? "",
+    createdAt: row.createdAt.toISOString(),
+  };
+}
 
 const EMPTY_SETTINGS: WorkspaceSettings = {
   name: "",
@@ -408,12 +425,101 @@ export class InsightsService {
       .sort((a, b) => b.revenue - a.revenue);
   }
 
-  async activity(limit = 10) {
+  async salesActivity(userId: string) {
+    const team = await this.users.visibleTeam(userId);
+    const now = new Date();
+    const since = new Date(now.getTime() - 30 * 86_400_000);
     const rows = await this.prisma.activity.findMany({
-      orderBy: { createdAt: "desc" },
-      take: Math.min(50, Math.max(1, limit)),
+      where: {
+        kind: { in: salesActivityDbKinds },
+        actorId: { in: team.map(({ id }) => id) },
+        createdAt: { gte: since, lte: now },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    return rows.map(mapActivity);
+    return { entries: rows.map(mapSalesActivity), now: now.toISOString() };
+  }
+
+  async logSalesActivity(user: SessionUser, dto: LogSalesActivityDto) {
+    const row = await this.prisma.activity.create({
+      data: {
+        kind: SALES_ACTIVITY_PREFIX + dto.kind,
+        title: dto.title.trim(),
+        detail: dto.detail?.trim() ?? "",
+        actorId: user.id,
+        actor: user.name,
+      },
+    });
+    return mapSalesActivity(row);
+  }
+
+  async activity(limit = 10) {
+    const count = Math.min(50, Math.max(1, Math.trunc(limit)));
+    const batchSize = 50;
+    const activities: ReturnType<typeof mapActivity>[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+
+    while (activities.length < count) {
+      const rows = await this.prisma.activity.findMany({
+        where: { kind: { notIn: salesActivityDbKinds } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: batchSize,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+
+      for (const activity of await this.resolveActivityLinks(rows)) {
+        const isOrderCreation = activity.kind === "order" && /^Order UH-\d{4}-\d{3,} created$/.test(activity.title);
+        const key = isOrderCreation
+          ? activity.title
+          : JSON.stringify([activity.kind, activity.href, activity.title, activity.detail]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        activities.push(activity);
+        if (activities.length === count) return activities;
+      }
+
+      if (rows.length < batchSize) break;
+      cursor = rows[rows.length - 1].id;
+    }
+
+    return activities;
+  }
+
+  private async resolveActivityLinks(rows: Activity[]) {
+    const numbers = rows.map((row) => {
+      if (row.kind !== "order" && row.kind !== "payment") return undefined;
+      if (row.href?.startsWith("/orders/")) return undefined;
+      return /\bUH-\d{4}-\d{3,}\b/.exec(`${row.title} ${row.detail}`)?.[0];
+    });
+    const orderNumbers = numbers.filter((number): number is string => number !== undefined);
+    const orderIds = rows.flatMap((row) => /^\/orders\/([^/?#]+)$/.exec(row.href ?? "")?.[1] ?? []);
+    const customerIds = rows.flatMap((row) => /^\/customers\/([^/?#]+)$/.exec(row.href ?? "")?.[1] ?? []);
+    const [orders, customers] = await Promise.all([
+      orderNumbers.length || orderIds.length
+        ? this.prisma.order.findMany({
+          where: { OR: [{ number: { in: orderNumbers } }, { id: { in: orderIds } }] },
+          select: { id: true, number: true },
+        })
+        : [],
+      customerIds.length
+        ? this.prisma.customer.findMany({ where: { id: { in: customerIds } }, select: { id: true } })
+        : [],
+    ]);
+    const idsByNumber = new Map(orders.map((order) => [order.number, order.id]));
+    const orderLinks = new Set(orders.map((order) => `/orders/${order.id}`));
+    const customerLinks = new Set(customers.map((customer) => `/customers/${customer.id}`));
+
+    return rows.flatMap((row, index) => {
+      const href = row.href ?? "";
+      if (href.startsWith("/orders/")) return orderLinks.has(href) ? [mapActivity(row)] : [];
+      if (row.kind === "order" || row.kind === "payment") {
+        const orderId = idsByNumber.get(numbers[index] ?? "");
+        return orderId ? [mapActivity({ ...row, href: `/orders/${orderId}` })] : [];
+      }
+      if (href.startsWith("/customers/") && !customerLinks.has(href)) return mapActivity({ ...row, href: "/customers" });
+      return mapActivity(row);
+    });
   }
 
   private async rankSalesReps(team: User[], userId: string, now: Date): Promise<SalesRepPerformance[]> {
