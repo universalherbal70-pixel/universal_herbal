@@ -27,12 +27,13 @@ export function Field({ label, children, error }: { label: string; children: Rea
   );
 }
 
-export function AddressFields({ variant, label, primary = false, clearable = false, errors }: {
+export function AddressFields({ variant, label, primary = false, clearable = false, errors, defaultValues }: {
   variant: string;
   label: string;
   primary?: boolean;
   clearable?: boolean;
   errors?: Record<string, string>;
+  defaultValues?: Record<string, string | number | undefined>;
 }) {
   return (
     <fieldset className="min-w-0 space-y-3 rounded-xl border border-line px-4 pb-4 pt-2">
@@ -42,13 +43,14 @@ export function AddressFields({ variant, label, primary = false, clearable = fal
         return (
           <Field key={key} label={required ? `${label} *` : label} error={errors?.[`${variant}-${key}`]}>
             <input name={`${variant}-${key}`} className="input" maxLength={maxLength} required={required}
-              minLength={required ? 2 : undefined} defaultValue={primary && key === "country" ? "India" : undefined} />
+              minLength={required ? 2 : undefined}
+              defaultValue={defaultValues?.[key] ?? (primary && key === "country" ? "India" : undefined)} />
           </Field>
         );
       })}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Latitude" error={errors?.[`${variant}-latitude`]}><input name={`${variant}-latitude`} className="input" type="number" step="any" min={-90} max={90} /></Field>
-        <Field label="Longitude" error={errors?.[`${variant}-longitude`]}><input name={`${variant}-longitude`} className="input" type="number" step="any" min={-180} max={180} /></Field>
+        <Field label="Latitude" error={errors?.[`${variant}-latitude`]}><input name={`${variant}-latitude`} className="input" type="number" step="any" min={-90} max={90} defaultValue={defaultValues?.latitude} /></Field>
+        <Field label="Longitude" error={errors?.[`${variant}-longitude`]}><input name={`${variant}-longitude`} className="input" type="number" step="any" min={-180} max={180} defaultValue={defaultValues?.longitude} /></Field>
       </div>
       {clearable ? (
         <button

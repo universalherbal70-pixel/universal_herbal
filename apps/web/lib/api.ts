@@ -190,6 +190,10 @@ export const listCustomers = () => listAll<Customer>("customers");
 export const listBusinessAccounts = () => listAll<BusinessAccount>("accounts");
 export const getBusinessAccount = (id: string) => get<BusinessAccount>(`accounts/${encodeURIComponent(id)}`);
 export const createBusinessAccount = (input: BusinessAccountInput) => send<BusinessAccount>("POST", "accounts", input);
+export const updateBusinessAccount = (id: string, patch: Partial<BusinessAccountInput>) =>
+  send<BusinessAccount>("PATCH", `accounts/${encodeURIComponent(id)}`, patch);
+export const deleteBusinessAccount = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `accounts/${encodeURIComponent(id)}`);
 export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIComponent(id)}`);
 export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
 export const updateCustomer = (id: string, patch: Partial<AddCustomerInput>) =>

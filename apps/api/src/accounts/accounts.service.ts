@@ -4,7 +4,7 @@ import type { BusinessAccount, BusinessAddress, CustomerType } from "@herbal/typ
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
-import type { CreateBusinessAccountDto } from "./accounts.dto";
+import type { CreateBusinessAccountDto, UpdateBusinessAccountDto } from "./accounts.dto";
 
 const include = { owner: { select: { name: true } }, parent: { select: { name: true } } } satisfies Prisma.BusinessAccountInclude;
 
@@ -80,5 +80,77 @@ export class AccountsService {
       }
       throw error;
     }
+  }
+
+  private async assertParent(id: string, parentId: string) {
+    if (parentId === id) {
+      throw new BadRequestException("An account cannot be its own parent.");
+    }
+    const seen = new Set<string>();
+    let cursor: string | null = parentId;
+    while (cursor) {
+      if (cursor === id) {
+        throw new BadRequestException("An account cannot be a child of one of its own child accounts.");
+      }
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
+      const parent: { parentId: string | null } | null = await this.prisma.businessAccount.findUnique({
+        where: { id: cursor },
+        select: { parentId: true },
+      });
+      if (!parent) throw new BadRequestException("The selected parent account is unavailable.");
+      cursor = parent.parentId;
+    }
+  }
+
+  async update(id: string, dto: UpdateBusinessAccountDto) {
+    await this.findOne(id);
+    if (dto.parentId) await this.assertParent(id, dto.parentId);
+    if (dto.ownerId) await this.users.findOne(dto.ownerId);
+
+    const name = dto.name?.trim();
+    if (name !== undefined && !name) throw new BadRequestException("Enter the account name.");
+    const text = (value: string | undefined) =>
+      value === undefined ? undefined : value.trim() || null;
+
+    try {
+      const account = await this.prisma.businessAccount.update({
+        where: { id },
+        include,
+        data: {
+          name,
+          ownerId: dto.ownerId === undefined ? undefined : dto.ownerId.trim() || null,
+          parentId: dto.parentId === undefined ? undefined : dto.parentId.trim() || null,
+          site: text(dto.site),
+          number: text(dto.number),
+          type: text(dto.type),
+          industry: text(dto.industry),
+          rating: text(dto.rating),
+          phone: text(dto.phone),
+          email: dto.email === undefined ? undefined : dto.email.trim().toLowerCase() || null,
+          fax: text(dto.fax),
+          website: text(dto.website),
+          ticker: text(dto.ticker),
+          ownership: text(dto.ownership),
+          employees: dto.employees,
+          sicCode: text(dto.sicCode),
+          annualRevenue: dto.annualRevenue,
+          billingAddress: dto.billingAddress === undefined ? undefined : { ...dto.billingAddress },
+          shippingAddress: dto.shippingAddress === undefined ? undefined : { ...dto.shippingAddress },
+        },
+      });
+      return mapAccount(account);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new BadRequestException("The selected owner or parent account is unavailable.");
+      }
+      throw error;
+    }
+  }
+
+  async remove(id: string) {
+    const result = await this.prisma.businessAccount.deleteMany({ where: { id } });
+    if (!result.count) throw new NotFoundException("Account not found");
+    return { id, deleted: true };
   }
 }

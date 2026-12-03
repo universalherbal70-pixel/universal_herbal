@@ -1,13 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import type { PageQuery } from "../common/pagination";
-import { CreateBusinessAccountDto } from "./accounts.dto";
+import { UsersService } from "../users/users.service";
+import { CreateBusinessAccountDto, UpdateBusinessAccountDto } from "./accounts.dto";
 import { AccountsService } from "./accounts.service";
 
 @Controller("accounts")
 export class AccountsController {
-  constructor(private readonly accounts: AccountsService) {}
+  constructor(private readonly accounts: AccountsService, private readonly users: UsersService) {}
 
   @Get()
   list(@Query() query: PageQuery) {
@@ -22,5 +23,17 @@ export class AccountsController {
   @Post()
   create(@Body() dto: CreateBusinessAccountDto, @CurrentUser() user: SessionUser) {
     return this.accounts.create(dto, user.id);
+  }
+
+  @Patch(":id")
+  async update(@Param("id") id: string, @Body() dto: UpdateBusinessAccountDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.accounts.update(id, dto);
+  }
+
+  @Delete(":id")
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.accounts.remove(id);
   }
 }

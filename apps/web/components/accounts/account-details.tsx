@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { currency } from "@herbal/shared";
 import { customerTypeLabels, type BusinessAccount, type BusinessAddress } from "@herbal/types";
+import { AccountActions } from "@/components/accounts/account-actions";
 import { PageHeader } from "@/components/ui/page-header";
 import { getBusinessAccount } from "@/lib/api";
+import { useCrm } from "@/lib/crm-store";
 
 function AddressDetails({ title, address }: { title: string; address?: BusinessAddress }) {
   const entries = [address?.building, address?.line1, address?.city, address?.state, address?.postalCode, address?.country].filter(Boolean);
@@ -20,6 +23,8 @@ function AddressDetails({ title, address }: { title: string; address?: BusinessA
 }
 
 export function AccountDetails({ id }: { id: string }) {
+  const router = useRouter();
+  const { user } = useCrm();
   const [account, setAccount] = useState<BusinessAccount>();
   const [error, setError] = useState("");
 
@@ -36,6 +41,12 @@ export function AccountDetails({ id }: { id: string }) {
   const back = <Link href="/accounts" className="btn-secondary">Back to Accounts</Link>;
   if (error) return <div className="space-y-4"><PageHeader eyebrow="Sales / Accounts" title="Account" actions={back} /><p role="alert" className="text-sm text-clay">{error}</p></div>;
   if (!account || account.id !== id) return <p role="status" className="text-sm text-muted">Loading account…</p>;
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      {user?.role === "admin" ? <AccountActions account={account} onDeleted={() => router.push("/accounts")} /> : null}
+      {back}
+    </div>
+  );
 
   const fields = [
     ["Account owner", account.ownerName],
@@ -58,7 +69,7 @@ export function AccountDetails({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Sales / Accounts" title={account.name} actions={back} />
+      <PageHeader eyebrow="Sales / Accounts" title={account.name} actions={actions} />
       <section className="card p-5 sm:p-6">
         <h2 className="section-title">Account information</h2>
         <dl className="mt-3 grid gap-x-6 md:grid-cols-2">

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { customerTypeLabels, type BusinessAccount } from "@herbal/types";
 import { Building2, Globe, Plus } from "lucide-react";
+import { AccountActions } from "@/components/accounts/account-actions";
+import { CustomerActions } from "@/components/customers/customer-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,6 +15,7 @@ import { listBusinessAccounts } from "@/lib/api";
 
 export default function AccountsPage() {
   const { state, user } = useCrm();
+  const isAdmin = user?.role === "admin";
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -31,6 +34,8 @@ export default function AccountsPage() {
   const accounts = [
     ...(businessAccounts ?? []).map((account) => ({
       ...account,
+      kind: "business" as const,
+      record: account,
       href: `/accounts/${account.id}`,
       initials: account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join(""),
       accent: "#2f7a54",
@@ -40,6 +45,8 @@ export default function AccountsPage() {
       .filter((customer) => customer.type !== "retail" || Boolean(customer.company?.trim()))
       .map((customer) => ({
         ...customer,
+        kind: "customer" as const,
+        record: customer,
         href: `/customers/${customer.id}`,
         name: customer.company?.trim() || customer.name,
       })),
@@ -83,6 +90,7 @@ export default function AccountsPage() {
                   <th scope="col" className="px-4 py-3">Email</th>
                   <th scope="col" className="px-4 py-3">Type</th>
                   <th scope="col" className="px-4 py-3">Status</th>
+                  {isAdmin ? <th scope="col" className="w-px px-4 py-3">Actions</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-soft">
@@ -109,6 +117,15 @@ export default function AccountsPage() {
                     <td className="px-4 py-3 [overflow-wrap:anywhere]">{customer.email || "—"}</td>
                     <td className="px-4 py-3">{customer.type ? customerTypeLabels[customer.type] : "—"}</td>
                     <td className="whitespace-nowrap px-4 py-3">{customer.status ? <StatusBadge kind="customer" value={customer.status} /> : "—"}</td>
+                    {isAdmin ? (
+                      <td className="w-px px-4 py-3">
+                        {customer.kind === "business" ? (
+                          <AccountActions account={customer.record} compact onDeleted={() => setReload((value) => value + 1)} />
+                        ) : (
+                          <CustomerActions customer={customer.record} compact />
+                        )}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
