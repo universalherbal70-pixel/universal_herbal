@@ -13,7 +13,7 @@ import {
   Search,
   Warehouse as WarehouseIcon,
 } from "lucide-react";
-import type { StockHealth } from "@herbal/types";
+import { isChemicalCategory, type StockHealth } from "@herbal/types";
 import { currency, formatDate, stockHealthOf } from "@herbal/shared";
 import { warehouseLocations } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
@@ -46,6 +46,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
   const [filter, setFilter] = useState<"all" | "attention" | StockHealth>(initialFilter);
   const [search, setSearch] = useState(initialSearch);
   const [warehouse, setWarehouse] = useState("all");
+  const [catalogue, setCatalogue] = useState(initialSearch ? "all" : "chemical");
   const [restockOpen, setRestockOpen] = useState(false);
   const [restockProduct, setRestockProduct] = useState<string | undefined>(undefined);
 
@@ -66,11 +67,15 @@ function InventoryContent({ initialFilter, initialSearch }: {
   const assignedLocations = new Set(rows.map((row) => warehouseLocation(row.warehouse)).filter(Boolean));
   const warehouses = [...new Set([...warehouseLocations, ...assignedLocations])];
   const scopedRows = useMemo(
-    () => warehouse === "all" ? rows : rows.filter((row) => warehouseLocation(row.warehouse) === warehouse),
-    [rows, warehouse],
+    () => rows.filter((row) =>
+      (warehouse === "all" || warehouseLocation(row.warehouse) === warehouse) &&
+      (catalogue === "all" || (catalogue === "chemical") === isChemicalCategory(row.category)),
+    ),
+    [rows, warehouse, catalogue],
   );
+  const scopedIds = new Set(scopedRows.map(({ id }) => id));
   const recentMovements = state.movements
-    .filter((movement) => warehouse === "all" || warehouseLocation(movement.warehouse) === warehouse)
+    .filter((movement) => scopedIds.has(movement.productId))
     .slice(0, 8);
 
   const filtered = useMemo(() => {
@@ -78,7 +83,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
     return scopedRows
       .filter((row) => {
         const matchesSearch =
-          !term || `${row.name} ${row.sku} ${row.warehouse}`.toLowerCase().includes(term);
+          !term || [row.name, row.sku, row.chemicalName, row.casNumber, row.lotNumber, row.warehouse].filter(Boolean).join(" ").toLowerCase().includes(term);
         const matchesFilter = filter === "all" || row.health === filter
           || (filter === "attention" && row.health !== "healthy");
         return matchesSearch && matchesFilter;
@@ -107,7 +112,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
       <PageHeader
         eyebrow="Stockroom"
         title="Inventory"
-        description="What is on the shelves, what is reserved, and what needs a fresh harvest."
+        description="Track sample inventory and replenish low stock."
         actions={isAdmin ? (
             <button type="button" disabled={scopedRows.length === 0} onClick={() => openRestock(undefined)} className="btn-primary">
               <PackagePlus className="size-3.5" /> Receive stock
@@ -120,7 +125,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
           { label: "Units on hand", value: units(stats.units), hint: `${scopedRows.length} SKUs`, icon: <Boxes className="size-4" />, accent: "#2f7a54" },
           { label: "Inventory value", value: currency(stats.value, true), hint: "At cost price", icon: <WarehouseIcon className="size-4" />, accent: "#4e7a8a" },
           { label: "Running low", value: String(stats.low), hint: "At or below reorder level", icon: <AlertTriangle className="size-4" />, accent: "#c9a24b" },
-          { label: "Critical / out", value: String(stats.critical), hint: "Needs a harvest soon", icon: <AlertTriangle className="size-4" />, accent: "#b06a7a" },
+          { label: "Critical / out", value: String(stats.critical), hint: "Needs replenishment", icon: <AlertTriangle className="size-4" />, accent: "#b06a7a" },
         ].map((stat, index) => (
           <motion.div
             key={stat.label}
@@ -186,6 +191,11 @@ function InventoryContent({ initialFilter, initialSearch }: {
                 className="input pl-9 text-[12px]"
               />
             </div>
+            <select aria-label="Catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
+              <option value="chemical">Chemical samples</option>
+              <option value="legacy">Legacy catalogue</option>
+              <option value="all">All items</option>
+            </select>
             <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All warehouses</option>
               {warehouses.map((item) => (
@@ -379,6 +389,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
         open
         onClose={() => setRestockOpen(false)}
         productId={restockProduct}
+        productIds={scopedIds}
         warehouse={warehouse === "all" ? undefined : warehouse}
       /> : null}
     </div>

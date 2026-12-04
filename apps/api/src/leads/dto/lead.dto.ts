@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEmail,
   IsIn,
   IsInt,
@@ -17,7 +18,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
-import type { LeadSource, LeadStage } from "@herbal/types";
+import type { DealDetails, LeadSource, LeadStage } from "@herbal/types";
 import { ContactAddressDto } from "../../customers/dto/customer.dto";
 
 const STAGES: LeadStage[] = [
@@ -40,7 +41,34 @@ const SOURCES: LeadSource[] = [
   "marketplace",
 ];
 
+class DealDetailsDto {
+  @IsOptional()
+  @IsIn(["new-business", "existing-business"])
+  type?: DealDetails["type"];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  nextStep?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  campaignSource?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  contactName?: string;
+}
+
 class LeadDetailsDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => DealDetailsDto)
+  deal?: DealDetailsDto;
+
   @IsOptional()
   @IsString()
   @MaxLength(20)
@@ -152,7 +180,7 @@ export class CreateLeadDto {
   @IsInt()
   @Min(0)
   @Max(100)
-  probability?: number;
+  probability?: number | null;
 
   @IsOptional()
   @ValidateIf((_lead, city) => city !== "")
@@ -171,7 +199,7 @@ export class CreateLeadDto {
   details?: LeadDetailsDto;
 
   @IsOptional()
-  @IsString()
+  @IsDateString({ strict: true })
   expectedCloseAt?: string;
 
   @IsOptional()
@@ -220,7 +248,7 @@ export class UpdateLeadDto {
   @IsInt()
   @Min(0)
   @Max(100)
-  probability?: number;
+  probability?: number | null;
 
   @IsOptional()
   @IsString()

@@ -2,12 +2,13 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/
 import type { MetricKey, SessionUser, WorkspaceCharts, WorkspaceSettings } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { Public } from "../common/public.decorator";
-import { LogSalesActivityDto, UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { LogSalesActivityDto, SaveCallDto, SaveMeetingDto, UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { UsersService } from "../users/users.service";
 import { InsightsService } from "./insights.service";
 
 @Controller("insights")
 export class InsightsController {
-  constructor(private readonly insights: InsightsService) {}
+  constructor(private readonly insights: InsightsService, private readonly users: UsersService) {}
 
   @Get("summary")
   summary() {
@@ -40,13 +41,43 @@ export class InsightsController {
   }
 
   @Get("sales-activity")
-  salesActivity(@CurrentUser() user: SessionUser) {
-    return this.insights.salesActivity(user.id);
+  salesActivity(@CurrentUser() user: SessionUser, @Query("history") history?: string) {
+    return this.insights.salesActivity(user.id, history === "true");
   }
 
   @Post("sales-activity")
   logSalesActivity(@CurrentUser() user: SessionUser, @Body() dto: LogSalesActivityDto) {
     return this.insights.logSalesActivity(user, dto);
+  }
+
+  @Get("meetings")
+  meetings(@CurrentUser() user: SessionUser) {
+    return this.insights.meetings(user.id);
+  }
+
+  @Post("meetings")
+  scheduleMeeting(@CurrentUser() user: SessionUser, @Body() dto: SaveMeetingDto) {
+    return this.insights.saveMeeting(user, dto);
+  }
+
+  @Put("meetings/:id")
+  updateMeeting(@CurrentUser() user: SessionUser, @Param("id") id: string, @Body() dto: SaveMeetingDto) {
+    return this.insights.saveMeeting(user, dto, id);
+  }
+
+  @Get("calls")
+  calls(@CurrentUser() user: SessionUser) {
+    return this.insights.calls(user.id);
+  }
+
+  @Post("calls")
+  createCall(@CurrentUser() user: SessionUser, @Body() dto: SaveCallDto) {
+    return this.insights.saveCall(user, dto);
+  }
+
+  @Put("calls/:id")
+  updateCall(@CurrentUser() user: SessionUser, @Param("id") id: string, @Body() dto: SaveCallDto) {
+    return this.insights.saveCall(user, dto, id);
   }
 
   @Get("charts")
@@ -66,12 +97,14 @@ export class InsightsController {
   }
 
   @Put("metrics/:key")
-  updateMetric(@Param("key") key: MetricKey, @Body() dto: UpdateMetricDto) {
+  async updateMetric(@Param("key") key: MetricKey, @Body() dto: UpdateMetricDto, @CurrentUser() user: SessionUser) {
+    if (key === "monthlyTargets") await this.users.requireAdmin(user.id);
     return this.insights.updateMetric(key, dto.points);
   }
 
   @Delete("metrics/:key")
-  deleteMetric(@Param("key") key: MetricKey) {
+  async deleteMetric(@Param("key") key: MetricKey, @CurrentUser() user: SessionUser) {
+    if (key === "monthlyTargets") await this.users.requireAdmin(user.id);
     return this.insights.deleteMetric(key);
   }
 

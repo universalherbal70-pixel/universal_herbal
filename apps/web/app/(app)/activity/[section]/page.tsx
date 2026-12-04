@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { activityNavigation } from "@herbal/config";
 import { NavGlyph } from "@/components/icons";
@@ -5,14 +6,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 
 const activityPath = "/activity/";
+const dedicatedSections = new Set(["tasks", "all", "meetings", "calls", "email"]);
+const sections = activityNavigation.filter(({ href }) => !dedicatedSections.has(href.slice(activityPath.length)));
 
-export function generateStaticParams() {
-  return activityNavigation.map(({ href }) => ({ section: href.slice(activityPath.length) }));
-}
-
-export default async function ActivityPage({ params }: { params: Promise<{ section: string }> }) {
+async function ActivitySection({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
-  const item = activityNavigation.find(({ href }) => href === activityPath + section);
+  const item = sections.find(({ href }) => href === activityPath + section);
   if (!item) notFound();
 
   return (
@@ -23,5 +22,13 @@ export default async function ActivityPage({ params }: { params: Promise<{ secti
         title={`No ${item.label.toLowerCase()} recorded`}
       />
     </div>
+  );
+}
+
+export default function ActivityPage({ params }: { params: Promise<{ section: string }> }) {
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading activity...</p>}>
+      <ActivitySection params={params} />
+    </Suspense>
   );
 }

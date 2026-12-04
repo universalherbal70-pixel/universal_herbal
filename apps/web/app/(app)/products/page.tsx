@@ -9,7 +9,8 @@ import {
   Boxes,
   Download,
   FlaskConical,
-  Leaf,
+  FileSpreadsheet,
+  Beaker,
   Package,
   Pencil,
   Plus,
@@ -19,7 +20,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
-import type { Product } from "@herbal/types";
+import { isChemicalCategory, type Product } from "@herbal/types";
 import { currency, stockHealthOf } from "@herbal/shared";
 import { productCategories } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
@@ -36,16 +37,17 @@ import { cn, downloadCsv } from "@/lib/utils";
 type SortKey = "bestselling" | "price" | "stock" | "name";
 
 export default function ProductsPage() {
-  return <Suspense fallback={<PageHeader eyebrow="Catalogue" title="Products" />}><ProductCatalogue /></Suspense>;
+  return <Suspense fallback={<PageHeader eyebrow="Catalogue" title="Chemical Samples" />}><ProductCatalogue /></Suspense>;
 }
 
 function ProductCatalogue() {
   const params = useSearchParams();
   const initialSearch = params.get("search") ?? "";
-  return <ProductsContent key={initialSearch} initialSearch={initialSearch} orderMode={params.get("orderDraft") === "1"} />;
+  const initialAdd = params.get("new") === "1";
+  return <ProductsContent key={`${initialSearch}:${initialAdd}`} initialSearch={initialSearch} initialAdd={initialAdd} orderMode={params.get("orderDraft") === "1"} />;
 }
 
-function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; orderMode: boolean }) {
+function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSearch: string; initialAdd: boolean; orderMode: boolean }) {
   const { state, user, deleteProduct, orderDraft, setOrderDraft } = useCrm();
   const picking = orderMode ? orderDraft : null;
   const orderQuantity = picking?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
@@ -63,9 +65,9 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const [search, setSearch] = useState(initialSearch);
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useState(initialSearch || orderMode ? "all" : "chemical");
   const [sort, setSort] = useState<SortKey>("bestselling");
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(initialAdd);
   const [selected, setSelected] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -76,15 +78,16 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
     // Make sure a product created from the order picker is visible even if the
     // current search or category filter would otherwise hide it.
     setSearch("");
-    setCategory("all");
+    setCategory(picking ? "all" : "chemical");
   };
 
   const stats = useMemo(() => {
-    const active = state.products.filter((product) => product.status === "active");
+    const active = state.products.filter((product) => product.status === "active" && isChemicalCategory(product.category));
     const retailValue = active.reduce((sum, product) => sum + product.price * product.stock, 0);
-    const margin = active.length
-      ? active.reduce((sum, product) => sum + (product.price - product.cost) / product.price, 0) /
-        active.length
+    const priced = active.filter(({ price }) => price > 0);
+    const margin = priced.length
+      ? priced.reduce((sum, product) => sum + (product.price - product.cost) / product.price, 0) /
+        priced.length
       : null;
     const low = active.filter((product) => product.stock <= product.reorderLevel).length;
     const categories = new Set(active.map((product) => product.category).filter(Boolean)).size;
@@ -93,7 +96,7 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
   }, [state.products]);
 
   const categoryMix = useMemo(() => {
-    const sorted = [...state.insights.categories].sort((a, b) => b.revenue - a.revenue);
+    const sorted = state.insights.categories.filter(({ category }) => category !== "Legacy Catalogue").sort((a, b) => b.revenue - a.revenue);
     const totalRevenue = sorted.reduce((sum, item) => sum + item.revenue, 0);
     const top = sorted.slice(0, 2);
     const share = totalRevenue > 0
@@ -109,10 +112,10 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
       .filter((product) => {
         const matchesSearch =
           !term ||
-          `${product.name} ${product.botanicalName} ${product.sku} ${product.benefits.join(" ")}`
+          [product.name, product.chemicalName, product.casNumber, product.grade, product.lotNumber, product.botanicalName, product.sku, ...product.benefits].filter(Boolean).join(" ")
             .toLowerCase()
             .includes(term);
-        const matchesCategory = category === "all" || product.category === category;
+        const matchesCategory = category === "all" || (category === "chemical" ? isChemicalCategory(product.category) : category === "legacy" ? !isChemicalCategory(product.category) : product.category === category);
         return product.status !== "archived" && matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
@@ -154,9 +157,14 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
 
   const exportCsv = () => {
     const header = [
-      "Product",
-      "SKU",
-      "Botanical name",
+      "name",
+      "sku",
+      "chemicalName",
+      "casNumber",
+      "grade",
+      "lotNumber",
+      "sdsUrl",
+      "botanicalName",
       "Category",
       "Form",
       "Status",
@@ -166,11 +174,18 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
       "Reorder level",
       "Sold this month",
       "Warehouse",
+      "Unit",
+      "Description",
     ];
     const rows = products.map((product) => [
       product.name,
       product.sku,
-      product.botanicalName,
+      product.chemicalName,
+      product.casNumber,
+      product.grade,
+      product.lotNumber,
+      product.sdsUrl,
+      product.chemicalName ? "" : product.botanicalName,
       product.category,
       product.form,
       product.status,
@@ -180,25 +195,33 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
       product.reorderLevel,
       product.soldThisMonth,
       product.warehouse,
+      product.unit,
+      product.description,
     ]);
-    downloadCsv("universal-herbal-products.csv", header, rows);
+    downloadCsv("chemical-samples.csv", header, rows);
     toast({ title: "Catalogue exported", description: `${products.length} products saved as CSV.`, tone: "info" });
   };
+
+  const downloadImportTemplate = () => downloadCsv("chemical-sample-import-template.csv",
+    ["sku", "name", "chemicalName", "casNumber", "grade", "lotNumber", "sdsUrl", "category", "form", "unit", "price", "cost", "stock", "reorderLevel", "warehouse", "description"],
+    [["EXAMPLE-001", "Sodium chloride sample", "Sodium chloride", "7647-14-5", "", "", "", "inorganics", "solid", "100 g", 0, 0, 0, 0, "Sample store", "Example row. Replace it with your own sample details before importing."]],
+  );
 
   return (
     <div className="space-y-5">
       <PageHeader
         eyebrow="Catalogue"
-        title={picking ? "Choose products" : "Products"}
-        description={picking ? "Add products to your order, then return to review it." : "Every remedy, its botanical name and the stock behind it. Tended like a good herb garden."}
+        title={picking ? "Choose order items" : "Chemical Samples"}
+        description={picking ? "Add items to your order, then return to review it." : "Manage chemical samples, CAS numbers, lot details, safety data sheets, and stock."}
         actions={
           picking ? <>
             {isAdmin ? <button type="button" onClick={() => setAddOpen(true)} className="btn-secondary">
-              <Plus className="size-3.5" /> Create product
+              <Plus className="size-3.5" /> Add sample
             </button> : null}
             <Link href="/orders?new=1&resume=1" className="btn-primary">Review order ({orderQuantity}) <ArrowUpRight className="size-3.5" /></Link>
           </> :
           <>
+            {isAdmin && <button type="button" className="btn-secondary" onClick={downloadImportTemplate}><FileSpreadsheet aria-hidden="true" className="size-3.5" /> Import template</button>}
             <button
               type="button"
               className="btn-secondary hidden sm:inline-flex"
@@ -207,7 +230,7 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
               <Download className="size-3.5" /> Export
             </button>
             {isAdmin ? <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
-              <Plus className="size-3.5" /> Add product
+              <Plus className="size-3.5" /> Add sample
             </button> : null}
           </>
         }
@@ -246,7 +269,7 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search product, botanical or benefit…"
+              placeholder="Search sample, CAS number, lot or SKU"
               className="input h-10 py-0 pl-10 pr-9 text-[12.5px]"
               aria-label="Search products"
             />
@@ -279,6 +302,8 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
           <Tabs
             items={[
               { id: "all", label: "All", count: state.products.length },
+              { id: "chemical", label: "Chemical samples", count: state.products.filter((product) => isChemicalCategory(product.category)).length },
+              ...(state.products.some((product) => !isChemicalCategory(product.category)) ? [{ id: "legacy", label: "Legacy catalogue" }] : []),
               ...productCategories.map((item) => ({
                 id: item.id,
                 label: item.label,
@@ -305,10 +330,10 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
       {products.length === 0 ? (
         <EmptyState
           title="No products found"
-          description="Try a different search or category — or add a new remedy to the catalogue."
+          description="Try a different search or add a chemical sample to the catalogue."
           action={isAdmin ? (
             <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
-              <Plus className="size-3.5" /> {picking ? "Create product" : "Add product"}
+              <Plus className="size-3.5" /> {picking ? "Add sample" : "Add sample"}
             </button>
           ) : undefined}
         />
@@ -335,7 +360,7 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-[13.5px] font-bold text-ink group-hover:text-forest">{product.name}</p>
-                          <p className="mt-0.5 truncate text-[10.5px] italic text-muted">{product.botanicalName}</p>
+                          <p className="mt-0.5 truncate text-[10.5px] italic text-muted">{product.chemicalName || product.botanicalName}{product.casNumber ? ` / CAS ${product.casNumber}` : ""}</p>
                         </div>
                         <StatusBadge kind="stock" value={health} className="shrink-0" />
                       </div>
@@ -433,7 +458,7 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
         open={Boolean(selected)}
         onClose={closeDetails}
         title={confirmDelete ? "Delete product?" : selected?.name ?? "Product"}
-        description={confirmDelete ? selected?.name : selected?.botanicalName}
+        description={confirmDelete ? selected?.name : (selected?.chemicalName || selected?.botanicalName)}
         size={confirmDelete ? "sm" : "lg"}
         footer={
           confirmDelete && isAdmin ? (
@@ -487,11 +512,24 @@ function ProductsContent({ initialSearch, orderMode }: { initialSearch: string; 
                   <span className="chip bg-paper text-muted ring-line capitalize">{selectedLive.form}</span>
                   <span className="chip bg-paper text-muted ring-line">{selectedLive.sku}</span>
                 </div>
+                {isChemicalCategory(selectedLive.category) && (
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                    {[
+                      ["CAS number", selectedLive.casNumber],
+                      ["Grade", selectedLive.grade],
+                      ["Lot / batch", selectedLive.lotNumber],
+                      ["Unit", selectedLive.unit],
+                    ].map(([label, value]) => <div key={label}><dt className="text-muted">{label}</dt><dd className="break-words font-semibold text-ink">{value || "\u2014"}</dd></div>)}
+                    {selectedLive.sdsUrl && /^https?:\/\//i.test(selectedLive.sdsUrl) && (
+                      <div><dt className="text-muted">Safety data sheet</dt><dd><a href={selectedLive.sdsUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-forest underline">Open SDS</a></dd></div>
+                    )}
+                  </dl>
+                )}
                 <p className="mt-3 text-[12.5px] leading-relaxed text-ink-soft">{selectedLive.description}</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {selectedLive.benefits.map((benefit) => (
                     <span key={benefit} className="chip bg-mint/50 text-forest ring-emerald/10">
-                      <Leaf className="size-2.5" /> {benefit}
+                      <Beaker className="size-2.5" /> {benefit}
                     </span>
                   ))}
                 </div>

@@ -51,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-shell relative z-10 flex min-h-dvh w-full" data-sidebar-collapsed={sidebarPanel === null}>
-      <Suspense fallback={<div aria-hidden="true" className="app-sidebar w-[var(--workspace-sidebar-width)] shrink-0 bg-forest-deep" />}>
+      <Suspense fallback={<div aria-hidden="true" className="app-sidebar w-[var(--workspace-sidebar-width)] shrink-0 workspace-sidebar-surface" />}>
         <Sidebar
           panel={sidebarPanel}
           onPanelChange={setSidebarPanel}

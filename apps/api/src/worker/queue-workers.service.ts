@@ -3,8 +3,10 @@ import { ConfigService } from "@nestjs/config";
 import { Worker, type ConnectionOptions } from "bullmq";
 import { ExportProcessor } from "../data-jobs/export.processor";
 import { ImportProcessor } from "../data-jobs/import.processor";
+import { BulkMailService } from "../mail/bulk-mail.service";
 import { NotificationProcessor } from "../notifications/notification.processor";
 import {
+  BulkMailJobData,
   ExportJobData,
   ImportJobData,
   NotificationJobData,
@@ -21,6 +23,7 @@ export class QueueWorkers implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationProcessor,
     private readonly imports: ImportProcessor,
     private readonly exports: ExportProcessor,
+    private readonly mail: BulkMailService,
   ) {}
 
   onModuleInit() {
@@ -52,6 +55,14 @@ export class QueueWorkers implements OnModuleInit, OnModuleDestroy {
         options,
       ),
     );
+
+    if (this.mail.deliveryAvailable()) {
+      this.workers.push(new Worker<BulkMailJobData>(
+        QUEUE_NAMES.mail,
+        (job) => this.mail.deliver(job.data.campaignId),
+        { ...options, concurrency: 1 },
+      ));
+    }
 
     for (const worker of this.workers) {
       worker.on("error", (error: Error) => {

@@ -3,7 +3,7 @@ import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
 import { CustomersService, type CustomerQuery } from "./customers.service";
-import { CreateCustomerDto, UpdateCustomerDto } from "./dto/customer.dto";
+import { CreateCustomerDto, UpdateCustomerCompanyDto, UpdateCustomerDto } from "./dto/customer.dto";
 
 @Controller("customers")
 export class CustomersController {
@@ -12,6 +12,11 @@ export class CustomersController {
   @Get()
   findAll(@Query() query: CustomerQuery) {
     return this.customers.findAll(query);
+  }
+
+  @Get("companies")
+  listCompanies() {
+    return this.customers.listCompanies();
   }
 
   @Get(":id")
@@ -32,6 +37,12 @@ export class CustomersController {
       await this.users.findOne(ownerId, true);
     }
     return this.customers.create(dto, user.id, ownerId);
+  }
+
+  @Patch("company")
+  async updateCompany(@Body() dto: UpdateCustomerCompanyDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.customers.updateCompany(dto);
   }
 
   @Patch(":id")

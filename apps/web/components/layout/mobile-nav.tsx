@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { BarChart3, LayoutDashboard, Receipt, Target, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCrm } from "@/lib/crm-store";
+import { useHasHydrated } from "@/lib/use-has-hydrated";
 
 const items = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
@@ -18,12 +19,13 @@ const items = [
 export function MobileNav() {
   const pathname = usePathname();
   const { user } = useCrm();
+  const isAdmin = useHasHydrated() && user?.role === "admin";
 
   return (
     <nav className="app-mobile-nav fixed inset-x-3 bottom-3 z-50" aria-label="Primary">
       <div className="glass flex items-center justify-between rounded-[22px] border border-line/80 px-1.5 py-1.5 shadow-lift">
         {items.map((item) => {
-          const href = item.href === "/dashboard" && user?.role === "admin" ? "/admin" : item.href;
+          const href = item.href === "/dashboard" && isAdmin ? "/admin" : item.href;
           const active = pathname === href || pathname.startsWith(`${href}/`);
           const Icon = item.icon;
           return (

@@ -23,7 +23,7 @@ const sources: Array<{ id: LeadSource; label: string }> = [
   { id: "website", label: "Website" },
   { id: "referral", label: "Referral" },
   { id: "instagram", label: "Instagram" },
-  { id: "expo", label: "Ayurveda expo" },
+  { id: "expo", label: "Trade exhibition" },
   { id: "whatsapp", label: "WhatsApp" },
   { id: "cold-call", label: "Cold call" },
   { id: "marketplace", label: "Marketplace" },
@@ -47,7 +47,7 @@ export function AddLeadModal({ open, onClose, defaultStage = "new", lead }: AddL
       stage: String(formData.get("stage") ?? defaultStage) as LeadStage,
       source: String(formData.get("source") ?? "website") as LeadSource,
       value: Number(formData.get("value") ?? 0),
-      probability: Number(formData.get("probability") ?? 20),
+      probability: formData.get("probability") === "" ? null : Number(formData.get("probability") ?? 20),
       city: String(formData.get("city") ?? ""),
       tags: String(formData.get("tags") ?? "")
         .split(",")
@@ -58,7 +58,7 @@ export function AddLeadModal({ open, onClose, defaultStage = "new", lead }: AddL
 
     const fields = lead
       ? Object.fromEntries(Object.entries(input).filter(([key, value]) =>
-          JSON.stringify(value) !== JSON.stringify(lead[key as keyof Lead] ?? ""),
+          JSON.stringify(value) !== JSON.stringify(key === "probability" ? lead.probability : lead[key as keyof Lead] ?? ""),
         ))
       : input;
     const parsed = (lead ? editLeadSchema : leadSchema).safeParse(fields);
@@ -167,7 +167,7 @@ export function AddLeadModal({ open, onClose, defaultStage = "new", lead }: AddL
             <input name="value" type="number" min={0} className="input" placeholder="Estimated value" defaultValue={lead?.value} />
           </Field>
           <Field label="Probability (%)" error={errors.probability}>
-            <input name="probability" type="number" min={0} max={100} className="input" defaultValue={lead?.probability ?? 20} />
+            <input name="probability" type="number" min={0} max={100} className="input" defaultValue={lead ? lead.probability ?? "" : 20} />
           </Field>
           <Field label="Tags" error={errors.tags}>
             <input name="tags" className="input" placeholder="Separate tags with commas" defaultValue={lead?.tags.join(", ")} />

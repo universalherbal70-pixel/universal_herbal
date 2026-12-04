@@ -106,7 +106,7 @@ export default function PaymentsPage() {
 
   const exportCsv = () => {
     const header = ["Reference", "Order", "Customer", "Amount", "Method", "Status", "Due"];
-    downloadCsv("universal-herbal-payments.csv", header,
+    downloadCsv("chemical-crm-payments.csv", header,
       filtered.map((row) => [row.reference, row.orderNumber, row.customerName, row.amount, row.method, row.status, row.dueAt]),
     );
     toast({ title: "Payments exported", description: `${filtered.length} records saved as CSV.` });

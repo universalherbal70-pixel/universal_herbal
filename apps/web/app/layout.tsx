@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Manrope } from "next/font/google";
+import { brand } from "@herbal/config";
 import { CrmProvider } from "@/lib/crm-store";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
+import "./theme.css";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -18,18 +20,18 @@ const fraunces = Fraunces({
 
 export const metadata: Metadata = {
   title: {
-    default: "Universal Herbal CRM",
-    template: "%s · Universal Herbal CRM",
+    default: brand.product,
+    template: `%s / ${brand.product}`,
   },
   description:
-    "A calm, modern CRM for herbal brands — customers, leads, inventory, orders and insight in one place.",
-  applicationName: "Universal Herbal CRM",
-  authors: [{ name: "Universal Herbal" }],
-  keywords: ["CRM", "herbal", "ayurveda", "inventory", "orders", "leads"],
+    "Manage chemical samples, inventory, sales opportunities, and customer orders.",
+  applicationName: brand.product,
+  authors: [{ name: brand.name }],
+  keywords: ["CRM", "chemical samples", "sample inventory", "orders", "leads"],
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0e3527",
+  themeColor: "#07172c",
   width: "device-width",
   initialScale: 1,
 };

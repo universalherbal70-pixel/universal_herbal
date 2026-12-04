@@ -4,31 +4,54 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUrl,
+  Matches,
+  MaxLength,
   Min,
   MinLength,
 } from "class-validator";
-import type { ProductCategory, ProductForm } from "@herbal/types";
+import { chemicalProductCategories, chemicalProductForms, legacyProductCategories, legacyProductForms, type ProductCategory, type ProductForm } from "@herbal/types";
 
-const CATEGORIES: ProductCategory[] = [
-  "adaptogens",
-  "immunity",
-  "digestive",
-  "skin-hair",
-  "women",
-  "mens",
-  "bulk",
-];
-const FORMS: ProductForm[] = ["capsules", "powder", "tincture", "tea", "oil", "syrup"];
+const CATEGORIES = [...chemicalProductCategories.map(({ id }) => id), ...legacyProductCategories];
+const FORMS = [...chemicalProductForms, ...legacyProductForms];
 const STATUSES = ["active", "draft", "archived"] as const;
 
-export class CreateProductDto {
+class ChemicalSampleFields {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(180)
+  chemicalName?: string;
+
+  @IsOptional()
+  @Matches(/^\d{2,7}-\d{2}-\d$/)
+  casNumber?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  grade?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  lotNumber?: string | null;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ["http", "https"], disallow_auth: true })
+  @MaxLength(2000)
+  sdsUrl?: string | null;
+}
+
+export class CreateProductDto extends ChemicalSampleFields {
   @IsString()
   @MinLength(2)
   name!: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(2)
-  botanicalName!: string;
+  botanicalName?: string;
 
   @IsString()
   @MinLength(3)
@@ -41,7 +64,7 @@ export class CreateProductDto {
   form!: ProductForm;
 
   @IsInt()
-  @Min(1)
+  @Min(0)
   price!: number;
 
   @IsInt()
@@ -78,7 +101,7 @@ export class CreateProductDto {
   status?: (typeof STATUSES)[number];
 }
 
-export class UpdateProductDto {
+export class UpdateProductDto extends ChemicalSampleFields {
   @IsOptional()
   @IsString()
   @MinLength(2)
@@ -102,7 +125,7 @@ export class UpdateProductDto {
 
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @Min(0)
   price?: number;
 
   @IsOptional()

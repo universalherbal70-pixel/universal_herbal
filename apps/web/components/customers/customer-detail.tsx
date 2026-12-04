@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bell,
@@ -27,10 +26,10 @@ import { useCrm } from "@/lib/crm-store";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RecordTaskTimeline } from "@/components/tasks/record-task-timeline";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { CustomerReminderModal } from "@/components/customers/customer-reminder-modal";
-import { CustomerActions } from "@/components/customers/customer-actions";
 import {
   cn,
   formatOptionalDateTime,
@@ -38,7 +37,6 @@ import {
 } from "@/lib/utils";
 
 export function CustomerDetail({ id }: { id: string }) {
-  const router = useRouter();
   const { state, hydrated, updateCustomer, user } = useCrm();
   const isAdmin = user?.role === "admin";
   const { team } = state.insights;
@@ -133,24 +131,9 @@ export function CustomerDetail({ id }: { id: string }) {
         <Link href="/customers" className="btn-ghost text-[11.5px]">
           <ArrowLeft className="size-3.5" /> Back to customers
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          {isAdmin ? <CustomerActions customer={customer} onDeleted={() => router.push("/customers")} /> : null}
-          <button type="button" onClick={() => setReminderOpen(true)} className="btn-secondary text-[11.5px]">
-            <Bell className="size-3.5" /> Add reminder
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              toast({ title: "Email drafted", description: `A note to ${customer.email} is ready to send.`, tone: "info" })
-            }
-            className="btn-secondary text-[11.5px]"
-          >
-            <Mail className="size-3.5" /> Email
-          </button>
-          <Link href={{ pathname: "/orders", query: { new: "1", customerId: customer.id } }} className="btn-primary text-[11.5px]">
-            <Plus className="size-3.5" /> New order
-          </Link>
-        </div>
+        <button type="button" onClick={() => setReminderOpen(true)} className="btn-secondary text-[11.5px]">
+          <Bell aria-hidden="true" className="size-3.5" /> Add reminder
+        </button>
       </div>
       {reminderOpen ? (
         <CustomerReminderModal customerId={customer.id} customerName={customer.name} onClose={() => setReminderOpen(false)} />
@@ -163,7 +146,7 @@ export function CustomerDetail({ id }: { id: string }) {
             background: `linear-gradient(120deg, ${customer.accent}22, ${customer.accent}08 45%, rgba(201,162,75,0.18))`,
           }}
         >
-          <div className="leaf-grid h-full opacity-40" />
+          <div className="sample-grid h-full opacity-40" />
         </div>
         <div className="px-5 pb-5 sm:px-6">
           <div className="-mt-9 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -244,6 +227,7 @@ export function CustomerDetail({ id }: { id: string }) {
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Orders", count: orders.length },
             { id: "notes", label: "Notes", count: noteLines.length },
+            { id: "activity", label: "Activity" },
           ]}
           value={tab}
           onChange={setTab}
@@ -385,6 +369,8 @@ export function CustomerDetail({ id }: { id: string }) {
           )}
         </div>
       ) : null}
+
+      {tab === "activity" && <RecordTaskTimeline kind="contact" id={customer.id} />}
 
       {tab === "notes" ? (
         <div className="grid gap-3.5 lg:grid-cols-[1.4fr_0.6fr]">

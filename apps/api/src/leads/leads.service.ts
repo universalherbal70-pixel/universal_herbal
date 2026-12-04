@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Lead } from "@herbal/types";
 import type { Prisma } from "@prisma/client";
 import { mapLead } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
+import type { ForecastTargetQueryDto, SaveForecastTargetDto } from "./dto/forecast-target.dto";
 import { CreateLeadDto, UpdateLeadDto } from "./dto/lead.dto";
 
 export interface LeadQuery extends PageQuery {
@@ -14,6 +15,7 @@ export interface LeadQuery extends PageQuery {
 
 const ACCENTS = ["#3F7D5B", "#C58A2C", "#A06B9A", "#3E7CB1", "#B06A6A", "#7A8F3C"];
 const SORTS = new Set(["name", "value", "probability", "expectedCloseAt", "createdAt"]);
+export const dealStageIds = ["qualified", "proposal", "negotiation", "won", "lost"];
 
 const initialsOf = (name: string) =>
   name
@@ -27,7 +29,7 @@ const initialsOf = (name: string) =>
 export class LeadsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private where(query: LeadQuery): Prisma.LeadWhereInput {
+  private where(query: LeadQuery) {
     return {
       ...(query.stage ? { stage: query.stage } : {}),
       ...(query.source ? { source: query.source } : {}),
@@ -35,33 +37,57 @@ export class LeadsService {
       ...(query.search
         ? {
             OR: [
-              { name: { contains: query.search, mode: "insensitive" } },
-              { company: { contains: query.search, mode: "insensitive" } },
-              { email: { contains: query.search, mode: "insensitive" } },
-              { city: { contains: query.search, mode: "insensitive" } },
+              { name: { contains: query.search, mode: "insensitive" as const } },
+              { company: { contains: query.search, mode: "insensitive" as const } },
+              { email: { contains: query.search, mode: "insensitive" as const } },
+              { city: { contains: query.search, mode: "insensitive" as const } },
             ],
           }
         : {}),
     };
   }
 
-  async findAll(query: LeadQuery) {
+  async findAll(query: LeadQuery, dealsOnly = false) {
     const { page, pageSize, skip, take } = pageParams(query);
     const sort = query.sort && SORTS.has(query.sort) ? query.sort : "createdAt";
     const direction = query.direction === "asc" ? "asc" : "desc";
     const where = this.where(query);
 
+    const args = {
+      where,
+      include: { owner: { select: { name: true } } },
+      orderBy: [{ [sort]: direction }, { id: "asc" }],
+      skip,
+      take,
+    } satisfies Prisma.LeadFindManyArgs;
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.lead.findMany({
-        where,
-        orderBy: [{ [sort]: direction }, { id: "asc" }],
-        skip,
-        take,
-      }),
-      this.prisma.lead.count({ where }),
+      dealsOnly ? this.prisma.deal.findMany(args) : this.prisma.lead.findMany(args),
+      dealsOnly ? this.prisma.deal.count({ where }) : this.prisma.lead.count({ where }),
     ]);
 
     return paginate(rows.map(mapLead), total, page, pageSize);
+  }
+
+  async forecastTargets(query: ForecastTargetQueryDto) {
+    return this.prisma.salesForecastTarget.findMany({
+      where: { period: query.period, periodStart: query.periodStart },
+      select: { ownerId: true, amount: true },
+    });
+  }
+
+  async saveForecastTarget({ amount, ...key }: SaveForecastTargetDto) {
+    if (key.period === "month" && !key.ownerId) {
+      throw new BadRequestException("Set the team monthly target in Data & metrics");
+    }
+    if (key.period === "quarter" && (Number(key.periodStart.slice(5)) - 1) % 3 !== 0) {
+      throw new BadRequestException("Select the first month of a calendar quarter");
+    }
+    return this.prisma.salesForecastTarget.upsert({
+      where: { period_periodStart_ownerId: key },
+      create: { ...key, amount },
+      update: { amount },
+      select: { ownerId: true, amount: true },
+    });
   }
 
   async pipeline() {
@@ -88,29 +114,37 @@ export class LeadsService {
     };
   }
 
-  async findOne(id: string): Promise<Lead> {
-    const row = await this.prisma.lead.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException("Lead not found");
+  async findOne(id: string, dealsOnly = false): Promise<Lead> {
+    const records = dealsOnly ? this.prisma.deal : this.prisma.lead;
+    const args = { where: { id }, include: { owner: { select: { name: true } } } } satisfies Prisma.LeadFindUniqueArgs;
+    const row = await (dealsOnly ? this.prisma.deal.findUnique(args) : this.prisma.lead.findUnique(args));
+    if (!row) throw new NotFoundException(dealsOnly ? "Deal not found" : "Lead not found");
     return mapLead(row);
   }
 
-  async create(dto: CreateLeadDto, userId: string, ownerId = userId): Promise<Lead> {
-    const count = await this.prisma.lead.count();
+  async create(dto: CreateLeadDto, userId: string, ownerId = userId, dealsOnly = false): Promise<Lead> {
+    const records = dealsOnly ? this.prisma.deal : this.prisma.lead;
+    const count = await (dealsOnly ? this.prisma.deal.count() : this.prisma.lead.count());
     const expected = dto.expectedCloseAt
       ? new Date(dto.expectedCloseAt)
       : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    const row = await this.prisma.lead.create({
+    const args = {
       data: {
         name: dto.name,
         company: dto.company,
         email: dto.email?.trim().toLowerCase() ?? "",
         phone: dto.phone ?? "",
-        details: dto.details ? { ...dto.details, address: dto.details.address ? { ...dto.details.address } : undefined } : undefined,
+        details: dto.details ? {
+          ...dto.details,
+          address: dto.details.address ? { ...dto.details.address } : undefined,
+          deal: dto.details.deal ? { ...dto.details.deal } : undefined,
+        } : undefined,
         stage: dto.stage ?? "new",
+        actualCloseAt: dealsOnly && dto.stage === "won" ? new Date() : undefined,
         source: dto.source,
         value: dto.value,
-        probability: dto.probability ?? 20,
+        probability: dto.probability === undefined ? 20 : dto.probability,
         city: dto.city ?? "",
         expectedCloseAt: expected,
         tags: dto.tags ?? [],
@@ -119,35 +153,52 @@ export class LeadsService {
         accent: ACCENTS[count % ACCENTS.length],
         initials: initialsOf(dto.name),
       },
-    });
+      include: { owner: { select: { name: true } } },
+    } satisfies Prisma.LeadCreateArgs;
+    const row = await (dealsOnly ? this.prisma.deal.create(args) : this.prisma.lead.create(args));
 
     await this.prisma.activity.create({
       data: {
         kind: "lead",
-        title: "New lead captured",
+        title: dealsOnly ? "New deal created" : "New lead captured",
         detail: [row.name, row.city, dto.source === "unknown" ? "" : dto.source].filter(Boolean).join(" · "),
         actor: "API",
         actorId: userId,
-        href: `/leads/${row.id}`,
+        href: `/${dealsOnly ? "deals" : "leads"}/${row.id}`,
       },
     });
 
     return mapLead(row);
   }
 
-  async update(id: string, dto: UpdateLeadDto): Promise<Lead> {
-    await this.findOne(id);
-    const row = await this.prisma.lead.update({
+  async update(id: string, dto: UpdateLeadDto, dealsOnly = false): Promise<Lead> {
+    const current = await this.findOne(id, dealsOnly);
+    const records = dealsOnly ? this.prisma.deal : this.prisma.lead;
+    const args = {
       where: { id },
+      include: { owner: { select: { name: true } } },
       data: {
         ...dto,
+        ...(dealsOnly && dto.stage && dto.stage !== current.stage ? { actualCloseAt: dto.stage === "won" ? new Date() : null } : {}),
         ...(dto.ownerId === "" ? { ownerId: null } : {}),
         ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
         ...(dto.expectedCloseAt ? { expectedCloseAt: new Date(dto.expectedCloseAt) } : {}),
         ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
       },
-    });
+    } satisfies Prisma.LeadUpdateArgs;
+    const row = await (dealsOnly ? this.prisma.deal.update(args) : this.prisma.lead.update(args));
     return mapLead(row);
+  }
+
+  async addDealNote(id: string, note: string) {
+    const updated = await this.prisma.$executeRaw`
+      UPDATE deals
+      SET notes = concat_ws(E'\\n\\n', NULLIF(notes, ''), ${note}),
+          "updatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+      WHERE id = ${id}
+    `;
+    if (!updated) throw new NotFoundException("Deal not found");
+    return this.findOne(id, true);
   }
 
   async remove(id: string) {

@@ -7,6 +7,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Queue, type ConnectionOptions, type JobsOptions } from "bullmq";
 import {
+  BulkMailJobData,
   ExportJobData,
   ImportJobData,
   NotificationJobData,
@@ -76,11 +77,11 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
-  private async add<T>(name: string, jobName: string, data: T, delay = 0): Promise<string> {
+  private async add<T>(name: string, jobName: string, data: T, delay = 0, options?: JobsOptions): Promise<string> {
     try {
       const queue = this.getQueue(name);
       await this.waitUntilReady(queue);
-      const job = await queue.add(jobName, data, { delay });
+      const job = await queue.add(jobName, data, { delay, ...options });
       return String(job.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -101,6 +102,10 @@ export class QueueService implements OnModuleDestroy {
 
   enqueueExport(data: ExportJobData) {
     return this.add(QUEUE_NAMES.exports, "run", data);
+  }
+
+  enqueueBulkMail(data: BulkMailJobData, delay: number) {
+    return this.add(QUEUE_NAMES.mail, "deliver", data, delay, { jobId: data.campaignId, attempts: 1 });
   }
 
   async onModuleDestroy() {

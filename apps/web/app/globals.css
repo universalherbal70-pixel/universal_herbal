@@ -1,32 +1,5 @@
 @import "tailwindcss";
 
-:root {
-  --paper: #f6f2e8;
-  --paper-deep: #efe9da;
-  --surface: #fffdf8;
-  --surface-raised: #ffffff;
-  --ink: #14241c;
-  --ink-soft: #334239;
-  --muted: #77837b;
-  --line: #e5dfd0;
-  --forest: #0e3527;
-  --forest-deep: #08271d;
-  --forest-soft: #174b38;
-  --emerald: #2f7a54;
-  --mint: #dcefe2;
-  --mint-deep: #b7ddc7;
-  --gold: #c9a24b;
-  --gold-soft: #f4e7c4;
-  --clay: #c26a4a;
-  --sky: #4e7a8a;
-  --rose: #b06a7a;
-  --cream: #f9f5ea;
-
-  --sidebar-width: 304px;
-  --sidebar-width-collapsed: 80px;
-  --workspace-content-width: 92.5rem;
-}
-
 @theme inline {
   --color-paper: var(--paper);
   --color-paper-deep: var(--paper-deep);
@@ -44,6 +17,7 @@
   --color-mint-deep: var(--mint-deep);
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
+  --color-orange-ink: var(--orange-ink);
   --color-clay: var(--clay);
   --color-sky: var(--sky);
   --color-rose: var(--rose);
@@ -52,8 +26,8 @@
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
 
-  --shadow-card: 0 1px 1px rgba(20, 36, 28, 0.03), 0 12px 32px -18px rgba(20, 36, 28, 0.22);
-  --shadow-lift: 0 2px 2px rgba(20, 36, 28, 0.03), 0 24px 48px -24px rgba(20, 36, 28, 0.28);
+  --shadow-card: 0 1px 1px rgba(21, 44, 79, 0.04), 0 14px 30px -20px rgba(21, 44, 79, 0.32);
+  --shadow-lift: 0 2px 4px rgba(21, 44, 79, 0.04), 0 30px 55px -22px rgba(21, 44, 79, 0.31);
   --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
@@ -144,11 +118,51 @@ body::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  opacity: 0.5;
+  opacity: 0.4;
   background-image:
-    radial-gradient(ellipse 80% 50% at 8% -10%, rgba(185, 221, 199, 0.4), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(244, 231, 196, 0.55), transparent 55%),
-    radial-gradient(ellipse 50% 40% at 50% 110%, rgba(201, 162, 75, 0.1), transparent 60%);
+    linear-gradient(133deg, var(--paper) 26%, transparent 87%),
+    url("/chemical-funnel-background.webp");
+  background-position: center, right bottom;
+  background-size: cover, min(100%, 90rem) auto;
+  background-repeat: no-repeat;
+}
+
+.chemical-hero {
+  background-color: #0a2547;
+  background-image:
+    linear-gradient(100deg, rgba(6, 21, 41, 0.98) 10%, rgba(8, 34, 65, 0.94) 48%, rgba(7, 54, 101, 0.54)),
+    url("/chemical-funnel-background.webp");
+  background-position: center, right center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.chemical-auth-showcase {
+  background-image:
+    linear-gradient(157deg, #07172c 19%, rgba(8, 33, 62, 0.96) 48%, rgba(8, 45, 86, 0.55) 83%),
+    url("/chemical-funnel-background.webp");
+  background-size: cover, auto 76%;
+  background-position: center, right bottom;
+}
+
+.chemical-auth-form {
+  background-image: linear-gradient(155deg, var(--cream), var(--paper) 53%, var(--paper-deep));
+}
+
+@media (max-width: 63.999rem) {
+  .chemical-auth-form {
+    background-image:
+      linear-gradient(155deg, var(--cream) 30%, rgba(242, 246, 252, 0.89) 70%, rgba(229, 237, 248, 0.62)),
+      url("/chemical-funnel-background.webp");
+    background-position: center, right bottom;
+    background-repeat: no-repeat;
+    background-size: cover, auto 58%;
+  }
+}
+
+.workspace-sidebar-surface {
+  background: radial-gradient(ellipse at top left, #103d6d, transparent 62%), #07172c;
+  color: var(--cream);
 }
 
 ::selection {
@@ -184,7 +198,7 @@ body::before {
   }
 
   .glass {
-    background: rgba(255, 253, 248, 0.72);
+    background: rgba(248, 251, 255, 0.84);
     backdrop-filter: blur(18px) saturate(1.4);
     -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
@@ -209,7 +223,7 @@ body::before {
   }
 
   .btn-primary {
-    @apply bg-forest px-4 py-2.5 text-cream shadow-[0_10px_24px_-12px_rgba(8,39,29,0.8)] hover:-translate-y-0.5 hover:bg-forest-deep;
+    @apply bg-emerald px-4 py-2.5 text-white shadow-[0_10px_24px_-12px_rgba(11,59,117,0.75)] hover:-translate-y-0.5 hover:bg-forest;
   }
 
   .btn-gold {
@@ -276,11 +290,11 @@ body::before {
   }
 
   .sidebar-link {
-    @apply relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13px] font-semibold text-cream/60 transition-colors duration-200 hover:text-cream;
+    @apply relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13px] font-semibold text-mint-deep transition-colors duration-200 hover:bg-white/10 hover:text-cream;
   }
 
   .sidebar-link-active {
-    @apply text-forest-deep;
+    @apply text-forest-deep hover:bg-mint hover:text-forest-deep;
   }
 
   .kanban-column {
@@ -417,10 +431,11 @@ body::before {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 }
 
-.leaf-grid {
+.sample-grid {
   background-image:
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.12) 1px, transparent 0);
-  background-size: 22px 22px;
+    linear-gradient(rgba(220, 239, 226, 0.22) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(220, 239, 226, 0.22) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 .skeleton {

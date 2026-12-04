@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
-import type { Product, ProductCategory, ProductForm } from "@herbal/types";
+import { chemicalProductForms, isChemicalCategory, type Product, type ProductCategory, type ProductForm } from "@herbal/types";
 import { productCategories } from "@herbal/config";
 import { productSchema } from "@herbal/validations";
 import { useCrm } from "@/lib/crm-store";
@@ -27,17 +27,26 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
   ])];
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [category, setCategory] = useState<ProductCategory>(product?.category ?? "reagents");
+  const chemical = isChemicalCategory(category);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
     const formData = new FormData(event.currentTarget);
+    const optional = (key: string) => String(formData.get(key) ?? "").trim() || undefined;
     const fields = {
       name: String(formData.get("name") ?? ""),
-      botanicalName: String(formData.get("botanicalName") ?? ""),
+      ...(chemical ? {
+        chemicalName: optional("chemicalName"),
+        casNumber: optional("casNumber") ?? (product?.casNumber ? null : undefined),
+        grade: optional("grade") ?? (product?.grade ? null : undefined),
+        lotNumber: optional("lotNumber") ?? (product?.lotNumber ? null : undefined),
+        sdsUrl: optional("sdsUrl") ?? (product?.sdsUrl ? null : undefined),
+      } : { botanicalName: optional("botanicalName") }),
       sku: String(formData.get("sku") ?? "").toUpperCase(),
-      category: String(formData.get("category") ?? "adaptogens") as ProductCategory,
-      form: String(formData.get("form") ?? "capsules") as ProductForm,
+      category,
+      form: String(formData.get("form") ?? "powder") as ProductForm,
       price: Number(formData.get("price") ?? 0),
       cost: Number(formData.get("cost") ?? 0),
       reorderLevel: Number(formData.get("reorderLevel") ?? 0),
@@ -77,13 +86,17 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
       } else {
         await addProduct({
           ...fields,
+          casNumber: parsed.data.casNumber ?? undefined,
+          grade: parsed.data.grade ?? undefined,
+          lotNumber: parsed.data.lotNumber ?? undefined,
+          sdsUrl: parsed.data.sdsUrl ?? undefined,
           stock,
           status: "active",
         });
         onCreated?.();
       }
       setErrors({});
-      toast({ title: product ? "Product updated" : "Product added", description: fields.name });
+      toast({ title: product ? "Sample updated" : "Sample added", description: fields.name });
       onClose();
     } catch (caught) {
       setErrors({ form: caught instanceof Error ? caught.message : "Could not save the product." });
@@ -98,7 +111,7 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
       onClose={() => {
         if (!saving) onClose();
       }}
-      title={product ? "Edit product" : "Add product"}
+      title={product ? "Edit sample" : "Add chemical sample"}
       description={product?.name}
       size="lg"
       footer={
@@ -108,7 +121,7 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
           </button>
           <button type="submit" form="add-product-form" disabled={saving} className="btn-primary">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {saving ? "Saving…" : "Save product"}
+            {saving ? "Saving…" : "Save sample"}
           </button>
         </>
       }
@@ -116,20 +129,29 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
       <form id="add-product-form" onSubmit={(event) => void submit(event)} className="space-y-4">
         {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Product name" error={errors.name}>
-            <input name="name" className="input" placeholder="Product name" defaultValue={product?.name} autoFocus />
+          <Field label="Sample name" error={errors.name}>
+            <input name="name" className="input" placeholder="Sample name" defaultValue={product?.name} autoFocus />
           </Field>
-          <Field label="Botanical name" error={errors.botanicalName}>
-            <input name="botanicalName" className="input" placeholder="Botanical name" defaultValue={product?.botanicalName} />
-          </Field>
+          {chemical ? (
+            <>
+              <Field label="Chemical name" error={errors.chemicalName}><input name="chemicalName" className="input" required maxLength={180} defaultValue={product?.chemicalName} /></Field>
+              <Field label="CAS number" error={errors.casNumber}><input name="casNumber" className="input" placeholder="e.g. 7647-14-5" maxLength={12} defaultValue={product?.casNumber} /></Field>
+              <Field label="Grade" error={errors.grade}><input name="grade" className="input" placeholder="e.g. Analytical grade" maxLength={100} defaultValue={product?.grade} /></Field>
+              <Field label="Lot / batch number" error={errors.lotNumber}><input name="lotNumber" className="input" maxLength={100} defaultValue={product?.lotNumber} /></Field>
+              <Field label="Safety data sheet (SDS) URL" error={errors.sdsUrl}><input name="sdsUrl" type="url" className="input" placeholder="https://" maxLength={2000} defaultValue={product?.sdsUrl} /></Field>
+            </>
+          ) : (
+            <Field label="Legacy identification" error={errors.botanicalName}><input name="botanicalName" className="input" required defaultValue={product?.botanicalName} /></Field>
+          )}
           <Field label="SKU" error={errors.sku}>
             <input name="sku" className="input uppercase" placeholder="SKU" defaultValue={product?.sku} />
           </Field>
           <Field label="Unit" error={errors.unit}>
-            <input name="unit" className="input" placeholder="Unit or pack size" defaultValue={product?.unit} />
+            <input name="unit" className="input" placeholder="e.g. 100 g or 250 mL" defaultValue={product?.unit} />
           </Field>
           <Field label="Category" error={errors.category}>
-            <select name="category" className="select" defaultValue={product?.category ?? "adaptogens"}>
+            <select name="category" className="select" value={category} onChange={(event) => setCategory(event.target.value as ProductCategory)}>
+              {product && !isChemicalCategory(product.category) && <option value={product.category}>Legacy Catalogue</option>}
               {productCategories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.label}
@@ -138,17 +160,13 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
             </select>
           </Field>
           <Field label="Form" error={errors.form}>
-            <select name="form" className="select" defaultValue={product?.form ?? "capsules"}>
-              <option value="capsules">Capsules</option>
-              <option value="powder">Powder</option>
-              <option value="tincture">Tincture</option>
-              <option value="tea">Tea</option>
-              <option value="oil">Oil</option>
-              <option value="syrup">Syrup</option>
+            <select key={String(chemical)} name="form" className="select" defaultValue={product && (!chemical || chemicalProductForms.some((form) => form === product.form)) ? product.form : "powder"}>
+              {!chemical && product && !(chemicalProductForms as readonly string[]).includes(product.form) && <option value={product.form}>{product.form} (legacy)</option>}
+              {chemicalProductForms.map((form) => <option key={form} value={form} className="capitalize">{form}</option>)}
             </select>
           </Field>
           <Field label="Selling price (₹)" error={errors.price}>
-            <input name="price" type="number" min={1} className="input" placeholder="Price" defaultValue={product?.price} />
+            <input name="price" type="number" min={0} className="input" placeholder="Price" defaultValue={product?.price} />
           </Field>
           <Field label="Cost price (₹)" error={errors.cost}>
             <input name="cost" type="number" min={0} className="input" placeholder="Cost" defaultValue={product?.cost} />
@@ -167,12 +185,12 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
               ))}
             </datalist>
           </Field>
-          <Field label="Benefits" error={errors.benefits}>
-            <input name="benefits" className="input" placeholder="Separate benefits with commas" defaultValue={product?.benefits.join(", ")} />
+          <Field label="Applications" error={errors.benefits}>
+            <input name="benefits" className="input" placeholder="Separate applications with commas" defaultValue={product?.benefits.join(", ")} />
           </Field>
         </div>
         <Field label="Description" error={errors.description}>
-          <textarea name="description" className="textarea" placeholder="Product description" defaultValue={product?.description} />
+          <textarea name="description" className="textarea" placeholder="Sample description" defaultValue={product?.description} />
         </Field>
       </form>
     </Modal>

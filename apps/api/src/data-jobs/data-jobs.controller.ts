@@ -25,6 +25,7 @@ import {
   CreateImportDto,
   type UploadedFile as UploadedFileRecord,
 } from "./dto/data-job.dto";
+import { FILE_UPLOAD_LIMIT } from "./storage.util";
 import { DataJobsService } from "./data-jobs.service";
 
 @Controller("data")
@@ -34,7 +35,7 @@ export class DataJobsController {
   @Post("imports")
   @UseInterceptors(
     FileInterceptor("file", {
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: FILE_UPLOAD_LIMIT },
       fileFilter: (_request, file, callback) => {
         if (/\.(csv|xlsx|xls)$/i.test(file.originalname)) {
           callback(null, true);

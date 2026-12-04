@@ -14,9 +14,13 @@ export const callOutcomes = [
   { key: "call-other", label: "Other", color: "#3978ae" },
 ] as const;
 
-export function activityType(kind: SalesActivityKind) {
-  if (kind === "email" || kind === "meeting" || kind === "task") return kind;
+export function activityType(kind: SalesActivityKind): (typeof activityTypes)[number]["key"] | "note" {
+  if (kind === "email" || kind === "meeting" || kind === "task" || kind === "note") return kind;
   return "call";
+}
+
+export function activityTimestamp(entry: SalesActivityEntry) {
+  return entry.call?.when ?? entry.meeting?.startsAt ?? entry.createdAt;
 }
 
 const dayLabel = new Intl.DateTimeFormat("en-IN", { timeZone: brand.timezone, day: "numeric", month: "short" });
@@ -26,7 +30,7 @@ const hour = new Intl.DateTimeFormat("en-GB", { timeZone: brand.timezone, hour: 
 export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const hours = Array.from({ length: 24 }, (_, index) => index);
 
-const emptyCounts = () => ({ call: 0, email: 0, meeting: 0, task: 0 });
+const emptyCounts = () => ({ call: 0, email: 0, meeting: 0, task: 0, note: 0 });
 
 export function summarizeActivity(entries: SalesActivityEntry[], now: string) {
   const days = Array.from({ length: 30 }, (_, index) => {
@@ -40,8 +44,8 @@ export function summarizeActivity(entries: SalesActivityEntry[], now: string) {
   const outcomes = { "call-connected": 0, "call-no-answer": 0, "call-other": 0 };
   const feed = [];
 
-  for (const entry of entries) {
-    const date = new Date(entry.createdAt);
+  for (const entry of [...entries].sort((a, b) => activityTimestamp(b).localeCompare(activityTimestamp(a)))) {
+    const date = new Date(activityTimestamp(entry));
     const day = byDay.get(dayKey.format(date));
     if (!day) continue;
     feed.push(entry);

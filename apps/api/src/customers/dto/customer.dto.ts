@@ -291,3 +291,16 @@ export class UpdateCustomerDto {
   @IsString()
   ownerId?: string;
 }
+
+export class UpdateCustomerCompanyDto {
+  @IsString()
+  @MaxLength(240)
+  @Matches(/\S/)
+  currentName!: string;
+
+  @ValidateIf((_dto, value) => value !== null)
+  @IsString()
+  @MaxLength(240)
+  @Matches(/\S/)
+  name!: string | null;
+}

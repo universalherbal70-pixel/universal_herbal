@@ -66,7 +66,7 @@ export const mapCustomer = (row: Prisma.CustomerGetPayload<{ include: typeof cus
   initials: row.initials,
 });
 
-export const mapLead = (row: LeadRow): Lead => ({
+export const mapLead = (row: LeadRow & { owner?: { name: string } | null }): Lead => ({
   id: row.id,
   name: row.name,
   company: row.company ?? undefined,
@@ -77,6 +77,8 @@ export const mapLead = (row: LeadRow): Lead => ({
   source: row.source as Lead["source"],
   value: row.value,
   probability: row.probability,
+  actualCloseAt: row.actualCloseAt?.toISOString(),
+  ownerName: row.owner?.name,
   ownerId: row.ownerId ?? "",
   city: row.city,
   createdAt: row.createdAt.toISOString(),
@@ -91,7 +93,12 @@ export const mapProduct = (row: ProductRow): Product => ({
   id: row.id,
   sku: row.sku,
   name: row.name,
-  botanicalName: row.botanicalName,
+  botanicalName: row.botanicalName || row.chemicalName || "",
+  chemicalName: row.chemicalName ?? undefined,
+  casNumber: row.casNumber ?? undefined,
+  grade: row.grade ?? undefined,
+  lotNumber: row.lotNumber ?? undefined,
+  sdsUrl: row.sdsUrl ?? undefined,
   category: row.category as Product["category"],
   form: row.form as Product["form"],
   price: row.price,

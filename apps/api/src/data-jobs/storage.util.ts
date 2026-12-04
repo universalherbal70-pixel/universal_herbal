@@ -1,3 +1,5 @@
+export const FILE_UPLOAD_LIMIT = 10 * 1024 * 1024;
+
 import { join, resolve } from "node:path";
 
 export function exportDirectory(): string {

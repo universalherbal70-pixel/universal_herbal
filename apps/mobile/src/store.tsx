@@ -223,7 +223,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const probability =
         stage === "won"
           ? 100
-          : Math.min(95, currentLead!.probability + (stage === "negotiation" ? 10 : 15));
+          : Math.min(95, (currentLead!.probability ?? 0) + (stage === "negotiation" ? 10 : 15));
       const updated = await api.updateLead(id, { stage, probability });
       setState((current) => ({
         ...current,

@@ -18,6 +18,7 @@ import {
 import { customerTypeLabels, customerTypes, type CustomerStatus, type CustomerType } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -98,16 +99,18 @@ export default function CustomersPage() {
       customer.lifetimeValue,
       customer.ordersCount,
     ]);
-    downloadCsv("universal-herbal-customers.csv", header, rows);
+    downloadCsv("chemical-crm-customers.csv", header, rows);
     toast({ title: "Customers exported", description: `${customers.length} records saved as CSV.` });
   };
+
+  const pagination = usePagination(customers, JSON.stringify([search, status, type, sort]));
 
   return (
     <div className="space-y-5">
       <PageHeader
         eyebrow="Relationships"
         title="Customers"
-        description="The people and clinics who carry your herbs into the world. Keep their story close."
+        description="Manage customers, laboratories, distributors, and purchase history."
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary">
@@ -185,11 +188,8 @@ export default function CustomersPage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2.5 text-[10.5px] text-muted">
-          <span>
-            Showing <span className="font-bold text-ink">{customers.length}</span> of {state.customers.length} customers
-          </span>
-          <span className="hidden items-center gap-1 sm:flex">
+        <div className="hidden justify-end px-4 py-2.5 text-[10.5px] text-muted sm:flex">
+          <span className="flex items-center gap-1">
             Sorted by <span className="font-semibold text-ink-soft">{sort === "recent" ? "most recent" : sort === "ltv" ? "lifetime value" : sort === "orders" ? "orders" : "name"}</span>
           </span>
         </div>
@@ -224,7 +224,7 @@ export default function CustomersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {customers.map((customer) => (
+                  {pagination.items.map((customer) => (
                     <tr key={customer.id}>
                       <td>
                         <Link href={`/customers/${customer.id}`} className="flex items-center gap-3">
@@ -271,7 +271,7 @@ export default function CustomersPage() {
             </div>
 
             <div className="grid gap-2.5 p-3 md:hidden">
-              {customers.map((customer) => (
+              {pagination.items.map((customer) => (
                 <div
                   key={customer.id}
                   className="rounded-2xl border border-line/70 bg-surface p-3.5"
@@ -306,6 +306,11 @@ export default function CustomersPage() {
             </div>
           </>
         )}
+        <Pagination
+          label="Customer pages"
+          {...pagination}
+          summary={<>Showing <strong className="text-ink">{pagination.start}{pagination.start < pagination.end && <>&ndash;{pagination.end}</>}</strong> of {pagination.total} customers</>}
+        />
       </section>
 
       <div className="grid gap-3.5 md:grid-cols-2">

@@ -5,16 +5,15 @@ import Link from "next/link";
 import { customerTypeLabels, type BusinessAccount } from "@herbal/types";
 import { Building2, Globe, Plus } from "lucide-react";
 import { AccountActions } from "@/components/accounts/account-actions";
-import { CustomerActions } from "@/components/customers/customer-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { useCrm } from "@/lib/crm-store";
 import { listBusinessAccounts } from "@/lib/api";
 
 export default function AccountsPage() {
-  const { state, user } = useCrm();
+  const { user } = useCrm();
   const isAdmin = user?.role === "admin";
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>();
   const [error, setError] = useState("");
@@ -31,26 +30,9 @@ export default function AccountsPage() {
     return () => { current = false; };
   }, [reload, user?.id]);
 
-  const accounts = [
-    ...(businessAccounts ?? []).map((account) => ({
-      ...account,
-      kind: "business" as const,
-      record: account,
-      href: `/accounts/${account.id}`,
-      initials: account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join(""),
-      accent: "#2f7a54",
-      status: undefined,
-    })),
-    ...state.customers
-      .filter((customer) => customer.type !== "retail" || Boolean(customer.company?.trim()))
-      .map((customer) => ({
-        ...customer,
-        kind: "customer" as const,
-        record: customer,
-        href: `/customers/${customer.id}`,
-        name: customer.company?.trim() || customer.name,
-      })),
-  ];
+  const accounts = businessAccounts ?? [];
+
+  const pagination = usePagination(accounts);
 
   return (
     <div className="space-y-4">
@@ -89,41 +71,35 @@ export default function AccountsPage() {
                   <th scope="col" className="px-4 py-3">Account owner</th>
                   <th scope="col" className="px-4 py-3">Email</th>
                   <th scope="col" className="px-4 py-3">Type</th>
-                  <th scope="col" className="px-4 py-3">Status</th>
                   {isAdmin ? <th scope="col" className="w-px px-4 py-3">Actions</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-soft">
-                {accounts.map((customer) => (
-                  <tr key={customer.href} className="transition-colors hover:bg-mint/30 focus-within:bg-mint/30">
+                {pagination.items.map((account) => (
+                  <tr key={account.id} className="transition-colors hover:bg-mint/30 focus-within:bg-mint/30">
                     <th scope="row" className="px-4 py-3 font-semibold">
-                      <Link href={customer.href} className="inline-flex items-center gap-3 rounded-lg text-forest hover:underline">
+                      <Link href={`/accounts/${account.id}`} className="inline-flex items-center gap-3 rounded-lg text-forest hover:underline">
                         <span aria-hidden="true">
-                          <Avatar initials={customer.initials} accent={customer.accent} size="sm" />
+                          <Avatar initials={account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")} accent="#2f7a54" size="sm" />
                         </span>
-                        {customer.name}
+                        {account.name}
                       </Link>
                     </th>
-                    <td className="whitespace-nowrap px-4 py-3">{customer.phone || "—"}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{account.phone || "—"}</td>
                     <td className="px-4 py-3 [overflow-wrap:anywhere]">
-                      {customer.website && /^https?:\/\//i.test(customer.website) ? (
-                        <a href={customer.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-baseline gap-1.5 text-forest hover:underline">
+                      {account.website && /^https?:\/\//i.test(account.website) ? (
+                        <a href={account.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-baseline gap-1.5 text-forest hover:underline">
                           <Globe aria-hidden="true" className="size-3.5 shrink-0 self-center text-emerald" />
-                          <span>{customer.website.replace(/^https?:\/\//i, "")}</span>
+                          <span>{account.website.replace(/^https?:\/\//i, "")}</span>
                         </a>
                       ) : "—"}
                     </td>
-                    <td className="px-4 py-3">{customer.ownerName ?? "Unassigned"}</td>
-                    <td className="px-4 py-3 [overflow-wrap:anywhere]">{customer.email || "—"}</td>
-                    <td className="px-4 py-3">{customer.type ? customerTypeLabels[customer.type] : "—"}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{customer.status ? <StatusBadge kind="customer" value={customer.status} /> : "—"}</td>
+                    <td className="px-4 py-3">{account.ownerName ?? "Unassigned"}</td>
+                    <td className="px-4 py-3 [overflow-wrap:anywhere]">{account.email || "—"}</td>
+                    <td className="px-4 py-3">{account.type ? customerTypeLabels[account.type] : "—"}</td>
                     {isAdmin ? (
                       <td className="w-px px-4 py-3">
-                        {customer.kind === "business" ? (
-                          <AccountActions account={customer.record} compact onDeleted={() => setReload((value) => value + 1)} />
-                        ) : (
-                          <CustomerActions customer={customer.record} compact />
-                        )}
+                        <AccountActions account={account} compact onDeleted={() => setReload((value) => value + 1)} />
                       </td>
                     ) : null}
                   </tr>
@@ -131,6 +107,7 @@ export default function AccountsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination label="Account pages" {...pagination} />
         </section>
       ) : businessAccounts ? (
         <EmptyState icon={<Building2 aria-hidden="true" className="size-6" />} title="No business accounts yet" />

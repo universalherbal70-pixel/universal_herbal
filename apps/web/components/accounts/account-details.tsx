@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { currency } from "@herbal/shared";
 import { customerTypeLabels, type BusinessAccount, type BusinessAddress } from "@herbal/types";
 import { AccountActions } from "@/components/accounts/account-actions";
+import { RecordDocumentTabs } from "@/components/documents/record-document-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { getBusinessAccount } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
@@ -70,21 +71,23 @@ export function AccountDetails({ id }: { id: string }) {
   return (
     <div className="space-y-5">
       <PageHeader eyebrow="Sales / Accounts" title={account.name} actions={actions} />
-      <section className="card p-5 sm:p-6">
-        <h2 className="section-title">Account information</h2>
-        <dl className="mt-3 grid gap-x-6 md:grid-cols-2">
-          {fields.map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-line/70 py-3 text-sm">
-              <dt className="text-muted">{label}</dt>
-              <dd className="break-words text-ink">{value ?? "—"}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-      <div className="grid gap-4 md:grid-cols-2">
-        <AddressDetails title="Billing address" address={account.billingAddress} />
-        <AddressDetails title="Shipping address" address={account.shippingAddress} />
-      </div>
+      <RecordDocumentTabs record={{ kind: "company", id: account.id, name: account.name }}>
+        <section className="card p-5 sm:p-6">
+          <h2 className="section-title">Account information</h2>
+          <dl className="mt-3 grid gap-x-6 md:grid-cols-2">
+            {fields.map(([label, value]) => (
+              <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-line/70 py-3 text-sm">
+                <dt className="text-muted">{label}</dt>
+                <dd className="break-words text-ink">{value ?? "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <div className="grid gap-4 md:grid-cols-2">
+          <AddressDetails title="Billing address" address={account.billingAddress} />
+          <AddressDetails title="Shipping address" address={account.shippingAddress} />
+        </div>
+      </RecordDocumentTabs>
     </div>
   );
 }

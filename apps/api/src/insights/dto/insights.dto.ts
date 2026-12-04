@@ -1,9 +1,9 @@
 import { Type } from "class-transformer";
-import { IsArray, IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from "class-validator";
-import type { SalesActivityKind } from "@herbal/types";
+import { IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUrl, Length, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import type { CallDirection, CallOutcome, DocumentRecordKind, SalesActivityKind, SaveCallInput, SaveMeetingInput } from "@herbal/types";
 
 export const salesActivityKinds = [
-  "call-connected", "call-no-answer", "call-other", "email", "meeting", "task",
+  "call-connected", "call-no-answer", "call-other", "email", "meeting", "task", "note",
 ] as const satisfies readonly SalesActivityKind[];
 
 export class LogSalesActivityDto {
@@ -19,6 +19,15 @@ export class LogSalesActivityDto {
   @IsString()
   @MaxLength(1000)
   detail?: string;
+
+  @ValidateIf((dto: LogSalesActivityDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
+  @IsIn(["deal", "company", "contact"])
+  recordKind?: DocumentRecordKind;
+
+  @ValidateIf((dto: LogSalesActivityDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
+  @IsString()
+  @Length(1, 100)
+  recordId?: string;
 }
 
 /** Points are opaque to the API — the workspace UI owns their shape. */
@@ -70,4 +79,84 @@ export class UpdateWorkspaceSettingsDto {
   @IsOptional()
   @IsBoolean()
   orderNotifications?: boolean;
+}
+
+export class SaveMeetingDto implements SaveMeetingInput {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(140)
+  title!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  @IsISO8601({ strict: true })
+  startsAt!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  durationMinutes!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  attendeeCount?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  platform?: string;
+
+  @IsOptional()
+  @MaxLength(2000)
+  @IsUrl({ require_protocol: true, protocols: ["https", "http"], disallow_auth: true })
+  joinUrl?: string;
+
+  @IsOptional()
+  @MaxLength(2000)
+  @IsUrl({ require_protocol: true, protocols: ["https", "http"], disallow_auth: true })
+  recordingUrl?: string;
+}
+
+export class SaveCallDto implements SaveCallInput {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(140)
+  contactName!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  contactId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  company?: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  @IsISO8601({ strict: true })
+  when!: string;
+
+  @IsIn(["inbound", "outbound"])
+  direction!: CallDirection;
+
+  @IsIn(["scheduled", "connected", "voicemail", "no-answer", "demo-booked", "other"])
+  outcome!: CallOutcome;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(86400)
+  durationSeconds?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+
+  @IsOptional()
+  @MaxLength(2000)
+  @IsUrl({ require_protocol: true, protocols: ["https", "http"], disallow_auth: true })
+  recordingUrl?: string;
 }

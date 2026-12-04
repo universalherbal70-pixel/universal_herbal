@@ -1,5 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { Product } from "@herbal/types";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, type Product } from "@herbal/types";
 import { Prisma } from "@prisma/client";
 import { mapProduct } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
@@ -11,15 +11,8 @@ export interface ProductQuery extends PageQuery {
   status?: string;
 }
 
-const CATEGORY_ACCENTS: Record<string, [string, string]> = {
-  adaptogens: ["#2F7A54", "#8FC7A8"],
-  immunity: ["#C58A2C", "#F0C97A"],
-  digestive: ["#7A8F3C", "#C4D68A"],
-  "skin-hair": ["#B06A6A", "#E8B4B4"],
-  women: ["#A06B9A", "#D6AFD1"],
-  mens: ["#4E7A8A", "#A5C6D2"],
-  bulk: ["#8A7A5A", "#CFC1A3"],
-};
+const CATEGORY_ACCENTS = new Map(chemicalProductCategories.map(({ id, accent, tint }) => [id as string, [accent, tint]]));
+const defaultAccent = ["#28586e", "#acd6e2"];
 
 const SORTS = new Set(["name", "price", "stock", "soldThisMonth", "rating", "createdAt"]);
 
@@ -36,6 +29,9 @@ export class ProductsService {
             OR: [
               { name: { contains: query.search, mode: "insensitive" } },
               { botanicalName: { contains: query.search, mode: "insensitive" } },
+              { chemicalName: { contains: query.search, mode: "insensitive" } },
+              { casNumber: { contains: query.search, mode: "insensitive" } },
+              { lotNumber: { contains: query.search, mode: "insensitive" } },
               { sku: { contains: query.search, mode: "insensitive" } },
             ],
           }
@@ -64,28 +60,39 @@ export class ProductsService {
   }
 
   async create(dto: CreateProductDto): Promise<Product> {
+    if (isChemicalCategory(dto.category) ? !dto.chemicalName?.trim() : !dto.botanicalName?.trim()) {
+      throw new BadRequestException("Enter the sample identification name.");
+    }
+    if (isChemicalCategory(dto.category) && !chemicalProductForms.some((form) => form === dto.form)) {
+      throw new BadRequestException("Choose a chemical sample form.");
+    }
     try {
-      const row = await this.prisma.product.create({
-        data: {
-          ...dto,
-          status: dto.status ?? "active",
-          benefits: dto.benefits ?? [],
-          accent: CATEGORY_ACCENTS[dto.category] ?? ["#3F7D5B", "#C58A2C"],
-        },
-      });
-
-      if (row.stock > 0) {
-        await this.prisma.inventoryMovement.create({
+      const row = await this.prisma.$transaction(async (tx) => {
+        const product = await tx.product.create({
           data: {
-            productId: row.id,
-            type: "in",
-            quantity: row.stock,
-            reference: "Opening stock",
-            warehouse: row.warehouse,
-            createdBy: "API",
+            ...dto,
+            botanicalName: dto.botanicalName ?? "",
+            status: dto.status ?? "active",
+            benefits: dto.benefits ?? [],
+            accent: CATEGORY_ACCENTS.get(dto.category) ?? defaultAccent,
           },
         });
-      }
+
+        if (product.stock > 0) {
+          await tx.inventoryMovement.create({
+            data: {
+              productId: product.id,
+              type: "in",
+              quantity: product.stock,
+              reference: "Opening stock",
+              warehouse: product.warehouse,
+              createdBy: "API",
+            },
+          });
+        }
+
+        return product;
+      });
 
       return mapProduct(row);
     } catch (error) {
@@ -97,13 +104,19 @@ export class ProductsService {
   }
 
   async update(id: string, dto: UpdateProductDto): Promise<Product> {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    if (isChemicalCategory(dto.category ?? current.category) && !(dto.chemicalName ?? current.chemicalName)?.trim()) {
+      throw new BadRequestException("Enter the chemical name.");
+    }
+    if (isChemicalCategory(dto.category ?? current.category) && !chemicalProductForms.some((form) => form === (dto.form ?? current.form))) {
+      throw new BadRequestException("Choose a chemical sample form.");
+    }
     try {
       const row = await this.prisma.product.update({
         where: { id },
         data: {
           ...dto,
-          ...(dto.category ? { accent: CATEGORY_ACCENTS[dto.category] ?? undefined } : {}),
+          ...(dto.category ? { accent: CATEGORY_ACCENTS.get(dto.category) } : {}),
         },
       });
       return mapProduct(row);

@@ -28,6 +28,7 @@ model User {
 
   customers  Customer[]  @relation("CustomerOwner")
   accounts   BusinessAccount[]
+  deals      Deal[]      @relation("DealOwner")
   leads      Lead[]      @relation("LeadOwner")
   orders     Order[]     @relation("OrderOwner")
   movements  InventoryMovement[]
@@ -36,6 +37,11 @@ model User {
   notificationPreferences NotificationPreference[]
   importJobs    ImportJob[]
   exportJobs    ExportJob[]
+
+  uploadedDocuments CrmDocument[]
+  assignedTasks CrmTask[]
+  mailCampaigns MailCampaign[]
+  mailSignatures MailSignature[]
 
   @@index([role])
   @@map("users")
@@ -74,6 +80,10 @@ model Customer {
   @@index([type])
   @@index([city])
   @@index([ownerId])
+  documents CrmDocument[]
+
+  tasks CrmTask[]
+
   @@map("customers")
 }
 
@@ -106,6 +116,10 @@ model BusinessAccount {
 
   @@index([ownerId])
   @@index([parentId])
+  documents CrmDocument[]
+
+  tasks CrmTask[]
+
   @@map("business_accounts")
 }
 
@@ -119,7 +133,8 @@ model Lead {
   stage           String   @default("new")
   source          String   @default("website")
   value           Int      @default(0)
-  probability     Int      @default(20)
+  probability     Int?
+  actualCloseAt   DateTime?
   ownerId         String?
   city            String
   expectedCloseAt DateTime
@@ -135,7 +150,53 @@ model Lead {
   @@index([stage])
   @@index([source])
   @@index([ownerId])
+  tasks CrmTask[]
+
   @@map("leads")
+}
+
+model Deal {
+  id              String   @id @default(cuid())
+  name            String
+  company         String?
+  details         Json?
+  email           String
+  phone           String
+  stage           String   @default("qualified")
+  source          String   @default("website")
+  value           Int      @default(0)
+  probability     Int?
+  actualCloseAt   DateTime?
+  ownerId         String?
+  city            String
+  expectedCloseAt DateTime
+  tags            String[] @default([])
+  notes           String?
+  accent          String   @default("#3F7D5B")
+  initials        String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  owner User? @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([stage])
+  @@index([source])
+  @@index([ownerId])
+  documents CrmDocument[]
+
+  tasks CrmTask[]
+
+  @@map("deals")
+}
+
+model SalesForecastTarget {
+  period      String
+  periodStart String
+  ownerId     String
+  amount      Int
+
+  @@id([period, periodStart, ownerId])
+  @@map("sales_forecast_targets")
 }
 
 model Product {
@@ -143,6 +204,11 @@ model Product {
   sku           String   @unique
   name          String
   botanicalName String
+  chemicalName String?
+  casNumber String?
+  grade String?
+  lotNumber String?
+  sdsUrl String?
   category      String
   form          String
   price         Int
@@ -266,11 +332,24 @@ model Activity {
   actorId   String?
   href      String?
   createdAt DateTime @default(now())
+  meetingStartsAt DateTime?
+  meetingDetails Json?
+  callAt DateTime?
+  callDetails Json?
+  emailDetails Json?
+  emailFolder String?
+  emailStarred Boolean @default(false)
+  emailRead Boolean @default(false)
+  emailArchived Boolean @default(false)
+  emailTrashed Boolean @default(false)
 
   actorUser User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([kind])
   @@index([createdAt])
+  @@index([meetingStartsAt])
+  @@index([callAt])
+  @@index([actorId, kind, createdAt])
   @@map("activities")
 }
 
@@ -364,4 +443,135 @@ model ExportJob {
 
   @@index([userId, createdAt])
   @@map("export_jobs")
+}
+
+model CrmDocument {
+  id          String          @id @default(uuid())
+  name        String
+  category    String
+  mimeType    String
+  size        Int
+  template    Boolean         @default(false)
+  uploadedById String?
+  dealId      String?
+  companyId   String?
+  contactId   String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  uploadedBy User?            @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  deal       Deal?            @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  company    BusinessAccount? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact    Customer?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([template, updatedAt])
+  @@index([dealId])
+  @@index([companyId])
+  @@index([contactId])
+  @@map("crm_documents")
+}
+
+model CrmTask {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @default("")
+  assigneeId  String?
+  priority    String   @default("medium")
+  status      String   @default("todo")
+  dueDate     String?
+  dueAt       DateTime?
+  completedAt DateTime?
+  leadId      String?
+  dealId      String?
+  contactId   String?
+  companyId   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  assignee User?            @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  deal     Deal?            @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  lead     Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  contact  Customer?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company  BusinessAccount? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([assigneeId, status])
+  @@index([dealId])
+  @@index([leadId])
+  @@index([contactId])
+  @@index([companyId])
+  @@map("crm_tasks")
+}
+
+model MailCampaign {
+  id          String   @id @default(cuid())
+  ownerId     String
+  subject     String
+  subjectB    String?
+  body        String
+  personalize Boolean  @default(true)
+  trackEngagement Boolean @default(false)
+  recipientKeys String[]
+  senderName  String
+  signatureId String?
+  signatureText String?
+  status      String   @default("draft")
+  scheduledAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  deliveries MailDelivery[]
+  @@index([ownerId, updatedAt])
+  @@map("mail_campaigns")
+}
+
+model MailDelivery {
+  id          String   @id @default(cuid())
+  campaignId  String
+  address     String
+  name        String
+  company     String?
+  recordHref  String?
+  trackingToken String? @unique
+  trackingLinks String[] @default([])
+  sentSubject String?
+  sentAt DateTime?
+  status      String   @default("pending")
+
+  campaign MailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  events MailTrackingEvent[]
+  @@unique([campaignId, address])
+  @@index([address, sentAt])
+  @@map("mail_deliveries")
+}
+
+model MailTrackingEvent {
+  id         String   @id @default(cuid())
+  deliveryId String
+  kind       String
+  eventKey   String   @default("")
+  createdAt  DateTime @default(now())
+
+  delivery MailDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@unique([deliveryId, kind, eventKey])
+  @@index([createdAt])
+  @@map("mail_tracking_events")
+}
+
+model MailSignature {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  body      String
+  linkLabel String?
+  linkUrl   String?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@map("mail_signatures")
 }

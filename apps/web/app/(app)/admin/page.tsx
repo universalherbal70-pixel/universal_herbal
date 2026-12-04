@@ -3,11 +3,14 @@
 import { redirect } from "next/navigation";
 import { WorkspaceDashboard } from "@/components/dashboard/workspace-dashboard";
 import { useCrm } from "@/lib/crm-store";
+import { useHasHydrated } from "@/lib/use-has-hydrated";
 
 export default function AdminPage() {
   const { hydrated, user } = useCrm();
 
-  if (!hydrated) {
+  const hasHydrated = useHasHydrated();
+
+  if (!hasHydrated || !hydrated) {
     return <p role="status" className="text-sm text-muted">Checking access...</p>;
   }
 

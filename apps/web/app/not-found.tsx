@@ -1,7 +1,7 @@
 
 
 import Link from "next/link";
-import { ArrowLeft, Leaf, Sprout } from "lucide-react";
+import { ArrowLeft, FlaskConical, SearchX } from "lucide-react";
 
 export default function NotFound() {
   return (
@@ -13,28 +13,27 @@ export default function NotFound() {
       </div>
 
       <div className="relative flex size-16 items-center justify-center rounded-[22px] bg-forest text-gold shadow-[0_20px_50px_-24px_rgba(8,39,29,0.8)]">
-        <Sprout className="size-8" />
+        <SearchX className="size-8" />
       </div>
       <p className="relative mt-6 text-[10.5px] font-bold uppercase tracking-[0.24em] text-muted">
-        A path less travelled
+        Page not found
       </p>
       <h1 className="display relative mt-2 text-[56px] leading-none text-ink sm:text-[72px]">
         404
       </h1>
       <p className="relative mt-3 max-w-md text-[13px] leading-relaxed text-muted">
-        This corner of the garden has not been planted yet. The page may have moved, or the
-        link may have wandered off the path.
+        The page may have moved or the link may be out of date.
       </p>
       <div className="relative mt-6 flex flex-wrap items-center justify-center gap-2">
         <Link href="/dashboard" className="btn-primary">
-          <Leaf className="size-3.5" /> Back to the workspace
+          <FlaskConical className="size-3.5" /> Back to the workspace
         </Link>
         <Link href="/login" className="btn-secondary">
           <ArrowLeft className="size-3.5" /> Sign in
         </Link>
       </div>
       <p className="relative mt-10 text-[10px] text-muted/70">
-        Universal Herbal CRM · Goodness, grown &amp; given.
+        Chemical Sample CRM
       </p>
     </div>
   );

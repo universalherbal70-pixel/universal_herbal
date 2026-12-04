@@ -11,7 +11,7 @@ import {
   Leaf,
   MapPin,
   Sparkles,
-  Sprout,
+  ChartNoAxesCombined,
   TrendingDown,
   TrendingUp,
   Users,
@@ -94,7 +94,7 @@ export default function ReportsPage() {
       ? {
           title: `${summary.lowStock} ${summary.lowStock === 1 ? "product needs" : "products need"} attention`,
           detail: "Review stock health before the next fulfilment cycle.",
-          icon: <Sprout className="size-3.5" />,
+          icon: <ChartNoAxesCombined className="size-3.5" />,
           tone: "bg-gold-soft/60 text-amber-800",
         }
       : null,
@@ -102,7 +102,7 @@ export default function ReportsPage() {
 
   const exportReport = () => {
     downloadCsv(
-      "universal-herbal-report.csv",
+      "chemical-crm-report.csv",
       ["Category", "Revenue", "Units"],
       categorySales.map((item) => [item.category, item.revenue, item.units]),
     );
@@ -114,7 +114,7 @@ export default function ReportsPage() {
       <PageHeader
         eyebrow="Insight"
         title="Reports & Analytics"
-        description="The quiet patterns behind the shop — where revenue grows, who returns, and what the herbs are telling you."
+        description="Review sample sales, customer activity, and revenue by category."
         actions={
           <>
             <Tabs

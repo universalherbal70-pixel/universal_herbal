@@ -38,6 +38,7 @@ export type { AddCustomerInput, AddLeadInput, AddOrderInput, WorkspaceSettings }
 interface CrmState {
   customers: Customer[];
   leads: Lead[];
+  deals: Lead[];
   orders: Order[];
   products: Product[];
   movements: InventoryMovement[];
@@ -57,9 +58,10 @@ interface CrmContextValue {
   addCustomer: (input: AddCustomerInput) => Promise<Customer>;
   updateCustomer: (id: string, patch: Partial<AddCustomerInput>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
+  updateCustomerCompany: (currentName: string, name: string | null) => Promise<void>;
   addLead: (input: AddLeadInput) => Promise<Lead>;
   moveLead: (id: string, stage: Lead["stage"]) => Promise<void>;
-  updateLead: (id: string, patch: Partial<Lead>) => Promise<void>;
+  updateLead: (id: string, patch: Partial<Lead>) => Promise<Lead>;
   deleteLead: (id: string) => Promise<void>;
   addOrder: (input: AddOrderInput) => Promise<Order>;
   editOrder: (id: string, patch: api.OrderChanges) => Promise<void>;
@@ -80,6 +82,7 @@ interface CrmContextValue {
 const initialState: CrmState = {
   customers: [],
   leads: [],
+  deals: [],
   orders: [],
   products: [],
   movements: [],
@@ -109,10 +112,11 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const booted = useRef(false);
 
   const loadWorkspace = useCallback(async () => {
-    const [customers, leads, orders, products, movements, insights, settings, metrics] =
+    const [customers, leads, deals, orders, products, movements, insights, settings, metrics] =
       await Promise.all([
         api.listCustomers(),
         api.listLeads(),
+        api.listDeals(),
         api.listOrders(),
         api.listProducts(),
         api.listMovements(),
@@ -125,6 +129,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       ...current,
       customers: customers.data ?? [],
       leads: leads.data ?? [],
+      deals: deals.data ?? [],
       orders: orders.data ?? [],
       products: products.data ?? [],
       movements: movements.data ?? [],
@@ -205,6 +210,21 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     [guard, loadWorkspace, run],
   );
 
+  const updateCustomerCompany = useCallback(
+    (currentName: string, name: string | null) =>
+      run(async () => {
+        const updated = await api.updateCustomerCompany(currentName, name);
+        const ids = new Set(updated.ids);
+        setState((current) => ({
+          ...current,
+          customers: current.customers.map((customer) =>
+            ids.has(customer.id) ? { ...customer, company: updated.name ?? undefined } : customer,
+          ),
+        }));
+      }),
+    [run],
+  );
+
   const deleteCustomer = useCallback(
     (id: string) =>
       run(async () => {
@@ -240,6 +260,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         const lead = await api.updateLead(id, patch);
         setState((current) => ({ ...current, leads: upsert(current.leads, lead) }));
         if (patch.ownerId !== undefined) await guard(loadWorkspace);
+        return lead;
       }),
     [guard, loadWorkspace, run],
   );
@@ -424,6 +445,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       refresh: bootstrap,
       addCustomer,
       updateCustomer,
+      updateCustomerCompany,
       deleteCustomer,
       addLead,
       moveLead,
@@ -467,6 +489,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       saveMetric,
       state,
       updateCustomer,
+      updateCustomerCompany,
       updateLead,
       updateOrderStatus,
       updateProduct,

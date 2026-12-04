@@ -131,7 +131,7 @@ function OrdersPageContent() {
       order.total,
       order.createdAt,
     ]);
-    downloadCsv("universal-herbal-orders.csv", header, rows);
+    downloadCsv("chemical-sample-orders.csv", header, rows);
     toast({ title: "Orders exported", description: `${orders.length} records saved as CSV.` });
   };
 

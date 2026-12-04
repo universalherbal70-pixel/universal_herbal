@@ -31,7 +31,7 @@ export function CreateLeadForm() {
   const { toast } = useToast();
   const router = useRouter();
   const stage = useSearchParams().get("stage") ?? "new";
-  const defaultStage = Object.hasOwn(leadStageLabels, stage) ? stage as LeadStage : "new";
+  const selectedStage = Object.hasOwn(leadStageLabels, stage) ? stage as LeadStage : "new";
   const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -114,7 +114,11 @@ export function CreateLeadForm() {
     setSaving(true);
     setError("");
     try {
-      const lead = await addLead({ ...parsed.data, ownerId: optional("ownerId"), details });
+      const lead = await addLead({
+        ...parsed.data,
+        ownerId: optional("ownerId"),
+        details,
+      });
       toast({ title: "Lead created successfully", description: lead.name, tone: "success" });
       router.replace("/leads");
     } catch (caught) {
@@ -141,7 +145,7 @@ export function CreateLeadForm() {
       }}
     >
       <div className="flex items-start gap-3">
-        <Link href="/leads" aria-label="Back to Leads" title="Back to Leads" className="icon-btn mt-0.5 shrink-0">
+        <Link href="/leads" aria-label="Back to Leads" className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
         <PageHeader eyebrow="Sales / Leads" title="Create Lead" />
@@ -174,7 +178,7 @@ export function CreateLeadForm() {
           <Field label="Lead source" error={errors.source}><select name="source" className="select" defaultValue="unknown">
             {Object.entries(leadSourceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></Field>
-          <Field label="Lead status" error={errors.stage}><select name="stage" className="select" defaultValue={defaultStage}>
+          <Field label="Lead status" error={errors.stage}><select name="stage" className="select" defaultValue={selectedStage}>
             {Object.entries(leadStageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></Field>
           <Field label="Industry" error={errors.industry}><select name="industry" className="select"><option value="">None</option>{industries.map((label) => <option key={label}>{label}</option>)}</select></Field>

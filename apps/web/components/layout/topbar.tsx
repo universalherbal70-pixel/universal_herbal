@@ -16,6 +16,7 @@ import {
 import type { Notification } from "@herbal/types";
 import { navigation } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
+import { useHasHydrated } from "@/lib/use-has-hydrated";
 import {
   listNotifications,
   logoutWithApi,
@@ -24,7 +25,7 @@ import {
 } from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
 import { Avatar } from "@/components/ui/avatar";
-import { LeafMark } from "@/components/icons";
+import { SampleMark } from "@/components/icons";
 import { cn, formatOptionalDateTime } from "@/lib/utils";
 
 interface TopbarProps {
@@ -35,7 +36,8 @@ interface TopbarProps {
 export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user: account } = useCrm();
+  const { user } = useCrm();
+  const account = useHasHydrated() ? user : null;
   const { toast } = useToast();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
@@ -127,7 +129,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
 
   const signOut = async () => {
     await logoutWithApi();
-    toast({ title: "Signed out", description: "See you at harvest time.", tone: "info" });
+    toast({ title: "Signed out", tone: "info" });
     window.location.assign(new URL("/login", window.location.origin));
   };
 
@@ -145,7 +147,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
 
         <Link href={account?.role === "admin" ? "/admin" : "/dashboard"} className="app-mobile-logo flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-[10px] bg-forest text-gold">
-            <LeafMark className="size-5" />
+            <SampleMark className="size-5" />
           </span>
         </Link>
 

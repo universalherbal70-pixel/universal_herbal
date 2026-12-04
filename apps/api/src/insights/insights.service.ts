@@ -1,11 +1,16 @@
-import { BadRequestException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { chemicalProductCategories, isChemicalCategory } from "@herbal/types";
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import type { Activity, WorkspaceSetting } from "@prisma/client";
 import type {
+  CallDetails,
   CategorySales,
   ChartPoint,
+  DocumentLink,
+  DocumentRecordKind,
   InsightsSummary,
   Kpi,
   MetricKey,
+  MeetingDetails,
   MonthlyTarget,
   RegionSales,
   SalesActivityEntry,
@@ -21,15 +26,34 @@ import { MetricModel } from "../mongo/metric.model";
 import { MongoService } from "../mongo/mongo.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
-import { salesActivityKinds, type LogSalesActivityDto, type UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { salesActivityKinds, type LogSalesActivityDto, type SaveCallDto, type SaveMeetingDto, type UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 
 const METRIC_KEYS: MetricKey[] = ["weeklyRevenue", "monthlyTargets", "customerGrowth"];
 const WORKSPACE_SETTINGS_ID = "workspace";
 const NEUTRAL_ACCENT = "#C9C2B2";
 const SALES_ACTIVITY_PREFIX = "sales-activity:";
-const salesActivityDbKinds = salesActivityKinds.map((kind) => SALES_ACTIVITY_PREFIX + kind);
+const scheduledCallKind = SALES_ACTIVITY_PREFIX + "call-scheduled";
+const salesActivityDbKinds = [...salesActivityKinds.map((kind) => SALES_ACTIVITY_PREFIX + kind), scheduledCallKind];
+const callKinds = salesActivityDbKinds.filter((kind) => kind.startsWith(SALES_ACTIVITY_PREFIX + "call-"));
+const callKindByOutcome = {
+  scheduled: "call-scheduled",
+  connected: "call-connected",
+  "demo-booked": "call-connected",
+  "no-answer": "call-no-answer",
+  voicemail: "call-other",
+  other: "call-other",
+} as const;
 
-function mapSalesActivity(row: Activity): SalesActivityEntry {
+const meetingKind = SALES_ACTIVITY_PREFIX + "meeting";
+const salesRecordPaths = { deal: "deals", company: "accounts", contact: "customers" } as const;
+
+function mapSalesActivity(row: Activity, link?: DocumentLink): SalesActivityEntry {
+  const meeting = row.meetingStartsAt && row.meetingDetails
+    ? { ...(row.meetingDetails as Omit<MeetingDetails, "startsAt">), startsAt: row.meetingStartsAt.toISOString() }
+    : undefined;
+  const call = row.callAt && row.callDetails
+    ? { ...(row.callDetails as Omit<CallDetails, "when">), when: row.callAt.toISOString() }
+    : undefined;
   return {
     id: row.id,
     kind: row.kind.slice(SALES_ACTIVITY_PREFIX.length) as SalesActivityKind,
@@ -38,6 +62,9 @@ function mapSalesActivity(row: Activity): SalesActivityEntry {
     actor: row.actor,
     actorId: row.actorId ?? "",
     createdAt: row.createdAt.toISOString(),
+    meeting,
+    call,
+    link,
   };
 }
 
@@ -54,15 +81,10 @@ const EMPTY_SETTINGS: WorkspaceSettings = {
   orderNotifications: false,
 };
 
-const CATEGORY_META: Record<string, { label: string; accent: string }> = {
-  adaptogens: { label: "Adaptogens", accent: "#3F7D5B" },
-  immunity: { label: "Immunity", accent: "#D9A441" },
-  digestive: { label: "Digestive", accent: "#7A8F3C" },
-  "skin-hair": { label: "Skin & Hair", accent: "#B06A6A" },
-  women: { label: "Women's Care", accent: "#A06B9A" },
-  mens: { label: "Men's Care", accent: "#4E7A8A" },
-  bulk: { label: "Bulk / Trade", accent: "#8A7A5A" },
-};
+const CATEGORY_META = new Map<string, { label: string; accent: string }>(
+  chemicalProductCategories.map(({ id, label, accent }) => [id, { label, accent }]),
+);
+CATEGORY_META.set("legacy", { label: "Legacy Catalogue", accent: "#7d889b" });
 
 const STATE_REGION: Record<string, string> = {
   Maharashtra: "West India",
@@ -266,13 +288,13 @@ export class InsightsService {
       this.monthRevenue(0),
       this.monthRevenue(-1),
       this.prisma.customer.count({ where: { status: { in: ["active", "vip", "new"] } } }),
-      this.prisma.lead.aggregate({
+      this.prisma.deal.aggregate({
         where: { stage: { notIn: ["won", "lost"] } },
         _sum: { value: true },
         _count: { _all: true },
       }),
-      this.prisma.lead.count({ where: { stage: "won" } }),
-      this.prisma.lead.count({ where: { stage: "lost" } }),
+      this.prisma.deal.count({ where: { stage: "won" } }),
+      this.prisma.deal.count({ where: { stage: "lost" } }),
       this.prisma.order.count({ where: { status: { in: ["pending", "confirmed", "packed"] } } }),
       this.prisma.product.count({
         where: { status: "active", stock: { lte: this.prisma.product.fields.reorderLevel } },
@@ -382,7 +404,7 @@ export class InsightsService {
 
     const totals = new Map<string, { revenue: number; units: number }>();
     for (const item of items) {
-      const category = item.product.category;
+      const category = isChemicalCategory(item.product.category) ? item.product.category : "legacy";
       const entry = totals.get(category) ?? { revenue: 0, units: 0 };
       entry.revenue += item.unitPrice * item.quantity;
       entry.units += item.quantity;
@@ -391,7 +413,7 @@ export class InsightsService {
 
     return Array.from(totals.entries())
       .map(([id, total]) => {
-        const meta = CATEGORY_META[id];
+        const meta = CATEGORY_META.get(id);
         return {
           category: meta?.label ?? id,
           revenue: total.revenue,
@@ -425,22 +447,137 @@ export class InsightsService {
       .sort((a, b) => b.revenue - a.revenue);
   }
 
-  async salesActivity(userId: string) {
+  async salesActivity(userId: string, history = false) {
     const team = await this.users.visibleTeam(userId);
     const now = new Date();
     const since = new Date(now.getTime() - 30 * 86_400_000);
     const rows = await this.prisma.activity.findMany({
       where: {
-        kind: { in: salesActivityDbKinds },
+        kind: { in: history ? salesActivityDbKinds : salesActivityDbKinds.filter((kind) => kind !== SALES_ACTIVITY_PREFIX + "note" && kind !== scheduledCallKind) },
         actorId: { in: team.map(({ id }) => id) },
-        createdAt: { gte: since, lte: now },
+        ...(history ? { createdAt: { lte: now } } : {
+          OR: [
+            { meetingStartsAt: null, callAt: null, createdAt: { gte: since, lte: now } },
+            { meetingStartsAt: { gte: since, lte: now } },
+            { callAt: { gte: since, lte: now } },
+          ],
+        }),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    return { entries: rows.map(mapSalesActivity), now: now.toISOString() };
+    const links = await this.salesRecordLinks(rows);
+    return { entries: rows.map((row) => mapSalesActivity(row, links.get(row.href ?? ""))), now: now.toISOString() };
+  }
+
+  async meetings(userId: string) {
+    const team = await this.users.visibleTeam(userId);
+    const rows = await this.prisma.activity.findMany({
+      where: { kind: meetingKind, actorId: { in: team.map(({ id }) => id) } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return rows.map((row) => mapSalesActivity(row));
+  }
+
+  async saveMeeting(user: SessionUser, dto: SaveMeetingDto, id?: string) {
+    const { title, startsAt, durationMinutes, attendeeCount, platform, joinUrl, recordingUrl } = dto;
+    const data = {
+      title: title.trim(),
+      meetingStartsAt: new Date(startsAt),
+      meetingDetails: {
+        durationMinutes,
+        ...(attendeeCount != null ? { attendeeCount } : {}),
+        ...(platform?.trim() ? { platform: platform.trim() } : {}),
+        ...(joinUrl ? { joinUrl } : {}),
+        ...(recordingUrl ? { recordingUrl } : {}),
+      },
+    };
+    if (id) {
+      const team = await this.users.visibleTeam(user.id);
+      const where = { id, kind: meetingKind, actorId: { in: team.map(({ id }) => id) } };
+      const [row] = await this.prisma.activity.updateManyAndReturn({ where, data });
+      if (!row) throw new NotFoundException("Meeting not found.");
+      return mapSalesActivity(row);
+    }
+    const row = await this.prisma.activity.create({
+      data: { ...data, kind: meetingKind, detail: "", actorId: user.id, actor: user.name },
+    });
+    return mapSalesActivity(row);
+  }
+
+  async calls(userId: string) {
+    const team = await this.users.visibleTeam(userId);
+    const rows = await this.prisma.activity.findMany({
+      where: { kind: { in: callKinds }, actorId: { in: team.map(({ id }) => id) } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const links = await this.salesRecordLinks(rows);
+    return rows.map((row) => mapSalesActivity(row, links.get(row.href ?? "")));
+  }
+
+  async saveCall(user: SessionUser, dto: SaveCallDto, id?: string) {
+    const { contactName, company, contactId, direction, outcome, when, durationSeconds, recordingUrl, notes } = dto;
+    const callAt = new Date(when);
+    if (outcome !== "scheduled" && callAt.getTime() > Date.now()) {
+      throw new BadRequestException("Choose a past or current time for a logged call.");
+    }
+    if (outcome === "scheduled" && !id && callAt.getTime() <= Date.now()) {
+      throw new BadRequestException("Choose a future time for a scheduled call.");
+    }
+    const href = contactId ? `/${salesRecordPaths.contact}/${contactId}` : contactId === null ? null : undefined;
+    const link = href ? (await this.salesRecordLinks([{ href }])).get(href) : undefined;
+    if (href && !link) throw new NotFoundException("Linked contact not found.");
+    const data = {
+      kind: SALES_ACTIVITY_PREFIX + callKindByOutcome[outcome],
+      title: contactName.trim(),
+      detail: notes?.trim() ?? "",
+      href,
+      callAt,
+      callDetails: {
+        contactName: contactName.trim(),
+        direction, outcome,
+        ...(company?.trim() ? { company: company.trim() } : {}),
+        ...(outcome !== "scheduled" && durationSeconds != null ? { durationSeconds } : {}),
+        ...(outcome !== "scheduled" && recordingUrl ? { recordingUrl } : {}),
+      },
+    };
+    if (id) {
+      const team = await this.users.visibleTeam(user.id);
+      const where = { id, kind: { in: callKinds }, actorId: { in: team.map(({ id }) => id) } };
+      const [row] = await this.prisma.activity.updateManyAndReturn({ where, data });
+      if (!row) throw new NotFoundException("Call not found.");
+      const related = link ?? (row.href ? (await this.salesRecordLinks([{ href: row.href }])).get(row.href) : undefined);
+      return mapSalesActivity(row, related);
+    }
+    const row = await this.prisma.activity.create({ data: { ...data, actorId: user.id, actor: user.name } });
+    return mapSalesActivity(row, link);
+  }
+
+  private async salesRecordLinks(rows: { href: string | null }[]) {
+    const ids = (kind: DocumentRecordKind) => {
+      const prefix = `/${salesRecordPaths[kind]}/`;
+      return [...new Set(rows.flatMap(({ href }) => href?.startsWith(prefix) ? [href.slice(prefix.length)] : []))];
+    };
+    const dealIds = ids("deal");
+    const companyIds = ids("company");
+    const contactIds = ids("contact");
+    const select = { id: true, name: true };
+    const [deals, companies, contacts] = await Promise.all([
+      dealIds.length ? this.prisma.deal.findMany({ where: { id: { in: dealIds } }, select: { ...select, company: true, details: true } }) : [],
+      companyIds.length ? this.prisma.businessAccount.findMany({ where: { id: { in: companyIds } }, select }) : [],
+      contactIds.length ? this.prisma.customer.findMany({ where: { id: { in: contactIds } }, select }) : [],
+    ]);
+    const results: DocumentLink[] = [
+      ...deals.map((deal) => ({ kind: "deal" as const, id: deal.id, name: (deal.details as { deal?: unknown } | null)?.deal ? deal.name : deal.company?.trim() || deal.name })),
+      ...companies.map((company) => ({ kind: "company" as const, ...company })),
+      ...contacts.map((contact) => ({ kind: "contact" as const, ...contact })),
+    ];
+    return new Map(results.map((record) => [`/${salesRecordPaths[record.kind]}/${record.id}`, record]));
   }
 
   async logSalesActivity(user: SessionUser, dto: LogSalesActivityDto) {
+    const href = dto.recordKind && dto.recordId ? `/${salesRecordPaths[dto.recordKind]}/${dto.recordId}` : null;
+    const link = href ? (await this.salesRecordLinks([{ href }])).get(href) : undefined;
+    if (href && !link) throw new NotFoundException("Linked record not found.");
     const row = await this.prisma.activity.create({
       data: {
         kind: SALES_ACTIVITY_PREFIX + dto.kind,
@@ -448,9 +585,10 @@ export class InsightsService {
         detail: dto.detail?.trim() ?? "",
         actorId: user.id,
         actor: user.name,
+        href,
       },
     });
-    return mapSalesActivity(row);
+    return mapSalesActivity(row, link);
   }
 
   async activity(limit = 10) {
@@ -462,7 +600,7 @@ export class InsightsService {
 
     while (activities.length < count) {
       const rows = await this.prisma.activity.findMany({
-        where: { kind: { notIn: salesActivityDbKinds } },
+        where: { kind: { notIn: [...salesActivityDbKinds, "crm-email"] } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: batchSize,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

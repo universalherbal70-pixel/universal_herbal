@@ -1,20 +1,17 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowUpRight,
-  CalendarDays,
+  Download,
   Globe2,
-  GripVertical,
   Instagram,
   Mail,
   MessageCircle,
   PhoneCall,
   Plus,
-  Search,
   ShoppingBag,
   Sparkles,
   Store,
@@ -27,13 +24,16 @@ import type { Lead, LeadSource, LeadStage } from "@herbal/types";
 import { currency, formatDate as formatDateValue, leadStageLabels } from "@herbal/shared";
 import { leadStages } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
+import { PipelineBoard, PipelineCard } from "@/components/ui/pipeline-board";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { SummaryCards } from "@/components/ui/summary-cards";
 import { PageHeader } from "@/components/ui/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AddLeadModal } from "@/components/leads/add-lead-modal";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
+import { cn, downloadCsv } from "@/lib/utils";
 import { leadSourceLabels } from "@/lib/lead-sources";
 
 const boardStages: Array<{ id: LeadStage; label: string; accent: string }> = [
@@ -66,7 +66,7 @@ function LeadsBoard() {
   const source = requestedSource && Object.hasOwn(leadSourceLabels, requestedSource)
     ? requestedSource
     : "all";
-  const { state, user, moveLead, updateLead, deleteLead } = useCrm();
+  const { state, hydrated, user, updateLead, deleteLead } = useCrm();
   const isAdmin = user?.role === "admin";
   const team = state.insights.team;
   const { toast } = useToast();
@@ -77,8 +77,8 @@ function LeadsBoard() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [overStage, setOverStage] = useState<LeadStage | null>(null);
+  const pendingMoves = useRef(new Set<string>());
+  const [moving, setMoving] = useState<string[]>([]);
   const [note, setNote] = useState("");
 
   const setSource = (value: string) => {
@@ -105,10 +105,33 @@ function LeadsBoard() {
     });
   }, [state.leads, search, source, owner]);
 
+  function exportLeads() {
+    const spreadsheetText = (value?: string | null) =>
+      value && /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
+
+    downloadCsv(
+      "chemical-crm-leads.csv",
+      ["Name", "Company", "Email", "Phone", "City", "Source", "Stage", "Owner", "Value", "Win probability (%)", "Expected close date"],
+      filtered.map((lead) => [
+        spreadsheetText(lead.name),
+        spreadsheetText(lead.company),
+        spreadsheetText(lead.email),
+        spreadsheetText(lead.phone),
+        spreadsheetText(lead.city),
+        lead.source ? leadSourceLabels[lead.source] : undefined,
+        leadStageLabels[lead.stage],
+        spreadsheetText(team.find((member) => member.id === lead.ownerId)?.name ?? lead.ownerName),
+        lead.value,
+        lead.probability,
+        lead.expectedCloseAt,
+      ]),
+    );
+  }
+
   const stats = useMemo(() => {
     const open = state.leads.filter((lead) => !["won", "lost"].includes(lead.stage));
     const openValue = open.reduce((sum, lead) => sum + lead.value, 0);
-    const weighted = open.reduce((sum, lead) => sum + (lead.value * lead.probability) / 100, 0);
+    const weighted = open.reduce((sum, lead) => sum + (lead.value * (lead.probability ?? 0)) / 100, 0);
     const won = state.leads.filter((lead) => lead.stage === "won");
     const lost = state.leads.filter((lead) => lead.stage === "lost");
     const winRate = won.length + lost.length > 0 ? (won.length / (won.length + lost.length)) * 100 : 0;
@@ -118,36 +141,26 @@ function LeadsBoard() {
   const topForecast = useMemo(
     () =>
       [...state.leads]
-        .filter((lead) => !["won", "lost"].includes(lead.stage))
-        .sort((a, b) => b.probability - a.probability || b.value - a.value)[0],
+        .filter((lead) => !["won", "lost"].includes(lead.stage) && lead.probability != null)
+        .sort((a, b) => (b.probability ?? 0) - (a.probability ?? 0) || b.value - a.value)[0],
     [state.leads],
   );
 
-  const handleDrop = (stage: LeadStage) => {
-    if (!dragging) return;
-    const lead = state.leads.find((item) => item.id === dragging);
-    moveLead(dragging, stage);
-    setDragging(null);
-    setOverStage(null);
-    if (lead && lead.stage !== stage) {
-      toast({
-        title: `Moved to ${leadStageLabels[stage]}`,
-        description: `${lead.name} is now ${stage === "won" ? "a happy customer" : `in ${leadStageLabels[stage].toLowerCase()}`}.`,
-        tone: stage === "lost" ? "info" : "success",
-      });
-    }
-  };
-
-  const moveSelected = async (stage: LeadStage) => {
-    if (!selected) return;
+  async function changeStage(lead: Lead, stage: LeadStage) {
+    if (lead.stage === stage || pendingMoves.current.has(lead.id)) return;
+    pendingMoves.current.add(lead.id);
+    setMoving((current) => [...current, lead.id]);
     try {
-      await updateLead(selected.id, { stage });
-      setSelected((current) => current?.id === selected.id ? { ...current, stage } : current);
-      toast({ title: `Moved to ${leadStageLabels[stage]}`, description: selected.name });
+      await updateLead(lead.id, { stage });
+      setSelected((current) => current?.id === lead.id ? { ...current, stage } : current);
+      toast({ title: `Moved to ${leadStageLabels[stage]}`, description: lead.name });
     } catch (caught) {
       toast({ title: "Could not move lead", description: caught instanceof Error ? caught.message : undefined, tone: "error" });
+    } finally {
+      pendingMoves.current.delete(lead.id);
+      setMoving((current) => current.filter((id) => id !== lead.id));
     }
-  };
+  }
 
   const addNote = async () => {
     if (!selected || !note.trim()) return;
@@ -187,8 +200,8 @@ function LeadsBoard() {
         description="A living pipeline of people who might grow with you. Drag a card, or open it for the full story."
         actions={
           <>
-            <button type="button" className="btn-secondary hidden sm:inline-flex" onClick={() => toast({ title: "Pipeline exported", description: "A snapshot of all opportunities is ready.", tone: "info" })}>
-              <ArrowUpRight className="size-3.5" /> Export pipeline
+            <button type="button" className="btn-secondary" onClick={exportLeads} disabled={!hydrated || !filtered.length}>
+              <Download aria-hidden="true" className="size-3.5" /> Export
             </button>
             <Link href="/leads/new" className="btn-primary">
               <Plus className="size-3.5" /> Add lead
@@ -197,203 +210,88 @@ function LeadsBoard() {
         }
       />
 
-      <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
-        {[
-          { label: "Open pipeline", value: currency(stats.openValue, true), hint: `${stats.open} active opportunities`, icon: <Target className="size-4" />, accent: "#2f7a54" },
-          { label: "Weighted forecast", value: currency(stats.weighted, true), hint: "Based on probability", icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
-          { label: "Won this quarter", value: currency(stats.wonValue, true), hint: "Closed-won value", icon: <Sparkles className="size-4" />, accent: "#4e7a8a" },
-          { label: "Win rate", value: `${stats.winRate.toFixed(0)}%`, hint: "Won vs. lost deals", icon: <ArrowUpRight className="size-4" />, accent: "#8a6bbe" },
-        ].map((stat, index) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: index * 0.05 }}
-            className="card p-4"
+      <SummaryCards className="xl:grid-cols-5" stats={[
+        { label: "Total leads", value: hydrated ? state.leads.length.toLocaleString() : "—", hint: "Includes open, won and lost leads", icon: <Users className="size-4" />, accent: "#2f7a54" },
+        { label: "Open pipeline", value: currency(stats.openValue, true), hint: `${stats.open} open leads`, icon: <Target className="size-4" />, accent: "#2f7a54" },
+        { label: "Weighted forecast", value: currency(stats.weighted, true), hint: "Based on probability", icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
+        { label: "Won this quarter", value: currency(stats.wonValue, true), hint: "Closed-won value", icon: <Sparkles className="size-4" />, accent: "#4e7a8a" },
+        { label: "Win rate", value: `${stats.winRate.toFixed(0)}%`, hint: "Won vs. lost deals", icon: <ArrowUpRight className="size-4" />, accent: "#8a6bbe" },
+      ]} />
+
+      <SearchFilters search={search} onSearch={setSearch} label="Search leads" placeholder="Search leads, companies or tags">
+        <select aria-label="Lead source" value={source} onChange={(event) => setSource(event.target.value)} className="select w-auto py-2 text-[11.5px]">
+          <option value="all">All sources</option>
+          {Object.entries(leadSourceLabels).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select aria-label="Lead owner" value={owner} onChange={(event) => setOwner(event.target.value)} className="select w-auto py-2 text-[11.5px]">
+          <option value="all">All owners</option>
+          {team.map((member) => (
+            <option key={member.id} value={member.id}>
+              {member.name}
+            </option>
+          ))}
+        </select>
+        {(search || source !== "all" || owner !== "all") && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setSource("all");
+              setOwner("all");
+            }}
+            className="btn-ghost text-[11px]"
           >
-            <div className="flex items-center justify-between">
-              <p className="eyebrow">{stat.label}</p>
-              <span className="flex size-7 items-center justify-center rounded-full" style={{ background: `${stat.accent}18`, color: stat.accent }}>
-                {stat.icon}
-              </span>
-            </div>
-            <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
-            <p className="mt-1.5 text-[10.5px] text-muted">{stat.hint}</p>
-          </motion.div>
-        ))}
-      </section>
+            <X className="size-3" /> Clear
+          </button>
+        )}
+      </SearchFilters>
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-[300px]">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search leads, companies or tags…"
-            className="input pl-9 text-[12.5px]"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Lead source" value={source} onChange={(event) => setSource(event.target.value)} className="select w-auto py-2 text-[11.5px]">
-            <option value="all">All sources</option>
-            {Object.entries(leadSourceLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-          <select value={owner} onChange={(event) => setOwner(event.target.value)} className="select w-auto py-2 text-[11.5px]">
-            <option value="all">All owners</option>
-            {team.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-          {(search || source !== "all" || owner !== "all") && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch("");
-                setSource("all");
-                setOwner("all");
-              }}
-              className="btn-ghost text-[11px]"
-            >
-              <X className="size-3" /> Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="scroll-thin -mx-4 flex gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-        {boardStages.map((stage) => {
-          const stageLeads = filtered.filter((lead) => lead.stage === stage.id);
-          const value = stageLeads.reduce((sum, lead) => sum + lead.value, 0);
-          const isOver = overStage === stage.id;
-          return (
-            <div
-              key={stage.id}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setOverStage(stage.id);
-              }}
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                  setOverStage((current) => (current === stage.id ? null : current));
+      {hydrated ? (
+        <PipelineBoard
+          label="Lead stages"
+          itemLabel="lead"
+          stages={boardStages}
+          items={filtered}
+          onMove={(lead, stage) => void changeStage(lead, stage)}
+          canMove={(lead) => !moving.includes(lead.id)}
+          addHref={(stage) => `/leads/new?stage=${stage}`}
+          renderCard={(lead, draggable) => {
+            const owner = team.find((member) => member.id === lead.ownerId);
+            return (
+              <PipelineCard
+                title={
+                  <button
+                    type="button"
+                    className="text-left hover:text-forest hover:underline"
+                    onClick={() => { setSelected(lead); setNote(""); }}
+                  >
+                    {lead.name}
+                  </button>
                 }
-              }}
-              onDrop={() => handleDrop(stage.id)}
-              className={cn("kanban-column transition-colors", isOver && "border-emerald/40 bg-mint/20")}
-            >
-              <div className="mb-2 flex items-center justify-between gap-2 px-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="size-2 rounded-full" style={{ backgroundColor: stage.accent }} />
-                  <span className="text-[12px] font-bold text-ink">{stage.label}</span>
-                  <span className="rounded-full bg-surface px-1.5 py-0.5 text-[9.5px] font-bold text-muted tabular">
-                    {stageLeads.length}
-                  </span>
-                </div>
-                <span className="text-[9.5px] font-semibold text-muted tabular">{currency(value, true)}</span>
-              </div>
-
-              <div className="scroll-thin flex-1 space-y-2 overflow-y-auto pr-0.5" style={{ maxHeight: 580 }}>
-                <AnimatePresence initial={false}>
-                  {stageLeads.map((lead) => {
-                    const ownerMember = team.find((member) => member.id === lead.ownerId);
-                    return (
-                      <motion.article
-                        layout
-                        key={lead.id}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: dragging === lead.id ? 0.45 : 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.97 }}
-                        transition={{ duration: 0.18 }}
-                        draggable
-                        onDragStart={(event) => {
-                          setDragging(lead.id);
-                          (event as unknown as DragEvent).dataTransfer?.setData("text/plain", lead.id);
-                        }}
-                        onDragEnd={() => {
-                          setDragging(null);
-                          setOverStage(null);
-                        }}
-                        onClick={() => {
-                          setSelected(lead);
-                          setNote("");
-                        }}
-                        className={cn(
-                          "group cursor-grab rounded-2xl border border-line/80 bg-surface p-3 shadow-[0_1px_1px_rgba(20,36,28,0.03)] transition hover:-translate-y-0.5 hover:border-emerald/25 hover:shadow-card active:cursor-grabbing",
-                          dragging === lead.id && "ring-2 ring-emerald/20",
-                        )}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <Avatar initials={lead.initials} name={lead.name} accent={lead.accent} size="sm" />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-1">
-                              <p className="truncate text-[12px] font-bold text-ink">{lead.name}</p>
-                              <GripVertical className="size-3 shrink-0 text-line opacity-0 transition group-hover:opacity-100" />
-                            </div>
-                            <p className="truncate text-[10px] text-muted">{lead.company ?? lead.city}</p>
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-bold text-ink tabular">{currency(lead.value, true)}</span>
-                          <span className="chip bg-paper text-muted ring-line">
-                            {sourceIcons[lead.source]}
-                            <span className="capitalize">{leadSourceLabels[lead.source]}</span>
-                          </span>
-                        </div>
-
-                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-paper-deep">
-                          <div className="h-full rounded-full bg-emerald/60" style={{ width: `${lead.probability}%` }} />
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-muted">
-                          <span className="flex items-center gap-1">
-                            <CalendarDays className="size-2.5" /> {formatDateValue(lead.expectedCloseAt)}
-                          </span>
-                          <span className="tabular">{lead.probability}% likely</span>
-                        </div>
-                        <div className="mt-2 flex items-center justify-between border-t border-line/50 pt-2">
-                          {ownerMember ? (
-                            <span className="flex items-center gap-1.5">
-                              <Avatar initials={ownerMember.initials} name={ownerMember.name} accent={ownerMember.avatarColor} size="xs" />
-                              <span className="text-[9px] text-muted">{ownerMember.name.split(" ")[0]}</span>
-                            </span>
-                          ) : (
-                            <span className="text-[9px] text-muted">{lead.ownerId ? "Owner unavailable" : "Unassigned"}</span>
-                          )}
-                          <span className="flex items-center gap-1 text-[9px] font-semibold text-muted">
-                            <Mail className="size-2.5" /> {lead.email ? lead.email.split("@")[0] : "No email"}
-                          </span>
-                        </div>
-                      </motion.article>
-                    );
-                  })}
-                </AnimatePresence>
-
-                {stageLeads.length === 0 ? (
-                  <div className="flex h-24 flex-col items-center justify-center rounded-2xl border border-dashed border-line/80 text-[10.5px] text-muted">
-                    <span>No leads here</span>
-                    <Link
-                      href={`/leads/new?stage=${stage.id}`}
-                      className="mt-1 flex items-center gap-0.5 font-bold text-forest hover:underline"
-                    >
-                      <Plus className="size-3" /> Add one
-                    </Link>
+                subtitle={lead.company || lead.city}
+                icon={<Avatar initials={lead.initials} name={lead.name} accent={lead.accent} size="sm" />}
+                value={lead.value}
+                probability={lead.probability}
+                closeAt={lead.actualCloseAt ?? lead.expectedCloseAt}
+                closed={lead.stage === "won" && Boolean(lead.actualCloseAt)}
+                detail={<span className="chip bg-paper text-muted ring-line">{sourceIcons[lead.source]} {leadSourceLabels[lead.source]}</span>}
+                footer={
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                    <span className="flex items-center gap-1.5">
+                      {owner && <Avatar initials={owner.initials} name={owner.name} accent={owner.avatarColor} size="xs" />}
+                      {owner?.name ?? lead.ownerName ?? (lead.ownerId ? "Owner unavailable" : "Unassigned")}
+                    </span>
+                    {moving.includes(lead.id) && <span role="status">Moving...</span>}
                   </div>
-                ) : null}
-              </div>
-
-              <Link
-                href={`/leads/new?stage=${stage.id}`}
-                className="mt-2 flex items-center justify-center gap-1 rounded-xl border border-dashed border-line/80 py-2 text-[10.5px] font-semibold text-muted transition hover:border-emerald/30 hover:text-forest"
-              >
-                <Plus className="size-3" /> Add lead
-              </Link>
-            </div>
-          );
-        })}
-      </div>
+                }
+                draggable={draggable}
+              />
+            );
+          }}
+        />
+      ) : <p role="status" className="text-sm text-muted">Loading leads...</p>}
 
       <div className="card flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">
@@ -451,7 +349,7 @@ function LeadsBoard() {
               >
                 <Mail className="size-3.5" /> Email
               </button>
-              <button type="button" onClick={() => moveSelected("won")} className="btn-primary text-[11.5px]">
+              <button type="button" disabled={moving.includes(selected.id)} onClick={() => void changeStage(selected, "won")} className="btn-primary text-[11.5px]">
                 <Sparkles className="size-3.5" /> Mark won
               </button>
             </div>
@@ -469,7 +367,7 @@ function LeadsBoard() {
               </div>
               <div className="text-right">
                 <p className="display text-[20px] leading-none text-ink tabular">{currency(selected.value, true)}</p>
-                <p className="mt-0.5 text-[9.5px] text-muted">{selected.probability}% probability</p>
+                <p className="mt-0.5 text-[9.5px] text-muted">{selected.probability == null ? "Probability missing" : `${selected.probability}% probability`}</p>
               </div>
             </div>
 
@@ -480,7 +378,8 @@ function LeadsBoard() {
                   <button
                     key={stage.id}
                     type="button"
-                    onClick={() => moveSelected(stage.id)}
+                    disabled={moving.includes(selected.id)}
+                    onClick={() => void changeStage(selected, stage.id)}
                     className={cn(
                       "rounded-full border px-2.5 py-1.5 text-[10.5px] font-semibold transition",
                       selected.stage === stage.id

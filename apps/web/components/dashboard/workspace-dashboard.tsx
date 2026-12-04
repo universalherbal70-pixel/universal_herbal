@@ -9,19 +9,23 @@ import {
   Boxes,
   CalendarDays,
   Download,
-  Leaf,
+  FlaskConical,
+  FileCheck2,
+  AlertTriangle,
   Plus,
   Sparkles,
-  Sprout,
+  ClipboardCheck,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import { currency, percent } from "@herbal/shared";
-import { leadStages } from "@herbal/config";
+import { isChemicalCategory } from "@herbal/types";
+import { brand, leadStages } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import { OVERVIEW_ORDER_LIMIT, latestOrders } from "@/lib/orders";
 import { useToast } from "@/components/ui/toast";
 import { PageHeader } from "@/components/ui/page-header";
+import { SummaryCards } from "@/components/ui/summary-cards";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -67,8 +71,6 @@ export function WorkspaceDashboard() {
     summary,
     now: nowIso,
     recentOrders: insightOrders,
-    lowStock: insightLowStock,
-    topProducts: insightTopProducts,
     pipeline: insightPipeline,
   } = state.insights;
 
@@ -79,7 +81,6 @@ export function WorkspaceDashboard() {
   };
   const targetPercent = currentTarget.target === 0 ? 0 : (currentTarget.achieved / currentTarget.target) * 100;
   const targetDaysLeft = daysLeftInMonth(currentTarget.month, nowIso);
-  const firstName = user?.name?.trim().split(/\s+/)[0] || "there";
 
   const chartData = period === "7d" ? weeklyRevenue : revenueSeries;
 
@@ -105,9 +106,12 @@ export function WorkspaceDashboard() {
 
   const overviewOrders = latestOrders(state.orders);
   const recentOrders = insightOrders;
-  const topProducts = insightTopProducts.slice(0, 5);
+  const samples = state.products.filter(({ category, status }) => isChemicalCategory(category) && status === "active");
+  const samplesLow = samples.filter(({ stock, reorderLevel }) => stock <= reorderLevel).sort((a, b) => a.stock - b.stock);
+  const documentedSamples = samples.filter(({ sdsUrl }) => Boolean(sdsUrl)).length;
+  const topProducts = [...samples].filter(({ soldThisMonth }) => soldThisMonth > 0).sort((a, b) => b.soldThisMonth - a.soldThisMonth).slice(0, 5);
   const maxSold = Math.max(topProducts[0]?.soldThisMonth ?? 0, 1);
-  const lowStock = insightLowStock.slice(0, 4);
+  const lowStock = samplesLow.slice(0, 4);
   const averageOrder = state.orders.length > 0 ? summary.revenue / state.orders.length : null;
 
   const followUps = state.leads
@@ -120,9 +124,9 @@ export function WorkspaceDashboard() {
       ? `Revenue is ${summary.revenueDelta >= 0 ? "up" : "down"} ${Math.abs(summary.revenueDelta).toFixed(1)}% against last month.`
       : "Revenue comparison appears once last month has recorded orders.";
   const attentionNarrative =
-    summary.lowStock > 0
-      ? ` ${summary.lowStock} ${summary.lowStock === 1 ? "product needs" : "products need"} a little attention.`
-      : " Stock levels are looking steady.";
+    samplesLow.length > 0
+      ? ` ${samplesLow.length} ${samplesLow.length === 1 ? "sample is" : "samples are"} at or below the reorder level.`
+      : samples.length ? " Sample stock is above reorder levels." : "";
 
   const exportCsv = () => {
     const header = ["Order", "Customer", "Status", "Payment", "Total", "Created"];
@@ -139,12 +143,12 @@ export function WorkspaceDashboard() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "universal-herbal-orders.csv";
+    anchor.download = "chemical-sample-orders.csv";
     anchor.click();
     URL.revokeObjectURL(url);
     toast({
       title: "Export ready",
-      description: `${overviewOrders.length} orders saved as universal-herbal-orders.csv`,
+      description: `${overviewOrders.length} orders saved as chemical-sample-orders.csv`,
     });
   };
 
@@ -152,13 +156,16 @@ export function WorkspaceDashboard() {
     <div className="space-y-5">
       <PageHeader
         eyebrow={nowIso ? formatOptionalDate(nowIso, "long") : "Workspace overview"}
-        title={`Good to see you, ${firstName}.`}
-        description="Here is the living picture of your herbal business — quiet numbers, clear next steps."
+        title="Chemical Sample Dashboard"
+        description="Monitor chemical sample stock, SDS coverage, sales opportunities, and orders."
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary">
               <Download className="size-3.5" /> Export
             </button>
+            <Link href={user?.role === "admin" ? "/products?new=1" : "/products"} className="btn-secondary">
+              <FlaskConical className="size-3.5" /> {user?.role === "admin" ? "Add chemical sample" : "Browse samples"}
+            </Link>
             <Link href="/orders?new=1" className="btn-primary">
               <Plus className="size-3.5" /> New order
             </Link>
@@ -171,50 +178,38 @@ export function WorkspaceDashboard() {
         initial={reduced ? undefined : { opacity: 0, y: 16 }}
         animate={reduced ? undefined : { opacity: 1, y: 0 }}
         transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="relative overflow-hidden rounded-[28px] bg-forest-deep p-5 text-cream shadow-[0_24px_60px_-32px_rgba(8,39,29,0.85)] sm:p-7"
+        className="relative overflow-hidden rounded-[28px] chemical-hero border border-mint-deep/25 p-5 text-cream shadow-lift sm:p-7"
       >
-        <div className="grain absolute inset-0" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(63,125,91,0.55),transparent_45%),radial-gradient(circle_at_88%_90%,rgba(201,162,75,0.24),transparent_40%)]" />
-        <div className="leaf-grid absolute inset-0 opacity-25" />
-        <motion.div
-          className="absolute -right-10 -top-16 size-64 rounded-full border border-white/10"
-          animate={reduced ? undefined : { rotate: 360 }}
-          transition={{ duration: 48, repeat: Infinity, ease: "linear" }}
-        >
-          <span className="absolute bottom-3 left-1/2 size-2 rounded-full bg-gold" />
-          <span className="absolute right-4 top-1/3 size-1.5 rounded-full bg-mint/60" />
-        </motion.div>
-
         <div className="relative grid gap-7 lg:grid-cols-[1.35fr_0.65fr] lg:items-center">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.07] px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur">
-              <Leaf className="size-3" /> {formatOptionalMonth(currentTarget.month)}
+            <span className="inline-flex items-center gap-2 rounded-full border border-mint-deep/25 bg-forest-deep/65 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur">
+              <FlaskConical className="size-3" /> {formatOptionalMonth(currentTarget.month)}
             </span>
             <h2 className="display mt-4 max-w-xl text-[30px] leading-[1.06] text-cream sm:text-[38px]">
-              Your workspace at a glance.
+              Sample operations overview
               <span className="block italic text-gold">
-                {summary.revenue > 0 ? `${currency(summary.revenue, true)} in revenue` : "Waiting for fresh data."}
+                {summary.revenue > 0 ? `${currency(summary.revenue, true)} in revenue` : "No revenue recorded yet."}
               </span>
             </h2>
-            <p className="mt-3 max-w-lg text-[12.5px] leading-relaxed text-cream/55">
+            <p className="mt-3 max-w-lg text-[12.5px] leading-relaxed text-mint-deep">
               {revenueNarrative}
               {attentionNarrative}
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <Link
                 href="/reports"
-                className="inline-flex items-center gap-2 rounded-full bg-gold px-4 py-2.5 text-[12px] font-bold text-forest-deep transition hover:-translate-y-0.5 hover:brightness-105"
+                className="inline-flex items-center gap-2 rounded-full bg-forest px-4 py-2.5 text-[12px] font-bold text-cream transition hover:-translate-y-0.5 hover:brightness-105"
               >
                 Open reports <ArrowUpRight className="size-3.5" />
               </Link>
               <Link
                 href="/customers/new"
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[12px] font-semibold text-cream/80 backdrop-blur transition hover:bg-white/[0.12] hover:text-cream"
+                className="btn-primary"
               >
                 <Plus className="size-3.5" /> Add customer
               </Link>
             </div>
-            <div className="mt-6 flex flex-wrap gap-x-7 gap-y-3 border-t border-white/10 pt-4">
+            <div className="mt-6 flex flex-wrap gap-x-7 gap-y-3 border-t border-mint-deep/25 pt-4">
               {[
                 {
                   label: "Open orders",
@@ -229,38 +224,38 @@ export function WorkspaceDashboard() {
                 {
                   label: "Active customers",
                   value: `${summary.activeCustomers}`,
-                  note: "Retail, clinics and distributors",
+                  note: "Across your customer accounts",
                 },
               ].map((stat) => (
                 <div key={stat.label}>
-                  <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-cream/35">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-mint-deep">
                     {stat.label}
                   </p>
                   <p className="mt-0.5 text-[15px] font-bold text-cream tabular">{stat.value}</p>
-                  <p className="text-[9.5px] text-mint/50">{stat.note}</p>
+                  <p className="text-[9.5px] text-mint-deep">{stat.note}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-[260px] rounded-[24px] border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md">
+          <div className="relative mx-auto w-full max-w-[260px] rounded-[24px] border border-mint-deep/25 bg-forest-deep/65 p-5 backdrop-blur-md">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-cream/40">
+              <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-mint-deep">
                 Monthly target
               </p>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-cream/60">
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-mint-deep">
                 {currentTarget.target > 0 ? "In progress" : "No target"}
               </span>
             </div>
             <div className="relative mx-auto mt-3 size-[150px]">
               <svg viewBox="0 0 160 160" className="-rotate-90">
-                <circle cx="80" cy="80" r="64" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="9" />
+                <circle cx="80" cy="80" r="64" fill="none" stroke="rgba(184,219,255,0.24)" strokeWidth="9" />
                 <motion.circle
                   cx="80"
                   cy="80"
                   r="64"
                   fill="none"
-                  stroke="#c9a24b"
+                  stroke="var(--gold)"
                   strokeWidth="9"
                   strokeLinecap="round"
                   pathLength={100}
@@ -269,32 +264,32 @@ export function WorkspaceDashboard() {
                   animate={reduced ? undefined : { strokeDashoffset: 100 - Math.min(targetPercent, 100) }}
                   transition={{ duration: 1.5, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 />
-                <circle cx="80" cy="80" r="64" fill="none" stroke="rgba(220,239,226,0.3)" strokeWidth="9" strokeLinecap="round" pathLength={100} strokeDasharray="2 98" strokeDashoffset="-52" />
+                <circle cx="80" cy="80" r="64" fill="none" stroke="var(--mint-deep)" strokeWidth="9" strokeLinecap="round" pathLength={100} strokeDasharray="2 98" strokeDashoffset="-52" />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="display text-[30px] leading-none text-cream tabular">
                   {currentTarget.target > 0 ? `${targetPercent.toFixed(0)}%` : "—"}
                 </span>
-                <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-cream/40">
+                <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-mint-deep">
                   of target
                 </span>
               </div>
             </div>
-            <div className="mt-4 space-y-2 border-t border-white/10 pt-3 text-[11px]">
+            <div className="mt-4 space-y-2 border-t border-mint-deep/25 pt-3 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-cream/45">Achieved</span>
+                <span className="text-mint-deep">Achieved</span>
                 <span className="font-bold text-cream tabular">
                   {currentTarget.target > 0 ? currency(currentTarget.achieved, true) : "—"}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-cream/45">Target</span>
-                <span className="font-semibold text-cream/70 tabular">
+                <span className="text-mint-deep">Target</span>
+                <span className="font-semibold text-mint-deep tabular">
                   {currentTarget.target > 0 ? currency(currentTarget.target, true) : "—"}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-cream/45">Days left</span>
+                <span className="text-mint-deep">Days left</span>
                 <span className="font-semibold text-gold">{targetDaysLeft === null ? "—" : `${targetDaysLeft} days`}</span>
               </div>
             </div>
@@ -308,6 +303,13 @@ export function WorkspaceDashboard() {
           </div>
         </div>
       </motion.section>
+
+      <SummaryCards className="lg:grid-cols-4" stats={[
+        { label: "Active samples", value: String(samples.length), icon: <FlaskConical className="size-4" />, accent: "#176b8a" },
+        { label: "At reorder level", value: String(samplesLow.length), icon: <AlertTriangle className="size-4" />, accent: "#a56428" },
+        { label: "SDS on file", value: `${documentedSamples} of ${samples.length}`, icon: <FileCheck2 className="size-4" />, accent: "#23776d" },
+        { label: "Open opportunities", value: String(state.leads.filter(({ stage }) => stage !== "won" && stage !== "lost").length), icon: <ClipboardCheck className="size-4" />, accent: "#2d5392" },
+      ]} />
 
       {/* KPIs */}
       <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -510,7 +512,7 @@ export function WorkspaceDashboard() {
               <p className="eyebrow">Products</p>
               <h3 className="section-title mt-1">The month&apos;s bestsellers</h3>
             </div>
-            <Leaf className="size-4 text-emerald/50" />
+            <FlaskConical className="size-4 text-emerald/50" />
           </div>
           <ul className="mt-4 space-y-3">
             {topProducts.length === 0 ? (
@@ -641,7 +643,7 @@ export function WorkspaceDashboard() {
           </ul>
           <div className="mt-3 rounded-xl bg-gold-soft/50 p-3">
             <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-800">
-              <Sprout className="size-3" /> Next follow-up
+              <ClipboardCheck className="size-3" /> Next follow-up
             </p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-amber-900/70">
               {followUps[0]
@@ -654,7 +656,7 @@ export function WorkspaceDashboard() {
 
       <footer className="flex flex-col items-center justify-between gap-2 rounded-2xl border border-line/60 bg-surface/50 px-4 py-3 text-[10.5px] text-muted sm:flex-row">
         <span className="flex items-center gap-1.5">
-          <Leaf className="size-3 text-emerald" /> Your herbal workspace · Universal Herbal CRM
+          <FlaskConical className="size-3 text-emerald" /> {brand.product}
         </span>
         <span className="flex items-center gap-3">
           <span>{nowIso ? `Updated ${formatOptionalDateTime(nowIso)}` : "Awaiting API data"}</span>

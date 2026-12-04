@@ -6,9 +6,17 @@ import type {
   CategorySales,
   ChartPoint,
   Customer,
+  CrmDocument,
+  CrmTask,
+  SaveTaskInput,
+  TaskRecordKind,
+  TaskStatus,
   ExportFormat,
   ExportJobRecord,
   ExportResource,
+  ForecastPeriod,
+  DealForecast,
+  ForecastTarget,
   ImportJobRecord,
   ImportResource,
   InsightsSummary,
@@ -17,6 +25,15 @@ import type {
   Lead,
   LeadStage,
   LoginLogEntry,
+  BulkMailCampaign,
+  BulkMailDraft,
+  BulkMailRecipient,
+  MailChanges,
+  MailMessage,
+  MailSignature,
+  SaveMailSignatureInput,
+  MailTrackingSummary,
+  SaveMailInput,
   MetricKey,
   Notification,
   NotificationPreferences,
@@ -28,6 +45,8 @@ import type {
   RegionSales,
   SalesActivityEntry,
   SalesActivityInput,
+  SaveMeetingInput,
+  SaveCallInput,
   SalesRepPerformance,
   SessionUser,
   User,
@@ -187,6 +206,7 @@ export const listLoginLogs = (limit = 50) =>
 /* ----------------------------- Collections --------------------------- */
 
 export const listCustomers = () => listAll<Customer>("customers");
+export const listCompanies = () => get<import("@herbal/types").CompanyDirectoryEntry[]>("customers/companies");
 export const listBusinessAccounts = () => listAll<BusinessAccount>("accounts");
 export const getBusinessAccount = (id: string) => get<BusinessAccount>(`accounts/${encodeURIComponent(id)}`);
 export const createBusinessAccount = (input: BusinessAccountInput) => send<BusinessAccount>("POST", "accounts", input);
@@ -198,6 +218,9 @@ export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIC
 export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
 export const updateCustomer = (id: string, patch: Partial<AddCustomerInput>) =>
   send<Customer>("PATCH", `customers/${encodeURIComponent(id)}`, patch);
+
+export const updateCustomerCompany = (currentName: string, name: string | null) =>
+  send<{ ids: string[]; name: string | null }>("PATCH", "customers/company", { currentName, name });
 
 export const deleteCustomer = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `customers/${encodeURIComponent(id)}`);
@@ -215,13 +238,29 @@ async function listAll<T extends { id: string }>(resource: string) {
 
   return { data: [...records.values()] };
 }
+export const listForecastTargets = (period: ForecastPeriod, periodStart: string) =>
+  get<ForecastTarget[]>(`leads/forecast-targets?${new URLSearchParams({ period, periodStart })}`);
+
+export const getDealForecast = (period: ForecastPeriod, periodStart: string, ownerId: string, search: string) =>
+  get<DealForecast>(`deals/forecast?${new URLSearchParams({ period, periodStart, ownerId, search })}`);
+
+export const saveForecastTarget = (period: ForecastPeriod, periodStart: string, target: ForecastTarget) =>
+  send<ForecastTarget>("PUT", "leads/forecast-targets", { period, periodStart, ...target });
+
 export const listLeads = () => listAll<Lead>("leads");
+export const listDeals = () => listAll<Lead>("deals");
+export const getDeal = (id: string) => get<Lead>(`deals/${encodeURIComponent(id)}`);
+export const createDeal = (input: AddLeadInput) => send<Lead>("POST", "deals", input);
+export const moveDeal = (id: string, stage: Lead["stage"]) =>
+  send<Lead>("PATCH", `deals/${encodeURIComponent(id)}/stage`, { stage });
+export const addDealNote = (id: string, note: string) =>
+  send<Lead>("POST", `deals/${encodeURIComponent(id)}/notes`, { note });
 export const getLead = (id: string) => get<Lead>(`leads/${encodeURIComponent(id)}`);
 export const createLead = (input: AddLeadInput) =>
   send<Lead>("POST", "leads", {
     ...input,
     value: Math.round(input.value),
-    probability: Math.round(input.probability),
+    probability: input.probability === null ? null : Math.round(input.probability),
   });
 export const updateLead = (id: string, patch: Partial<Lead>) =>
   send<Lead>("PATCH", `leads/${encodeURIComponent(id)}`, patch);
@@ -248,14 +287,18 @@ export const updateOrderStatus = (id: string, status: OrderStatus) =>
 
 export const listProducts = () => listAll<Product>("products");
 export type NewProduct = Pick<Product,
-  "name" | "botanicalName" | "sku" | "category" | "form" | "price" | "cost" |
+  "name" | "chemicalName" | "casNumber" | "grade" | "lotNumber" | "sdsUrl" | "sku" | "category" | "form" | "price" | "cost" |
   "stock" | "reorderLevel" | "warehouse" | "status" | "description" | "benefits" | "unit"
 >;
 
 export const createProduct = (product: NewProduct) =>
   send<Product>("POST", "products", {
     name: product.name,
-    botanicalName: product.botanicalName,
+    chemicalName: product.chemicalName,
+    casNumber: product.casNumber,
+    grade: product.grade,
+    lotNumber: product.lotNumber,
+    sdsUrl: product.sdsUrl,
     sku: product.sku,
     category: product.category,
     form: product.form,
@@ -384,7 +427,7 @@ export const emptyInsights: DashboardInsights = {
 };
 
 export const getDashboardInsights = () => get<DashboardInsights>("insights/dashboard");
-export const getSalesActivity = () => get<{ entries: SalesActivityEntry[]; now: string }>("insights/sales-activity");
+export const getSalesActivity = (history = false) => get<{ entries: SalesActivityEntry[]; now: string }>(`insights/sales-activity${history ? "?history=true" : ""}`);
 export const logSalesActivity = (input: SalesActivityInput) =>
   send<SalesActivityEntry>("POST", "insights/sales-activity", input);
 export const getWeeklyRevenue = () => get<ChartPoint[]>("insights/charts/weekly");
@@ -546,3 +589,74 @@ export const runCrmAgent = (agent: CrmAgent) => send<AgentResult>("POST", "agent
 
 export const askCrmAssistant = (message: string, history: AssistantMessage[]) =>
   send<{ reply: string; source: "gemini" | "rules" }>("POST", "assistant", { message, history });
+
+export const listDocuments = (query: URLSearchParams) => get<Paginated<CrmDocument>>(`documents?${query}`);
+
+export const documentFileUrl = (id: string, preview = false) =>
+  `/api/crm/documents/${encodeURIComponent(id)}/file${preview ? "?preview=true" : ""}`;
+
+export const updateDocument = (id: string, changes: Record<string, string>) =>
+  send<CrmDocument>("PATCH", `documents/${encodeURIComponent(id)}`, changes);
+
+export const deleteDocument = (id: string) => send<void>("DELETE", `documents/${encodeURIComponent(id)}`);
+
+export function uploadDocument(form: FormData, onProgress: (percent: number) => void) {
+  return new Promise<CrmDocument>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/crm/documents");
+    request.responseType = "json";
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100));
+    };
+    request.onload = () => {
+      if (request.status === 401) redirectToLogin();
+      if (request.status >= 200 && request.status < 300 && request.response) resolve(request.response as CrmDocument);
+      else reject(new Error(messageFrom(request.response, "Could not upload the document.")));
+    };
+    request.onerror = () => reject(new Error("Could not reach the CRM to upload the document."));
+    request.send(form);
+  });
+}
+
+export const listTasks = (record?: { kind: TaskRecordKind; id: string }) =>
+  get<CrmTask[]>(record ? `tasks?${new URLSearchParams({ recordKind: record.kind, recordId: record.id })}` : "tasks");
+
+export const saveTask = (input: SaveTaskInput, id?: string) =>
+  id ? send<CrmTask>("PUT", `tasks/${encodeURIComponent(id)}`, input) : send<CrmTask>("POST", "tasks", input);
+
+export const changeTaskStatus = (id: string, status: TaskStatus) =>
+  send<CrmTask>("PATCH", `tasks/${encodeURIComponent(id)}/status`, { status });
+
+export const listMeetings = () => get<SalesActivityEntry[]>("insights/meetings");
+
+export const saveMeeting = (input: SaveMeetingInput, id?: string) =>
+  id ? send<SalesActivityEntry>("PUT", `insights/meetings/${encodeURIComponent(id)}`, input)
+    : send<SalesActivityEntry>("POST", "insights/meetings", input);
+
+export const listCalls = () => get<SalesActivityEntry[]>("insights/calls");
+
+export const saveCall = (input: SaveCallInput, id?: string) =>
+  id ? send<SalesActivityEntry>("PUT", `insights/calls/${encodeURIComponent(id)}`, input)
+    : send<SalesActivityEntry>("POST", "insights/calls", input);
+
+export const listMail = () => get<MailMessage[]>("mail");
+
+export const saveMail = (input: SaveMailInput, id?: string) =>
+  id ? send<MailMessage>("PUT", `mail/${encodeURIComponent(id)}`, input) : send<MailMessage>("POST", "mail", input);
+
+export const changeMail = (changes: MailChanges) => send<MailMessage[]>("PATCH", "mail", changes);
+
+export const listBulkMail = () => get<{ deliveryAvailable: boolean; trackingAvailable: boolean; campaigns: BulkMailCampaign[] }>("mail/bulk");
+export const bulkMailRecipients = () => get<BulkMailRecipient[]>("mail/bulk/recipients");
+export const saveBulkMail = (input: BulkMailDraft, id?: string) =>
+  id ? send<BulkMailCampaign>("PUT", `mail/bulk/${encodeURIComponent(id)}`, input)
+    : send<BulkMailCampaign>("POST", "mail/bulk", input);
+export const queueBulkMail = (id: string) => send<BulkMailCampaign>("POST", `mail/bulk/${encodeURIComponent(id)}/send`);
+
+export const getMailTracking = () => get<MailTrackingSummary>("mail/tracking");
+
+export const listMailSignatures = () => get<MailSignature[]>("mail/signatures");
+
+export const saveMailSignature = (input: SaveMailSignatureInput, id?: string) =>
+  id ? send<MailSignature>("PUT", `mail/signatures/${encodeURIComponent(id)}`, input)
+    : send<MailSignature>("POST", "mail/signatures", input);

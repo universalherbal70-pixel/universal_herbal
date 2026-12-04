@@ -38,7 +38,8 @@ export interface AddLeadInput {
   stage: LeadStage;
   source: LeadSource;
   value: number;
-  probability: number;
+  probability: number | null;
+  expectedCloseAt?: string;
   city?: string;
   ownerId?: string;
   details?: LeadDetails;

@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
+import { ForecastTargetQueryDto, SaveForecastTargetDto } from "./dto/forecast-target.dto";
 import { CreateLeadDto, UpdateLeadDto } from "./dto/lead.dto";
 import { LeadsService, type LeadQuery } from "./leads.service";
 
@@ -14,9 +15,26 @@ export class LeadsController {
     return this.leads.findAll(query);
   }
 
+  @Get("deals")
+  findDeals(@Query() query: LeadQuery) {
+    return this.leads.findAll(query, true);
+  }
+
   @Get("pipeline")
   pipeline() {
     return this.leads.pipeline();
+  }
+
+  @Get("forecast-targets")
+  forecastTargets(@Query() query: ForecastTargetQueryDto) {
+    return this.leads.forecastTargets(query);
+  }
+
+  @Put("forecast-targets")
+  async saveForecastTarget(@Body() dto: SaveForecastTargetDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    if (dto.ownerId) await this.users.findOne(dto.ownerId);
+    return this.leads.saveForecastTarget(dto);
   }
 
   @Get(":id")

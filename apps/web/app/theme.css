@@ -1,0 +1,27 @@
+:root {
+  --paper: #edf4fc;
+  --paper-deep: #deebfa;
+  --surface: #fafdff;
+  --surface-raised: #ffffff;
+  --ink: #091b32;
+  --ink-soft: #294567;
+  --muted: #4c6380;
+  --line: #cbdcf0;
+  --forest: #0b3b75;
+  --forest-deep: #07172c;
+  --forest-soft: #104984;
+  --emerald: #155ca8;
+  --mint: #dceeff;
+  --mint-deep: #b8dbff;
+  --gold: #ff9a52;
+  --gold-soft: #ffead8;
+  --orange-ink: #9e370b;
+  --clay: #c26a4a;
+  --sky: #4f729b;
+  --rose: #b06a7a;
+  --cream: #f8fbff;
+
+  --sidebar-width: 304px;
+  --sidebar-width-collapsed: 80px;
+  --workspace-content-width: 92.5rem;
+}

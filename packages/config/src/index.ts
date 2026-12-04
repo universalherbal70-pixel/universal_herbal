@@ -1,8 +1,8 @@
 export const brand = {
-  name: "Universal Herbal",
-  product: "Herbal CRM",
-  shortName: "UH",
-  tagline: "Goodness, grown & given.",
+  name: "Chemical Samples",
+  product: "Chemical Sample CRM",
+  shortName: "CS",
+  tagline: "Sample catalogue, inventory and sales.",
   supportEmail: "care@universalherbal.com",
   supportPhone: "+91 98200 44120",
   website: "https://universalherbal.com",
@@ -47,6 +47,7 @@ export interface NavSection {
 }
 
 export const activityNavigation: NavItem[] = [
+  { label: "All Activities", href: "/activity/all", icon: "clipboard-check" },
   { label: "Tasks", href: "/activity/tasks", icon: "clipboard-check" },
   { label: "Meetings", href: "/activity/meetings", icon: "calendar-days" },
   { label: "Calls", href: "/activity/calls", icon: "phone" },
@@ -67,7 +68,7 @@ export const navigation: NavSection[] = [
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Accounts", href: "/accounts", icon: "building" },
       { label: "Deals", href: "/deals", icon: "briefcase" },
-      { label: "Forecasts", href: "/forecasts", icon: "trending-up" },
+      { label: "Forecast", href: "/forecasts", icon: "trending-up" },
       { label: "Documents", href: "/documents", icon: "file-text" },
       { label: "Company", href: "/company", icon: "building" },
     ],
@@ -79,7 +80,7 @@ export const navigation: NavSection[] = [
   {
     label: "Inventory",
     items: [
-      { label: "Products", href: "/products", icon: "package" },
+      { label: "Chemical Samples", href: "/products", icon: "package" },
       { label: "Stock levels", href: "/inventory", icon: "warehouse", badge: "stock" },
       { label: "Orders", href: "/orders", icon: "receipt", badge: "orders" },
       { label: "Payments", href: "/payments", icon: "wallet" },
@@ -98,24 +99,9 @@ export const navigation: NavSection[] = [
   },
 ];
 
-export const leadStages = [
-  { id: "new", label: "New", accent: "#7C8B84" },
-  { id: "contacted", label: "Contacted", accent: "#3E7CB1" },
-  { id: "qualified", label: "Qualified", accent: "#8A6BBE" },
-  { id: "proposal", label: "Proposal", accent: "#C58A2C" },
-  { id: "negotiation", label: "Negotiation", accent: "#D97757" },
-  { id: "won", label: "Won", accent: "#2F7A54" },
-] as const;
+export { leadStages } from "@herbal/types";
 
-export const productCategories = [
-  { id: "adaptogens", label: "Adaptogens", accent: "#3F7D5B" },
-  { id: "immunity", label: "Immunity", accent: "#C58A2C" },
-  { id: "digestive", label: "Digestive", accent: "#7A8F3C" },
-  { id: "skin-hair", label: "Skin & Hair", accent: "#B06A6A" },
-  { id: "women", label: "Women's Care", accent: "#A06B9A" },
-  { id: "mens", label: "Men's Care", accent: "#4E7A8A" },
-  { id: "bulk", label: "Bulk / Trade", accent: "#8A7A5A" },
-] as const;
+export { chemicalProductCategories as productCategories } from "@herbal/types";
 
 export const orderStatuses = [
   "pending",

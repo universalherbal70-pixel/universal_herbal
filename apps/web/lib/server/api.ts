@@ -136,6 +136,8 @@ export async function passthrough(response: Response): Promise<Response> {
   // the BFF hop as well as the bytes themselves.
   const disposition = response.headers.get("content-disposition");
   if (disposition) headers.set("content-disposition", disposition);
+  const contentTypeOptions = response.headers.get("x-content-type-options");
+  if (contentTypeOptions) headers.set("x-content-type-options", contentTypeOptions);
   const cacheControl = response.headers.get("cache-control");
   if (cacheControl) headers.set("cache-control", cacheControl);
 

@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Activity, BarChart3, Briefcase, ChevronDown, House, Megaphone, PanelsTopLeft, TrendingUp, Warehouse, X } from "lucide-react";
-import { navigation } from "@herbal/config";
+import { brand, navigation } from "@herbal/config";
 import { cn } from "@/lib/utils";
 import { useCrm } from "@/lib/crm-store";
-import { LeafMark, NavGlyph } from "@/components/icons";
+import { useHasHydrated } from "@/lib/use-has-hydrated";
+import { SampleMark, NavGlyph } from "@/components/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { MarketingSubmenu } from "./marketing-submenu";
 import { ReportsSubmenu } from "./reports-submenu";
@@ -35,7 +36,9 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
   const [mobilePanel, setMobilePanel] = useState<SidebarPanel>(null);
   const [dashboardExpanded, setDashboardExpanded] = useState(true);
   const [closedSections, setClosedSections] = useState<Record<string, string | undefined>>({});
-  const { state, user: account } = useCrm();
+  const { state, user } = useCrm();
+  const hasHydrated = useHasHydrated();
+  const account = hasHydrated ? user : null;
   const isAdmin = account?.role === "admin";
   const dashboard = isAdmin ? "/admin" : "/dashboard";
 
@@ -43,7 +46,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
   const openOrders = state.orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
   const lowStock = state.products.filter((product) => product.stock <= product.reorderLevel).length;
 
-  const badges = { leads: openLeads, orders: openOrders, stock: lowStock };
+  const badges = hasHydrated ? { leads: openLeads, orders: openOrders, stock: lowStock } : { leads: 0, orders: 0, stock: 0 };
 
   const closeDrawer = () => {
     setMobilePanel(null);
@@ -65,17 +68,17 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
       if (mobile) setMobilePanel(selection);
       else onPanelChange(selection);
     };
-    const railItem = "flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs font-semibold text-cream/75 transition enabled:hover:bg-white/10 focus-visible:outline-gold";
+    const railItem = "flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs font-semibold text-mint-deep transition enabled:hover:bg-white/10 focus-visible:outline-gold";
 
     return (
       <div className="flex h-full">
-        <nav aria-label="Workspace" className="relative flex w-[var(--sidebar-width-collapsed)] shrink-0 flex-col items-center gap-1 overflow-y-auto bg-forest-deep px-2 py-3">
+        <nav aria-label="Workspace" className="relative flex w-[var(--sidebar-width-collapsed)] shrink-0 flex-col items-center gap-1 overflow-y-auto bg-forest-deep/70 px-2 py-3">
           {mobile ? (
             <button type="button" onClick={closeDrawer} className={railItem} aria-label="Close menu">
               <X className="size-5" />
             </button>
           ) : null}
-          <LeafMark className="mb-3 size-8 shrink-0 text-gold" />
+          <SampleMark className="mb-3 size-8 shrink-0 text-gold" />
           <button
             type="button"
             aria-expanded={activePanel === "home"}
@@ -102,7 +105,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
           </button>
         </nav>
 
-        <section id={panelId} hidden={!activePanel} aria-label={activePanel === "home" ? "Home panel" : "CRM panel"} className="min-w-0 flex-1 border-l border-white/10">
+        <section id={panelId} hidden={!activePanel} aria-label={activePanel === "home" ? "Home panel" : "CRM panel"} className="min-w-0 flex-1 border-l border-mint-deep/15">
           {activePanel === "home" ? (
             <nav aria-label="Home navigation" className="px-2 pt-3">
               <div className={cn("flex items-center rounded-2xl", pathname === dashboard && "bg-mint")}>
@@ -121,12 +124,12 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                   aria-expanded={dashboardExpanded}
                   aria-controls={dashboardMenuId}
                   onClick={() => setDashboardExpanded((expanded) => !expanded)}
-                  className={cn("mr-1 flex size-9 shrink-0 items-center justify-center rounded-xl hover:bg-emerald/15 focus-visible:outline-gold", pathname === dashboard ? "text-forest" : "text-cream/75")}
+                  className={cn("mr-1 flex size-9 shrink-0 items-center justify-center rounded-xl hover:bg-emerald/15 focus-visible:outline-gold", pathname === dashboard ? "text-forest" : "text-mint-deep")}
                 >
                   <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !dashboardExpanded && "-rotate-90")} />
                 </button>
               </div>
-              <ul id={dashboardMenuId} hidden={!dashboardExpanded} className="ml-2 mt-1 space-y-1 border-l border-white/10 pl-1">
+              <ul id={dashboardMenuId} hidden={!dashboardExpanded} className="ml-2 mt-1 space-y-1 border-l border-mint-deep/15 pl-1">
                 {dashboardLinks.map(({ label, href, icon: Icon }) => (
                   <li key={label}>
                     <Link
@@ -166,7 +169,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                           [section.label]: expanded ? pathname : undefined,
                         }))}
                         className={cn(
-                          "mb-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold text-cream/75 transition hover:bg-white/10 focus-visible:outline-gold",
+                          "mb-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold text-mint-deep transition hover:bg-white/10 focus-visible:outline-gold",
                           sectionActive && "bg-white/10 text-cream",
                         )}
                       >
@@ -174,7 +177,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                         <span className="flex-1">{section.label}</span>
                         <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !expanded && "-rotate-90")} />
                       </button>
-                      <ul id={sectionId} hidden={!expanded} className="ml-2 space-y-1 border-l border-white/10 pl-1">
+                      <ul id={sectionId} hidden={!expanded} className="ml-2 space-y-1 border-l border-mint-deep/15 pl-1">
                         {expanded && section.items.map((item) => {
                           const { href, label } = item;
                           if (href === "/reports") {
@@ -211,7 +214,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                                 {badge > 0 ? (
                                   <span className={cn(
                                     "relative rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular",
-                                    active ? "bg-forest/10 text-forest" : "bg-white/10 text-cream/60",
+                                    active ? "bg-forest/10 text-forest" : "bg-white/10 text-mint-deep",
                                   )}>
                                     {badge}
                                   </span>
@@ -228,8 +231,8 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                   );
                 })}
               </nav>
-              <div className="flex items-center gap-2 border-t border-white/10 p-3">
-                <Avatar initials={account?.initials ?? "UH"} name={account?.name} accent={account?.avatarColor || "#c9a24b"} size="sm" />
+              <div className="flex items-center gap-2 border-t border-mint-deep/15 p-3">
+                <Avatar initials={account?.initials ?? brand.shortName} name={account?.name} accent={account?.avatarColor || "#c9a24b"} size="sm" />
                 <p className="min-w-0 truncate text-xs font-semibold text-cream">{account?.name ?? "Workspace team"}</p>
               </div>
             </div>
@@ -243,12 +246,10 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     <>
       <aside
         className={cn(
-          "app-sidebar sticky top-0 z-30 h-dvh shrink-0 self-start overflow-hidden border-r border-white/5 bg-forest-deep text-cream transition-[width] duration-300 ease-out",
+          "app-sidebar sticky top-0 z-30 h-dvh shrink-0 self-start overflow-hidden border-r border-mint-deep/15 workspace-sidebar-surface transition-[width] duration-300 ease-out",
           panel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]",
         )}
       >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.35),transparent_45%),radial-gradient(circle_at_90%_100%,rgba(201,162,75,0.16),transparent_40%)]" />
-        <div className="leaf-grid absolute inset-0 opacity-20" />
         <div className="relative h-full">{content()}</div>
       </aside>
 
@@ -267,10 +268,8 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
               animate={{ x: 0 }}
               exit={{ x: -300 }}
               transition={{ type: "spring", stiffness: 340, damping: 34 }}
-              className={cn("relative h-full max-w-full overflow-hidden bg-forest-deep text-cream shadow-2xl", mobilePanel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]")}
+              className={cn("relative h-full max-w-full overflow-hidden workspace-sidebar-surface shadow-2xl", mobilePanel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]")}
             >
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.35),transparent_45%),radial-gradient(circle_at_90%_100%,rgba(201,162,75,0.16),transparent_40%)]" />
-              <div className="leaf-grid absolute inset-0 opacity-20" />
               <div className="relative h-full">{content(true)}</div>
             </motion.aside>
           </div>

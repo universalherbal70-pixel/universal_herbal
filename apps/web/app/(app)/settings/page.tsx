@@ -734,7 +734,7 @@ function SettingsContent() {
                 {metricPanels.map((panel) => {
                   const pointKey = panel.key as PointKey;
                   return (
-                  <div key={panel.key} className="rounded-2xl border border-line/70 p-3.5">
+                  <fieldset key={panel.key} disabled={panel.key === "monthlyTargets" && !isAdmin} className="min-w-0 rounded-2xl border border-line/70 p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="text-[12px] font-bold text-ink">{panel.title}</p>
@@ -893,7 +893,7 @@ function SettingsContent() {
                         </button>
                       </>
                     )}
-                  </div>
+                  </fieldset>
                   );
                 })}
 

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Banknote, MapPin, Printer } from "lucide-react";
 import type { Customer, Order, Payment, PaymentMethod, WorkspaceSettings } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
-import { LeafMark } from "@/components/icons";
+import { SampleMark } from "@/components/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getCustomer, getOrder, getPaymentForOrder, getWorkspaceSettings } from "@/lib/api";
@@ -155,7 +155,7 @@ export function OrderInvoice({ id }: { id: string }) {
           <header className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3.5">
               <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-forest text-gold shadow-[0_10px_24px_-14px_rgba(8,39,29,0.9)]">
-                <LeafMark className="size-8" />
+                <SampleMark className="size-8" />
               </span>
               <div className="min-w-0">
                 <p className="display text-[22px] leading-none text-ink">{businessName}</p>

@@ -11,8 +11,8 @@ export function MarketingSubmenu({ pathname, onNavigate }: { pathname: string; o
       <li key={label}>
         <details className="group/marketing" open={activeGroup || undefined}>
           <summary className={cn(
-            "flex cursor-pointer list-none items-center justify-between gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold hover:bg-white/10 focus-visible:outline-gold [&::-webkit-details-marker]:hidden",
-            activeGroup ? "text-gold" : "text-cream/80",
+            "flex cursor-pointer list-none items-center justify-between gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold hover:bg-white/10 focus-visible:outline-emerald [&::-webkit-details-marker]:hidden",
+            activeGroup ? "text-gold" : "text-mint-deep",
           )}>
             {label}
             <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 -rotate-90 transition-transform group-open/marketing:rotate-0" />

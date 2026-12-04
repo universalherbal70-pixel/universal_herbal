@@ -47,7 +47,7 @@ const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const IMPORT_COLUMNS: Record<ImportResource, string> = {
   customers: "name, email, phone, city, state, type, status, company, line1, tags",
   leads: "name, email, phone, city, expectedCloseAt, stage, source, value, probability, tags",
-  products: "sku, name, category, form, botanicalName, price, cost, stock, reorderLevel, benefits",
+  products: "sku, name, chemicalName, casNumber, grade, lotNumber, sdsUrl, category, form, unit, price, cost, stock, reorderLevel, warehouse",
 };
 
 const STATUS_LABELS: Record<JobStatus, string> = {

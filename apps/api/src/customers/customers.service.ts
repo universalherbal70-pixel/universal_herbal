@@ -1,10 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { Customer } from "@herbal/types";
+import type { CompanyDirectoryEntry, Customer } from "@herbal/types";
 import { Prisma } from "@prisma/client";
 import { customerOrderHistory, mapCustomer } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateCustomerDto, UpdateCustomerDto } from "./dto/customer.dto";
+import { CreateCustomerDto, UpdateCustomerCompanyDto, UpdateCustomerDto } from "./dto/customer.dto";
 
 export interface CustomerQuery extends PageQuery {
   status?: string;
@@ -27,6 +27,12 @@ const SORTS = new Set(["name", "lifetimeValue", "ordersCount", "lastOrderAt", "c
 @Injectable()
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  listCompanies() {
+    return this.prisma.$queryRaw<CompanyDirectoryEntry[]>`
+      SELECT id, name, contacts FROM public.companies ORDER BY name, id
+    `;
+  }
 
   private where(query: CustomerQuery): Prisma.CustomerWhereInput {
     return {
@@ -130,6 +136,28 @@ export class CustomersService {
       }
       throw error;
     }
+  }
+
+  async updateCompany(dto: UpdateCustomerCompanyDto) {
+    const currentName = dto.currentName.trim();
+    const name = dto.name?.trim() ?? null;
+    const normalizedCompany = Prisma.sql`lower(regexp_replace("company", '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
+    return this.prisma.$transaction(async (tx) => {
+      if (name && name.toLowerCase() !== currentName.toLowerCase()) {
+        const [existing] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "customers" WHERE ${normalizedCompany} = lower(${name}) LIMIT 1
+        `;
+        if (existing) throw new ConflictException("A company with that name already exists.");
+      }
+      const affected = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "customers"
+        SET "company" = ${name}::text, "updatedAt" = timezone('UTC', CURRENT_TIMESTAMP)
+        WHERE ${normalizedCompany} = lower(${currentName})
+        RETURNING "id"
+      `;
+      if (!affected.length) throw new NotFoundException("Company not found.");
+      return { ids: affected.map(({ id }) => id), name };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async update(id: string, dto: UpdateCustomerDto): Promise<Customer> {

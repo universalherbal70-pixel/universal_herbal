@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarDays, ClipboardCheck, Mail, Phone, Plus, SlidersHorizontal } from "lucide-react";
-import type { SalesActivityKind } from "@herbal/types";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { CalendarDays, ClipboardCheck, Mail, Phone, Plus, SlidersHorizontal, StickyNote } from "lucide-react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart } from "@/components/charts/donut-chart";
-import { Modal } from "@/components/ui/modal";
+import { LogActivityModal } from "@/components/activity/log-activity-modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { useCrm } from "@/lib/crm-store";
-import { getSalesActivity, logSalesActivity } from "@/lib/api";
-import { activityType, activityTypes, callOutcomes, hours, summarizeActivity, weekdays, weeklyActivity } from "@/lib/sales-activity";
+import { getSalesActivity } from "@/lib/api";
+import { activityTimestamp, activityType, activityTypes, callOutcomes, hours, summarizeActivity, weekdays, weeklyActivity } from "@/lib/sales-activity";
 import { cn, formatOptionalDateTime } from "@/lib/utils";
 
 type ActivityData = Awaited<ReturnType<typeof getSalesActivity>>;
 type ActivityFilter = "all" | ReturnType<typeof activityType>;
-const icons = { call: Phone, email: Mail, meeting: CalendarDays, task: ClipboardCheck };
+const icons = { call: Phone, email: Mail, meeting: CalendarDays, task: ClipboardCheck, note: StickyNote };
 const count = (value: number) => value.toLocaleString("en-IN");
 
 function ActivityCard({ title, action, children, className }: {
@@ -43,7 +43,6 @@ export function ActivityDashboard() {
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [showFilters, setShowFilters] = useState(false);
   const [weekly, setWeekly] = useState(false);
-  const [showAll, setShowAll] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
 
   useEffect(() => {
@@ -64,7 +63,7 @@ export function ActivityDashboard() {
   const periods = summary ? (weekly ? weeklyActivity(summary.days) : summary.days) : [];
   const maxVolume = Math.max(1, ...periods.map(({ total }) => total));
   const maxHeat = summary ? Math.max(1, ...summary.heatmap.flat()) : 1;
-  const feed = summary ? summary.feed.slice(0, showAll ? undefined : 6) : [];
+  const feed = summary ? summary.feed.slice(0, 6) : [];
 
   return (
     <div className="space-y-5">
@@ -195,7 +194,7 @@ export function ActivityDashboard() {
                       <th scope="row" className="pr-2 text-left font-medium">{day}</th>
                       {summary.heatmap[index].map((value, hour) => (
                         <td key={hour} className="h-6 rounded-sm text-center text-transparent" title={`${day} ${hour}:00 IST · ${value} activities`}
-                          style={{ backgroundColor: `rgba(47, 122, 84, ${value ? 0.22 + 0.78 * value / maxHeat : 0.07})` }}>
+                          style={{ backgroundColor: `rgba(49, 99, 162, ${value ? 0.22 + 0.78 * value / maxHeat : 0.07})` }}>
                           <span className="sr-only">{value}</span>
                         </td>
                       ))}
@@ -207,9 +206,7 @@ export function ActivityDashboard() {
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <ActivityCard title="Recent activity" action={summary.feed.length > 6 ? (
-              <button type="button" className="btn-ghost" onClick={() => setShowAll(!showAll)}>{showAll ? "Show recent" : "View all"}</button>
-            ) : undefined}>
+            <ActivityCard title="Recent activity" action={<Link className="btn-ghost" href="/activity/all">View all</Link>}>
               {feed.length ? (
                 <ol className="divide-y divide-line px-5">
                   {feed.map((entry) => {
@@ -219,7 +216,7 @@ export function ActivityDashboard() {
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="break-words font-semibold text-ink">{entry.title}</p>
                         {entry.detail ? <p className="mt-1 break-words text-ink-soft">{entry.detail}</p> : null}
-                        <p className="mt-1 text-xs text-muted">{entry.actor} · {formatOptionalDateTime(entry.createdAt)}</p>
+                        <p className="mt-1 text-xs text-muted">{entry.actor} · {formatOptionalDateTime(activityTimestamp(entry))}</p>
                       </div>
                     </li>;
                   })}
@@ -257,54 +254,5 @@ export function ActivityDashboard() {
         setLogOpen(false);
       }} /> : null}
     </div>
-  );
-}
-
-function LogActivityModal({ onClose, onSaved }: {
-  onClose: () => void;
-  onSaved: (entry: Awaited<ReturnType<typeof logSalesActivity>>) => void;
-}) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving) return;
-    const fields = new FormData(event.currentTarget);
-    setError("");
-    setSaving(true);
-    try {
-      const entry = await logSalesActivity({
-        kind: fields.get("kind") as SalesActivityKind,
-        title: String(fields.get("title") ?? "").trim(),
-        detail: String(fields.get("detail") ?? "").trim(),
-      });
-      onSaved(entry);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not log activity.");
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal open title="Log Activity" onClose={() => { if (!saving) onClose(); }}>
-      <form onSubmit={(event) => void submit(event)} className="space-y-4">
-        <label className="block"><span className="label">Activity</span>
-          <select name="kind" className="select">
-            {callOutcomes.map(({ key, label }) => <option key={key} value={key}>Call · {label}</option>)}
-            <option value="email">Email sent</option>
-            <option value="meeting">Meeting held</option>
-            <option value="task">Task completed</option>
-          </select>
-        </label>
-        <label className="block"><span className="label">Title</span><input name="title" className="input" required maxLength={140} autoFocus /></label>
-        <label className="block"><span className="label">Notes</span><textarea name="detail" className="textarea" maxLength={1000} /></label>
-        {error ? <p className="text-sm text-clay" role="alert">{error}</p> : null}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn-secondary" disabled={saving} onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save activity"}</button>
-        </div>
-      </form>
-    </Modal>
   );
 }

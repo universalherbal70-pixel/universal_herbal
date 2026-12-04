@@ -35,7 +35,7 @@ export const customerTypeLabels = {
   manufacturer: "Manufacturer",
   hospital: "Hospital",
   pharmacy: "Pharmacy",
-  clinic: "Ayurvedic Clinic",
+  clinic: "Clinic / Laboratory",
   wellness: "Wellness Centre",
   supplier: "Supplier",
   "business-partner": "Business Partner",
@@ -88,6 +88,12 @@ export interface BusinessAccount extends BusinessAccountInput {
   id: string;
   ownerName?: string;
   parentName?: string;
+}
+
+export interface CompanyDirectoryEntry {
+  id: string;
+  name: string;
+  contacts: { id: string; name: string }[];
 }
 
 export interface CustomerContactDetails {
@@ -161,7 +167,15 @@ export type LeadSource =
   | "cold-call"
   | "marketplace";
 
+export interface DealDetails {
+  type?: "new-business" | "existing-business";
+  nextStep?: string;
+  campaignSource?: string;
+  contactName?: string;
+}
+
 export interface LeadDetails {
+  deal?: DealDetails;
   salutation?: string;
   firstName?: string;
   lastName?: string;
@@ -189,7 +203,9 @@ export interface Lead {
   stage: LeadStage;
   source: LeadSource;
   value: number;
-  probability: number;
+  probability: number | null;
+  actualCloseAt?: ISODate;
+  ownerName?: string;
   ownerId: string;
   city: string;
   createdAt: ISODate;
@@ -202,22 +218,41 @@ export interface Lead {
 
 /* ----------------------------- Products --------------------------- */
 
-export type ProductCategory =
-  | "adaptogens"
-  | "immunity"
-  | "digestive"
-  | "skin-hair"
-  | "women"
-  | "mens"
-  | "bulk";
+export const chemicalProductCategories = [
+  { id: "reagents", label: "Reagents", accent: "#176b8a", tint: "#a7dfef" },
+  { id: "solvents", label: "Solvents", accent: "#2d5392", tint: "#aac5ef" },
+  { id: "standards", label: "Reference Standards", accent: "#654ba0", tint: "#cebdee" },
+  { id: "polymers", label: "Polymers", accent: "#28586e", tint: "#acd6e2" },
+  { id: "additives", label: "Additives", accent: "#a56428", tint: "#f2d0a6" },
+  { id: "inorganics", label: "Inorganic Chemicals", accent: "#23776d", tint: "#b2e3de" },
+  { id: "other-chemicals", label: "Other Chemicals", accent: "#4d6080", tint: "#c9d5e7" },
+] as const;
 
-export type ProductForm = "capsules" | "powder" | "tincture" | "tea" | "oil" | "syrup";
+export const legacyProductCategories = ["adaptogens", "immunity", "digestive", "skin-hair", "women", "mens", "bulk"] as const;
+export const chemicalProductForms = ["solid", "liquid", "powder", "solution", "granules", "pellets", "gas", "other"] as const;
+export const legacyProductForms = ["capsules", "tincture", "tea", "oil", "syrup"] as const;
+
+export type ProductCategory = (typeof chemicalProductCategories)[number]["id"] | (typeof legacyProductCategories)[number];
+export type ProductForm = (typeof chemicalProductForms)[number] | (typeof legacyProductForms)[number];
+
+export function isChemicalCategory(category: string) {
+  return chemicalProductCategories.some(({ id }) => id === category);
+}
+
+export function productCategoryLabel(category: string) {
+  return chemicalProductCategories.find(({ id }) => id === category)?.label ?? "Legacy Catalogue";
+}
 
 export interface Product {
   id: string;
   sku: string;
   name: string;
   botanicalName: string;
+  chemicalName?: string;
+  casNumber?: string;
+  grade?: string;
+  lotNumber?: string;
+  sdsUrl?: string;
   category: ProductCategory;
   form: ProductForm;
   price: number;
@@ -338,12 +373,45 @@ export interface Activity {
   href?: string;
 }
 
-export type SalesActivityKind = "call-connected" | "call-no-answer" | "call-other" | "email" | "meeting" | "task";
+export type SalesActivityKind = "call-connected" | "call-no-answer" | "call-other" | "call-scheduled" | "email" | "meeting" | "task" | "note";
 
 export interface SalesActivityInput {
   kind: SalesActivityKind;
   title: string;
   detail?: string;
+  recordKind?: DocumentRecordKind;
+  recordId?: string;
+}
+
+export interface MeetingDetails {
+  startsAt: ISODate;
+  durationMinutes: number;
+  attendeeCount?: number;
+  platform?: string;
+  joinUrl?: string;
+  recordingUrl?: string;
+}
+
+export interface SaveMeetingInput extends MeetingDetails {
+  title: string;
+}
+
+export type CallDirection = "inbound" | "outbound";
+export type CallOutcome = "scheduled" | "connected" | "voicemail" | "no-answer" | "demo-booked" | "other";
+
+export interface CallDetails {
+  when: ISODate;
+  direction: CallDirection;
+  outcome: CallOutcome;
+  contactName: string;
+  company?: string;
+  durationSeconds?: number;
+  recordingUrl?: string;
+}
+
+export interface SaveCallInput extends CallDetails {
+  contactId?: string | null;
+  notes?: string;
 }
 
 export interface SalesActivityEntry extends SalesActivityInput {
@@ -351,6 +419,9 @@ export interface SalesActivityEntry extends SalesActivityInput {
   actorId: string;
   actor: string;
   createdAt: ISODate;
+  meeting?: MeetingDetails;
+  call?: CallDetails;
+  link?: DocumentLink;
 }
 
 /* ------------------------------ Charts ---------------------------- */
@@ -359,6 +430,38 @@ export interface ChartPoint {
   label: string;
   value: number;
   secondary?: number;
+}
+
+export const leadStages: readonly { id: Exclude<LeadStage, "lost">; label: string; accent: string; probability?: number }[] = [
+  { id: "new", label: "New", accent: "#7C8B84" },
+  { id: "contacted", label: "Contacted", accent: "#3E7CB1" },
+  { id: "qualified", label: "Qualified", accent: "#8A6BBE" },
+  { id: "proposal", label: "Proposal", accent: "#C58A2C" },
+  { id: "negotiation", label: "Negotiation", accent: "#D97757" },
+  { id: "won", label: "Won", accent: "#2F7A54" },
+];
+
+export type ForecastPeriod = "month" | "quarter";
+
+export interface DealForecast {
+  target?: number;
+  closedWon: number;
+  weightedOpen: number;
+  projected: number;
+  remaining?: number;
+  undatedWins: number;
+  rows: {
+    deal: Lead;
+    closeDay?: string;
+    probability?: number;
+    weighted?: number;
+    usesStageProbability?: boolean;
+  }[];
+}
+
+export interface ForecastTarget {
+  ownerId: string;
+  amount: number;
 }
 
 export interface MonthlyTarget {
@@ -534,4 +637,158 @@ export interface ExportJobRecord {
   error?: string;
   createdAt: ISODate;
   completedAt?: ISODate | null;
+}
+
+export type DocumentCategory = "proposal" | "contract" | "marketing" | "billing" | "onboarding";
+export type DocumentRecordKind = "deal" | "company" | "contact";
+
+export interface DocumentLink {
+  kind: DocumentRecordKind;
+  id: string;
+  name: string;
+}
+
+export interface CrmDocument {
+  id: string;
+  name: string;
+  category: DocumentCategory;
+  mimeType: string;
+  size: number;
+  template: boolean;
+  link: DocumentLink | null;
+  uploadedBy: string | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+  canEdit: boolean;
+}
+
+export type TaskPriority = "low" | "medium" | "high";
+export type TaskStatus = "todo" | "in-progress" | "done";
+export type TaskRecordKind = "lead" | DocumentRecordKind;
+
+export interface TaskLink {
+  kind: TaskRecordKind;
+  id: string;
+  name: string;
+}
+
+export interface CrmTask {
+  id: string;
+  title: string;
+  description: string;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueDate: string | null;
+  dueAt: ISODate | null;
+  completedAt: ISODate | null;
+  link: TaskLink | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface SaveTaskInput {
+  title: string;
+  description: string;
+  assigneeId: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueDate: string | null;
+  dueAt: ISODate | null;
+  recordKind: TaskRecordKind | null;
+  recordId: string | null;
+}
+
+export type MailFolder = "inbox" | "sent" | "drafts" | "scheduled";
+export interface MailMessage {
+  id: string;
+  subject: string;
+  body: string;
+  address?: string;
+  senderName: string;
+  folder: MailFolder;
+  read: boolean;
+  starred: boolean;
+  archived: boolean;
+  trashed: boolean;
+  createdAt: ISODate;
+  scheduledAt?: ISODate;
+}
+
+export interface SaveMailInput {
+  subject: string;
+  body: string;
+  address: string;
+  senderName?: string;
+  action: "draft" | "schedule" | "log-sent" | "log-received";
+  scheduledAt?: ISODate;
+}
+
+export interface MailChanges {
+  ids: string[];
+  read?: boolean;
+  starred?: boolean;
+  archived?: boolean;
+  trashed?: boolean;
+}
+
+export interface BulkMailRecipient {
+  key: string;
+  name: string;
+  company: string | null;
+  address: string;
+  segment: "customer" | "recent-lead";
+}
+
+export interface BulkMailDraft {
+  subject: string;
+  subjectB?: string;
+  body: string;
+  personalize: boolean;
+  trackEngagement?: boolean;
+  signatureId?: string | null;
+  recipientKeys: string[];
+  scheduledAt?: ISODate;
+}
+
+export interface BulkMailCampaign extends BulkMailDraft {
+  id: string;
+  status: "draft" | "queued" | "sending" | "finished" | "attention";
+  sent: number;
+  failed: number;
+  skipped: number;
+  updatedAt: ISODate;
+}
+
+export type MailTrackingKind = "open" | "click" | "reply";
+
+export interface MailTrackingSummary {
+  trackingAvailable: boolean;
+  sent: number;
+  trackedSent: number;
+  bulkSent: number;
+  opens: number;
+  clicks: number;
+  replies: number;
+  events: {
+    id: string;
+    kind: MailTrackingKind;
+    createdAt: ISODate;
+    recipient: string;
+    subject: string;
+    linkHost?: string;
+  }[];
+}
+
+export interface SaveMailSignatureInput {
+  name: string;
+  body: string;
+  linkLabel?: string;
+  linkUrl?: string;
+  isDefault: boolean;
+}
+
+export interface MailSignature extends SaveMailSignatureInput {
+  id: string;
 }

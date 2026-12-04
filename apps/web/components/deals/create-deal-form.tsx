@@ -1,0 +1,173 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import type { DealDetails, LeadSource } from "@herbal/types";
+import { Field } from "@/components/ui/address-fields";
+import { PageHeader } from "@/components/ui/page-header";
+import { useToast } from "@/components/ui/toast";
+import { createDeal, listBusinessAccounts } from "@/lib/api";
+import { useCrm } from "@/lib/crm-store";
+import { dealStages, dealTypeLabels } from "@/lib/deals";
+import { leadSourceLabels } from "@/lib/lead-sources";
+
+const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+export function CreateDealForm() {
+  const { user, state, reloadWorkspace } = useCrm();
+  const { toast } = useToast();
+  const router = useRouter();
+  const requestedStage = useSearchParams().get("stage");
+  const defaultStage = dealStages.find(({ id }) => id === requestedStage)?.id ?? "qualified";
+  const submitting = useRef(false);
+  const [accounts, setAccounts] = useState<string[]>([]);
+  const [value, setValue] = useState("");
+  const [probability, setProbability] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let current = true;
+    listBusinessAccounts().then(({ data }) => {
+      if (current) setAccounts(data.map(({ name }) => name));
+    }).catch(() => {
+      // Company names from customer records remain available as suggestions.
+    });
+    return () => { current = false; };
+  }, [user?.id]);
+
+  const accountNames = [...new Set([...accounts, ...state.customers.flatMap(({ company }) => company?.trim() ? [company.trim()] : [])])]
+    .sort((a, b) => a.localeCompare(b));
+  const contactNames = [...new Set(state.customers.map(({ name }) => name))].sort((a, b) => a.localeCompare(b));
+  const expectedRevenue = probability === "" ? undefined : Number(value) * Number(probability) / 100;
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current || !user) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const read = (name: string) => String(fields.get(name) ?? "").trim();
+    const optional = (name: string) => read(name) || undefined;
+    const invalid: Record<string, string> = {};
+    for (const control of Array.from(form.elements)) {
+      if (control instanceof HTMLInputElement && !control.validity.valid) invalid[control.name] = control.validationMessage;
+    }
+    const name = read("name");
+    const company = read("company");
+    const expectedCloseAt = read("expectedCloseAt");
+    const stage = dealStages.find(({ id }) => id === read("stage"))?.id;
+    if (name.length < 2) invalid.name = "Enter a deal name with at least two characters.";
+    if (!company) invalid.company = "Enter or choose an account name.";
+    if (!expectedCloseAt) invalid.expectedCloseAt = "Choose a closing date.";
+    if (!stage) invalid.stage = "Choose a deal stage.";
+    setErrors(invalid);
+    setError("");
+    if (Object.keys(invalid).length || !stage) {
+      const first = Object.keys(invalid)[0];
+      const control = form.elements.namedItem(first);
+      if (control instanceof HTMLElement) requestAnimationFrame(() => control.focus());
+      return;
+    }
+
+    submitting.current = true;
+    setSaving(true);
+    try {
+      const deal = await createDeal({
+        name,
+        company,
+        stage,
+        source: read("source") as LeadSource,
+        value: Number(value),
+        probability: probability === "" ? null : Number(probability),
+        expectedCloseAt,
+        ownerId: optional("ownerId"),
+        notes: optional("description"),
+        details: {
+          deal: {
+            type: optional("type") as DealDetails["type"],
+            nextStep: optional("nextStep"),
+            campaignSource: optional("campaignSource"),
+            contactName: optional("contactName"),
+          },
+        },
+      });
+      toast({ title: "Deal created successfully", description: deal.name, tone: "success" });
+      void reloadWorkspace();
+      router.replace("/deals");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not create the deal.");
+      submitting.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={(event) => void save(event)} className="space-y-5 [&_[aria-invalid=true]]:border-clay">
+      <div className="flex items-start gap-3">
+        <Link href="/deals" aria-label="Back to Deals" className="icon-btn mt-0.5 shrink-0">
+          <ArrowLeft aria-hidden="true" className="size-4" />
+        </Link>
+        <PageHeader eyebrow="Sales / Deals" title="Create Deal" />
+      </div>
+      <section aria-labelledby="deal-information" className="card p-5 sm:p-6">
+        <h2 id="deal-information" className="text-lg font-bold text-ink">Deal information</h2>
+        <p className="mb-5 mt-1 text-sm text-muted">Fields marked * are required.</p>
+        <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+          <Field label="Deal owner">
+            <select name="ownerId" className="select">
+              <option value="">{user?.name ?? "Current user"}</option>
+              {user?.role === "admin" ? state.insights.team.filter(({ id }) => id !== user.id).map(({ id, name }) => (
+                <option key={id} value={id}>{name}</option>
+              )) : null}
+            </select>
+          </Field>
+          <Field label="Amount (INR)" error={errors.amount}>
+            <input name="amount" className="input" type="number" min={0} max={2147483647} step={1} value={value} onChange={(event) => setValue(event.target.value)} />
+          </Field>
+          <Field label="Deal name *" error={errors.name}><input name="name" className="input" maxLength={160} required /></Field>
+          <Field label="Closing date *" error={errors.expectedCloseAt}><input name="expectedCloseAt" type="date" className="input" max="9999-12-31" required /></Field>
+          <Field label="Account name *" error={errors.company}>
+            <input name="company" list="deal-account-names" className="input" maxLength={160} required />
+          </Field>
+          <Field label="Stage *" error={errors.stage}>
+            <select name="stage" defaultValue={defaultStage} className="select">
+              {dealStages.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </Field>
+          <Field label="Type">
+            <select name="type" className="select">
+              <option value="">None</option>
+              {Object.entries(dealTypeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </Field>
+          <Field label="Probability (%)" error={errors.probability}>
+            <input name="probability" className="input" type="number" min={0} max={100} step={1} value={probability} onChange={(event) => setProbability(event.target.value)} />
+          </Field>
+          <Field label="Next step" error={errors.nextStep}><input name="nextStep" className="input" maxLength={240} /></Field>
+          <Field label="Expected revenue"><input className="input bg-paper/70 tabular-nums" readOnly value={expectedRevenue === undefined ? "" : inr.format(expectedRevenue)} /></Field>
+          <Field label="Lead source">
+            <select name="source" className="select" defaultValue="unknown">
+              {Object.entries(leadSourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </Field>
+          <Field label="Campaign source" error={errors.campaignSource}><input name="campaignSource" className="input" maxLength={160} /></Field>
+          <Field label="Contact name" error={errors.contactName}><input name="contactName" list="deal-contact-names" className="input" maxLength={160} /></Field>
+          <datalist id="deal-account-names">{accountNames.map((name) => <option key={name} value={name} />)}</datalist>
+          <datalist id="deal-contact-names">{contactNames.map((name) => <option key={name} value={name} />)}</datalist>
+        </div>
+      </section>
+      <section aria-labelledby="deal-description" className="card p-5 sm:p-6">
+        <h2 id="deal-description" className="mb-4 text-lg font-bold text-ink">Description information</h2>
+        <Field label="Description" error={errors.description}><textarea name="description" className="textarea" maxLength={600} /></Field>
+      </section>
+      {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">{error}</p> : null}
+      <div className="flex justify-end">
+        <button type="submit" className="btn-primary" disabled={saving || !user}>{saving ? "Creating…" : "Create Deal"}</button>
+      </div>
+    </form>
+  );
+}

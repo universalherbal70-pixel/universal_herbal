@@ -1,3 +1,5 @@
+import { isURL } from "class-validator";
+import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, legacyProductCategories, legacyProductForms, type ProductCategory, type ProductForm } from "@herbal/types";
 import { Injectable, Logger } from "@nestjs/common";
 import type { Job } from "bullmq";
 import type { Prisma } from "@prisma/client";
@@ -12,8 +14,8 @@ type RowOutcome = "created" | "updated";
 const CUSTOMER_STATUSES = ["active", "vip", "at-risk", "new", "inactive"];
 const LEAD_STAGES = ["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"];
 const LEAD_SOURCES = ["unknown", "website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"];
-const PRODUCT_CATEGORIES = ["adaptogens", "immunity", "digestive", "skin-hair", "women", "mens", "bulk"];
-const PRODUCT_FORMS = ["capsules", "powder", "tincture", "tea", "oil", "syrup"];
+const PRODUCT_CATEGORIES = [...chemicalProductCategories.map(({ id }) => id), ...legacyProductCategories];
+const PRODUCT_FORMS = [...chemicalProductForms, ...legacyProductForms];
 
 const pick = (row: CsvRow, ...keys: string[]) => {
   for (const key of keys) {
@@ -261,16 +263,32 @@ export class ImportProcessor {
     const sku = required(row, "SKU", "sku").toUpperCase();
     const name = required(row, "Name", "name");
     const category = normalizeEnumValue(pick(row, "category"));
-    if (!PRODUCT_CATEGORIES.includes(category)) {
+    if (!PRODUCT_CATEGORIES.includes(category as ProductCategory)) {
       throw new Error(`Unknown product category "${category}"`);
     }
     const form = normalizeEnumValue(pick(row, "form"));
-    if (!PRODUCT_FORMS.includes(form)) throw new Error(`Unknown product form "${form}"`);
+    if (!PRODUCT_FORMS.includes(form as ProductForm)) throw new Error(`Unknown product form "${form}"`);
+
+    const chemical = isChemicalCategory(category);
+    const chemicalName = chemical ? required(row, "Chemical name", "chemical_name") : undefined;
+    const casNumber = pick(row, "cas_number") || undefined;
+    const sdsUrl = pick(row, "sds_url") || undefined;
+    if (chemical && !(chemicalProductForms as readonly string[]).includes(form)) throw new Error("Choose a chemical sample form.");
+    if (casNumber && !/^\d{2,7}-\d{2}-\d$/.test(casNumber)) throw new Error("Enter a valid CAS number.");
+    if (sdsUrl && !isURL(sdsUrl, { require_protocol: true, protocols: ["http", "https"], disallow_auth: true })) {
+      throw new Error("Enter a valid HTTP or HTTPS SDS URL.");
+    }
+    const accent = chemicalProductCategories.find(({ id }) => id === category);
 
     const data = {
       sku,
       name,
-      botanicalName: required(row, "Botanical name", "botanical_name"),
+      botanicalName: chemical ? undefined : required(row, "Legacy identification", "botanical_name"),
+      chemicalName,
+      casNumber,
+      grade: pick(row, "grade") || undefined,
+      lotNumber: pick(row, "lot_number") || undefined,
+      sdsUrl,
       category,
       form,
       price: number(required(row, "Price", "price")),
@@ -281,7 +299,7 @@ export class ImportProcessor {
       status: pick(row, "status") || "active",
       description: pick(row, "description") || name,
       benefits: list(pick(row, "benefits")),
-      accent: ["#3F7D5B", "#C58A2C"] as Prisma.ProductCreateInput["accent"],
+      accent: accent ? [accent.accent, accent.tint] : ["#28586e", "#acd6e2"],
       unit: pick(row, "unit") || "pack",
     };
 
@@ -290,7 +308,7 @@ export class ImportProcessor {
       await this.prisma.product.update({ where: { id: existing.id }, data });
       return "updated";
     }
-    await this.prisma.product.create({ data });
+    await this.prisma.product.create({ data: { ...data, botanicalName: data.botanicalName ?? "" } });
     return "created";
   }
 }

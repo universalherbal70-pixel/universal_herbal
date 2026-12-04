@@ -58,7 +58,7 @@ export default function LeadsScreen() {
 
   const open = leads.filter((lead) => openStages.includes(lead.stage));
   const pipelineValue = open.reduce((sum, lead) => sum + lead.value, 0);
-  const weighted = open.reduce((sum, lead) => sum + (lead.value * lead.probability) / 100, 0);
+  const weighted = open.reduce((sum, lead) => sum + (lead.value * (lead.probability ?? 0)) / 100, 0);
   const won = leads.filter((lead) => lead.stage === "won").length;
   const closed = leads.filter((lead) => lead.stage === "won" || lead.stage === "lost").length;
   const conversion = closed > 0 ? Math.round((won / closed) * 100) : 0;
@@ -202,10 +202,10 @@ export default function LeadsScreen() {
                   <View style={styles.probability}>
                     <View style={styles.probabilityTop}>
                       <Text style={styles.probabilityLabel}>Win probability</Text>
-                      <Text style={styles.probabilityValue}>{lead.probability}%</Text>
+                      <Text style={styles.probabilityValue}>{lead.probability == null ? "Missing" : `${lead.probability}%`}</Text>
                     </View>
                     <ProgressBar
-                      value={lead.probability}
+                      value={lead.probability ?? 0}
                       max={100}
                       color={lead.stage === "lost" ? colors.clay : lead.accent}
                       height={6}

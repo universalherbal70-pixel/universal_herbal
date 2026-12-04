@@ -1,4 +1,4 @@
-import { LeafMark } from "@/components/icons";
+import { SampleMark } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 interface ProductArtProps {
@@ -17,7 +17,7 @@ export function ProductArt({ name, accent, className, compact = false }: Product
       }}
     >
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_15%,rgba(255,255,255,0.34),transparent_55%),radial-gradient(circle_at_85%_90%,rgba(8,39,29,0.4),transparent_55%)]" />
-      <div className="leaf-grid absolute inset-0 opacity-25" />
+      <div className="sample-grid absolute inset-0 opacity-25" />
       <div className="absolute -right-5 -top-5 size-20 rounded-full border border-white/20" />
       <div className="absolute -bottom-8 -left-6 size-24 rounded-full border border-white/10" />
       <span
@@ -26,7 +26,7 @@ export function ProductArt({ name, accent, className, compact = false }: Product
           compact ? "opacity-30" : "opacity-50",
         )}
       >
-        <LeafMark className={compact ? "size-8" : "size-14"} />
+        <SampleMark className={compact ? "size-8" : "size-14"} />
       </span>
       <span
         className={cn(
@@ -37,7 +37,7 @@ export function ProductArt({ name, accent, className, compact = false }: Product
         {name.split(" ").slice(0, 2).join(" ")}
       </span>
       <span className="absolute right-3 top-3 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.12em] text-white/70 backdrop-blur">
-        Universal Herbal
+        Samples
       </span>
     </div>
   );

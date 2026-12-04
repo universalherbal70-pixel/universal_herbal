@@ -2,6 +2,7 @@ export const QUEUE_NAMES = {
   notifications: "uh-notifications",
   imports: "uh-imports",
   exports: "uh-exports",
+  mail: "uh-bulk-mail",
 } as const;
 
 export type NotificationSettingKey =
@@ -41,4 +42,8 @@ export interface ExportJobData {
     | "inventory"
     | "notifications";
   format: "csv" | "json";
+}
+
+export interface BulkMailJobData {
+  campaignId: string;
 }

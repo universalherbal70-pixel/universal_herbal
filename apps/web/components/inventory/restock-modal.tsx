@@ -13,13 +13,14 @@ interface RestockModalProps {
   open: boolean;
   onClose: () => void;
   productId?: string;
+  productIds?: ReadonlySet<string>;
   warehouse?: string;
 }
 
-export function RestockModal({ open, onClose, productId, warehouse }: RestockModalProps) {
+export function RestockModal({ open, onClose, productId, productIds, warehouse }: RestockModalProps) {
   const { state, restock } = useCrm();
   const { toast } = useToast();
-  const products = state.products.filter((item) => !warehouse || warehouseLocation(item.warehouse) === warehouse);
+  const products = state.products.filter((item) => (!productIds || productIds.has(item.id)) && (!warehouse || warehouseLocation(item.warehouse) === warehouse));
   const [selectedId, setSelectedId] = useState(productId ?? products[0]?.id ?? "");
   const [quantity, setQuantity] = useState("");
   const [reference, setReference] = useState("");

@@ -6,17 +6,21 @@ import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   ArrowRight,
+  Boxes,
+  ClipboardList,
+  FileCheck2,
   Eye,
   EyeOff,
-  Leaf,
+  FlaskConical,
   Loader2,
   Lock,
   Mail,
   Sparkles,
   User,
 } from "lucide-react";
+import { brand } from "@herbal/config";
 import { loginSchema, signupSchema } from "@herbal/validations";
-import { LeafMark } from "@/components/icons";
+import { SampleMark } from "@/components/icons";
 import { loginWithApi, signupWithApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -142,15 +146,11 @@ function LoginForm() {
       <div className="mx-auto grid min-h-[calc(100dvh-24px)] w-full max-w-[1320px] overflow-hidden rounded-[32px] border border-line/80 bg-surface shadow-lift sm:min-h-[calc(100dvh-40px)] lg:grid-cols-[1.06fr_0.94fr]">
         <Showcase />
         <div
-          className="relative flex items-center justify-center overflow-hidden px-6 py-10 sm:px-12 lg:border-l lg:border-line/60 lg:px-14"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 100% 0%, rgba(47,122,84,0.07), transparent 42%), linear-gradient(180deg, var(--surface-raised) 0%, var(--surface) 100%)",
-          }}
+          className="chemical-auth-form relative flex items-center justify-center overflow-hidden bg-paper px-6 py-10 sm:px-12 lg:border-l lg:border-line/60 lg:px-14"
         >
           <div
             aria-hidden
-            className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-mint/40 blur-3xl"
+            className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-gold-soft/45 blur-3xl"
           />
           <div className="relative w-full max-w-[400px]">
             <motion.div
@@ -160,19 +160,19 @@ function LoginForm() {
             >
               <div className="mb-8 flex items-center gap-2 lg:hidden">
                 <span className="flex size-9 items-center justify-center rounded-xl bg-forest text-gold">
-                  <LeafMark className="size-6" />
+                  <SampleMark className="size-6" />
                 </span>
                 <div>
-                  <p className="display text-[16px] leading-none text-ink">Universal Herbal</p>
-                  <p className="mt-0.5 text-[8.5px] font-bold uppercase tracking-[0.22em] text-muted">Herbal CRM</p>
+                  <p className="display text-[16px] leading-none text-ink">{brand.name}</p>
+                  <p className="mt-0.5 text-[8.5px] font-bold uppercase tracking-[0.22em] text-muted">{brand.product}</p>
                 </div>
               </div>
 
               <div className="mb-7 flex items-start justify-between gap-3 border-b border-line/60 pb-5">
                 <div>
-                  <p className="eyebrow">Your herbal workspace</p>
+                  <p className="eyebrow">Chemical sample workspace</p>
                   <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
-                    A calm, modern home for customers, leads and stock.
+                    <strong className="font-semibold text-forest">Sample catalogue</strong>, stock, and customer orders.
                   </p>
                 </div>
                 <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-emerald/15 bg-mint/50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-forest sm:inline-flex">
@@ -186,11 +186,11 @@ function LoginForm() {
               <h1 className="display mt-4 text-[38px] leading-[1.03] text-ink sm:text-[44px]">
                 {adminSignIn ? "Admin sign-in" : isSignup ? (
                   <>
-                    Let&apos;s grow <span className="italic text-emerald">together.</span>
+                    Create your <span className="italic text-orange-ink">account.</span>
                   </>
                 ) : (
                   <>
-                    Good things are <span className="italic text-emerald">growing</span> here.
+                    Sign in to your <span className="italic text-orange-ink">workspace.</span>
                   </>
                 )}
               </h1>
@@ -198,8 +198,8 @@ function LoginForm() {
                 {adminSignIn
                   ? "Use your administrator email and password to open the admin dashboard."
                   : isSignup
-                  ? "Create your account to start nurturing customers, leads and every herbal remedy in stock."
-                  : "Sign in to your workspace to nurture customers, move leads and keep every herbal remedy in stock."}
+                  ? "Create an account to manage customer enquiries, the sample catalogue, and orders."
+                  : "Sign in to manage chemical samples, sales enquiries, and inventory."}
               </p>
 
               {!adminSignIn ? <div
@@ -383,7 +383,7 @@ function LoginForm() {
             <div className="mt-6 space-y-2 text-center text-[12px] text-muted">
               {!adminSignIn ? (
                 <p>
-                  {isSignup ? "Already have an account?" : "New to Universal Herbal?"}{" "}
+                  {isSignup ? "Already have an account?" : "Need a CRM account?"}{" "}
                   <button
                     type="button"
                     onClick={() => switchMode(isSignup ? "login" : "signup")}
@@ -399,7 +399,7 @@ function LoginForm() {
             </div>
 
             <div className="mt-8 flex items-center justify-between border-t border-line/70 pt-4 text-[10.5px] text-muted">
-              <span>© {year ?? "—"} Universal Herbal</span>
+              <span>© {year ?? "—"} {brand.name}</span>
             </div>
           </div>
         </div>
@@ -410,35 +410,15 @@ function LoginForm() {
 
 function Showcase() {
   return (
-    <div className="relative hidden overflow-hidden bg-forest-deep px-10 py-10 text-cream lg:flex lg:flex-col lg:justify-between">
-      <div className="grain absolute inset-0" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(63,125,91,0.5),transparent_50%),radial-gradient(circle_at_90%_80%,rgba(201,162,75,0.22),transparent_45%)]" />
-      <div className="leaf-grid absolute inset-0 opacity-30" />
-
-      <motion.div
-        className="absolute -right-16 top-24 size-72 rounded-full border border-white/10"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 46, repeat: Infinity, ease: "linear" }}
-      >
-        <span className="absolute -left-1 top-1/2 size-2 rounded-full bg-gold" />
-        <span className="absolute left-1/3 top-0 size-1.5 rounded-full bg-mint/60" />
-      </motion.div>
-      <motion.div
-        className="absolute -bottom-24 -left-16 size-[420px] rounded-full border border-white/[0.07]"
-        animate={{ rotate: -360 }}
-        transition={{ duration: 64, repeat: Infinity, ease: "linear" }}
-      >
-        <span className="absolute right-6 top-10 size-2 rounded-full bg-gold/80" />
-      </motion.div>
-
+    <div className="relative hidden overflow-hidden chemical-hero chemical-auth-showcase px-10 py-10 text-cream lg:flex lg:flex-col xl:px-14 xl:py-12">
       <div className="relative flex items-center gap-3">
-        <span className="flex size-11 items-center justify-center rounded-[15px] bg-gold text-forest-deep shadow-[0_10px_30px_-12px_rgba(201,162,75,0.9)]">
-          <LeafMark className="size-7" />
+        <span className="flex size-11 items-center justify-center rounded-[15px] bg-forest text-cream shadow-card">
+          <SampleMark className="size-7" />
         </span>
         <div>
-          <p className="display text-[19px] leading-none text-cream">Universal Herbal</p>
-          <p className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.26em] text-cream/40">
-            Herbal CRM
+          <p className="display text-[19px] leading-none text-cream">{brand.name}</p>
+          <p className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.26em] text-mint-deep">
+            {brand.product}
           </p>
         </div>
       </div>
@@ -447,30 +427,33 @@ function Showcase() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, delay: 0.15, ease }}
-        className="relative mt-10 max-w-[480px]"
+        className="relative mt-8 max-w-[500px] xl:mt-12"
       >
-        <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
-          <Leaf className="size-3" /> Grown with care, sold with clarity
+        <p className="inline-flex items-center gap-2 rounded-full border border-mint-deep/25 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
+          <FlaskConical className="size-3" /> Chemical sample management
         </p>
-        <h2 className="display mt-5 text-[44px] leading-[1.02] text-cream">
-          Every leaf.
-          <br />
-          Every customer.
-          <br />
-          <span className="italic text-gold">Remembered.</span>
+        <h2 className="display mt-5 text-[clamp(2rem,3.7vw,3.375rem)] leading-[1.05] text-cream">
+          Chemical samples, <span className="italic text-gold">from request to delivery.</span>
         </h2>
-        <p className="mt-4 max-w-[360px] text-[13px] leading-relaxed text-cream/55">
-          One calm workspace for your customers, leads, inventory and the numbers that keep
-          your herbal business blooming.
+        <p className="mt-4 max-w-md text-sm leading-relaxed text-mint-deep">
+          Keep <strong className="font-semibold text-cream">chemical specifications</strong>, <strong className="font-semibold text-cream">sample availability</strong>, and customer requests together so your team can find the right sample and track its dispatch.
         </p>
+        <ul className="mt-6 space-y-4 border-t border-mint-deep/25 pt-5">
+          {[
+            { icon: FileCheck2, title: "Chemical catalogue", detail: <>Find samples by <strong className="font-semibold text-gold">CAS number</strong>, grade, or batch. Keep each <strong className="font-semibold text-gold">safety data sheet</strong> with its record.</> },
+            { icon: Boxes, title: "Sample inventory", detail: <>Check <strong className="font-semibold text-cream">stock by warehouse</strong> and see which samples need replenishment.</> },
+            { icon: ClipboardList, title: "Enquiries and orders", detail: <>Follow customer requests from the first enquiry through <strong className="font-semibold text-cream">order fulfilment</strong>.</> },
+          ].map(({ icon: Icon, title, detail }) => (
+            <li key={title} className="flex items-start gap-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/10 text-gold"><Icon aria-hidden="true" className="size-4" /></span>
+              <div>
+                <p className="text-sm font-semibold text-cream">{title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-mint-deep">{detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </motion.div>
-
-      <div className="relative flex items-center justify-between border-t border-white/10 pt-4 text-[10.5px] text-cream/40">
-        <span>Goodness, grown & given.</span>
-        <span className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-mint" /> Workspace ready
-        </span>
-      </div>
     </div>
   );
 }

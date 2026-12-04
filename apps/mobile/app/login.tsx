@@ -117,18 +117,18 @@ export default function LoginScreen() {
           >
             <View style={styles.brandRow}>
               <View style={styles.logoMark}>
-                <Ionicons name="leaf" size={20} color={colors.forest} />
+                <Ionicons name="flask-outline" size={20} color={colors.forest} />
               </View>
               <View>
-                <Text style={styles.brandName}>Universal Herbal</Text>
-                <Text style={styles.brandSub}>Field CRM</Text>
+                <Text style={styles.brandName}>Chemical Samples</Text>
+                <Text style={styles.brandSub}>Sample Inventory CRM</Text>
               </View>
             </View>
 
             <View style={styles.hero}>
-              <Text style={styles.tagline}>Goodness,{"\n"}grown & given.</Text>
+              <Text style={styles.tagline}>Chemical sample{"\n"}workspace</Text>
               <Text style={styles.heroBody}>
-                Your customers, orders and the day&apos;s harvest — together in one calm place.
+                Manage customers, chemical samples, and orders.
               </Text>
             </View>
 

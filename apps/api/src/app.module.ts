@@ -10,9 +10,11 @@ import { JwtAuthGuard } from "./common/jwt-auth.guard";
 import { AuthModule } from "./auth/auth.module";
 import { CustomersModule } from "./customers/customers.module";
 import { DataJobsModule } from "./data-jobs/data-jobs.module";
+import { DocumentsModule } from "./documents/documents.module";
 import { InsightsModule } from "./insights/insights.module";
 import { InventoryModule } from "./inventory/inventory.module";
 import { LeadsModule } from "./leads/leads.module";
+import { MailModule } from "./mail/mail.module";
 import { MongoModule } from "./mongo/mongo.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { OrdersModule } from "./orders/orders.module";
@@ -20,6 +22,7 @@ import { PaymentsModule } from "./payments/payments.module";
 import { PrismaModule } from "./prisma/prisma.module"
 import { ProductsModule } from "./products/products.module";
 import { QueueModule } from "./queue/queue.module";
+import { TasksModule } from "./tasks/tasks.module";
 import { UsersModule } from "./users/users.module";
 
 /**
@@ -84,6 +87,9 @@ function resolveJwtSecret(config: ConfigService): string {
     InsightsModule,
     NotificationsModule,
     DataJobsModule,
+    DocumentsModule,
+    MailModule,
+    TasksModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],

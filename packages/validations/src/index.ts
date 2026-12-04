@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { customerTypes } from "@herbal/types";
+import { chemicalProductCategories, chemicalProductForms, customerTypes, legacyProductCategories, legacyProductForms } from "@herbal/types";
 
 export const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -51,7 +51,7 @@ export const leadSchema = z.object({
     "marketplace",
   ]),
   value: z.coerce.number().min(0, "Value cannot be negative"),
-  probability: z.coerce.number().min(0).max(100).default(20),
+  probability: z.coerce.number().min(0).max(100).nullable().default(20),
   city: z.string().min(2, "Enter a valid city").or(z.literal("")),
   tags: z.array(z.string()).default([]),
   notes: z.string().max(600).optional(),
@@ -59,24 +59,21 @@ export const leadSchema = z.object({
 
 export const productSchema = z.object({
   name: z.string().min(2, "Product name is required"),
-  botanicalName: z.string().min(2, "Botanical name is required"),
+  botanicalName: z.string().min(2, "Enter an identification name").optional(),
+  chemicalName: z.string().trim().min(2, "Enter the chemical name").max(180).optional(),
+  casNumber: z.string().regex(/^\d{2,7}-\d{2}-\d$/, "Enter a CAS number such as 7647-14-5").nullable().optional(),
+  grade: z.string().max(100).nullable().optional(),
+  lotNumber: z.string().max(100).nullable().optional(),
+  sdsUrl: z.string().url().regex(/^https?:\/\//i, "Enter an HTTP or HTTPS SDS link").nullable().optional(),
   sku: z.string().min(3, "SKU is required"),
-  category: z.enum([
-    "adaptogens",
-    "immunity",
-    "digestive",
-    "skin-hair",
-    "women",
-    "mens",
-    "bulk",
-  ]),
-  form: z.enum(["capsules", "powder", "tincture", "tea", "oil", "syrup"]),
-  price: z.coerce.number().positive("Price must be greater than zero"),
+  category: z.enum([...chemicalProductCategories.map(({ id }) => id), ...legacyProductCategories]),
+  form: z.enum([...chemicalProductForms, ...legacyProductForms]),
+  price: z.coerce.number().min(0, "Price cannot be negative"),
   cost: z.coerce.number().min(0),
   stock: z.coerce.number().int().min(0),
   reorderLevel: z.coerce.number().int().min(0),
   warehouse: z.string().min(1),
-  unit: z.string().min(1, "Add a unit, e.g. 60 capsules"),
+  unit: z.string().min(1, "Add a unit, e.g. 100 g or 250 mL"),
   description: z.string().min(10, "Add a short description"),
   benefits: z.array(z.string()).default([]),
 });
