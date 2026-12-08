@@ -99,13 +99,15 @@ export class ImportProcessor {
       throw error;
     }
 
+    const actor = resource === "products" ? await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } }) : null;
+    const createOnly = resource === "products" && (job.data.createOnly || actor?.role !== "admin");
     const errors: Array<{ row: number; message: string }> = [];
     let created = 0;
     let updated = 0;
 
     for (let index = 0; index < rows.length; index += 1) {
       try {
-        const outcome = await this.applyRow(resource, rows[index], userId);
+        const outcome = await this.applyRow(resource, rows[index], userId, createOnly);
         if (outcome === "created") created += 1;
         else updated += 1;
       } catch (error) {
@@ -176,10 +178,11 @@ export class ImportProcessor {
     resource: ImportJobData["resource"],
     row: CsvRow,
     userId: string,
+    createOnly: boolean,
   ): Promise<RowOutcome> {
     if (resource === "customers") return this.customer(row, userId);
     if (resource === "leads") return this.lead(row, userId);
-    return this.product(row);
+    return this.product(row, createOnly);
   }
 
   private async customer(row: CsvRow, userId: string): Promise<RowOutcome> {
@@ -259,7 +262,7 @@ export class ImportProcessor {
     return "created";
   }
 
-  private async product(row: CsvRow): Promise<RowOutcome> {
+  private async product(row: CsvRow, createOnly: boolean): Promise<RowOutcome> {
     const sku = required(row, "SKU", "sku").toUpperCase();
     const name = required(row, "Name", "name");
     const category = normalizeEnumValue(pick(row, "category"));
@@ -303,8 +306,11 @@ export class ImportProcessor {
       unit: pick(row, "unit") || "pack",
     };
 
-    const existing = await this.prisma.product.findUnique({ where: { sku } });
+    const existing = createOnly
+      ? await this.prisma.product.findFirst({ where: { sku: { equals: sku, mode: "insensitive" } } })
+      : await this.prisma.product.findUnique({ where: { sku } });
     if (existing) {
+      if (createOnly) throw new Error("A sample with this SKU already exists.");
       await this.prisma.product.update({ where: { id: existing.id }, data });
       return "updated";
     }

@@ -8,8 +8,7 @@ import { Topbar } from "./topbar";
 import { MobileNav } from "./mobile-nav";
 import { CommandPalette } from "./command-palette";
 
-function PageTransition({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+function PageTransition({ children, pathname }: { children: ReactNode; pathname: string }) {
   const reduced = useReducedMotion();
 
   return (
@@ -25,7 +24,12 @@ function PageTransition({ children }: { children: ReactNode }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const [sidebarPanel, setSidebarPanel] = useState<SidebarPanel>(null);
+  const pathname = usePathname();
+  const onFinanceRoute = pathname === "/finance" || pathname.startsWith("/finance/");
+  const [sidebarSelection, setSidebarSelection] = useState<{ panel: SidebarPanel; onFinanceRoute: boolean }>();
+  const activeSidebarPanel = sidebarSelection?.onFinanceRoute === onFinanceRoute
+    ? sidebarSelection.panel
+    : onFinanceRoute ? "finance" : null;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
 
@@ -50,11 +54,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="app-shell relative z-10 flex min-h-dvh w-full" data-sidebar-collapsed={sidebarPanel === null}>
+    <div className="app-shell relative z-10 flex min-h-dvh w-full" data-sidebar-collapsed={activeSidebarPanel === null}>
       <Suspense fallback={<div aria-hidden="true" className="app-sidebar w-[var(--workspace-sidebar-width)] shrink-0 workspace-sidebar-surface" />}>
         <Sidebar
-          panel={sidebarPanel}
-          onPanelChange={setSidebarPanel}
+          panel={activeSidebarPanel}
+          onPanelChange={(panel) => setSidebarSelection({ panel, onFinanceRoute })}
           mobileOpen={mobileOpen}
           onCloseMobile={() => setMobileOpen(false)}
         />
@@ -65,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Suspense>
         <main className="app-main w-full flex-1">
           <Suspense fallback={<p role="status" className="text-sm text-muted">Loading workspace…</p>}>
-            <PageTransition>{children}</PageTransition>
+            <PageTransition pathname={pathname}>{children}</PageTransition>
           </Suspense>
         </main>
       </div>

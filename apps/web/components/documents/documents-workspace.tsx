@@ -103,7 +103,7 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
         </div>
       ) : (
         <PageHeader eyebrow="Sales" title="Documents" description="Manage files linked to deals, companies, and contacts."
-          actions={<><Link href="/documents/invoices" className="btn-secondary">Order invoices</Link>{canUpload && <>{generate}{upload}</>}</>}
+          actions={<><Link href="/finance/invoices/saved" className="btn-secondary">Order invoices</Link>{canUpload && <>{generate}{upload}</>}</>}
         />
       )}
       {!scope && (

@@ -3,9 +3,10 @@ import { callApi, passthrough, upstreamError } from "@/lib/server/api";
 type RouteContext = { params: Promise<{ path: string[] }> };
 
 const documentUploadLimit = 10 * 1024 * 1024 + 32 * 1024;
+const returnUploadLimit = 10 * 1024 * 1024 + 96 * 1024;
 
-async function readDocumentUpload(request: Request): Promise<Blob | null> {
-  if (Number(request.headers.get("content-length")) > documentUploadLimit) return null;
+async function readDocumentUpload(request: Request, limit: number): Promise<Blob | null> {
+  if (Number(request.headers.get("content-length")) > limit) return null;
   if (!request.body) return new Blob();
   const reader = request.body.getReader();
   const chunks: BlobPart[] = [];
@@ -15,7 +16,7 @@ async function readDocumentUpload(request: Request): Promise<Blob | null> {
       const { value, done } = await reader.read();
       if (done) return new Blob(chunks);
       total += value.byteLength;
-      if (total > documentUploadLimit) {
+      if (total > limit) {
         await reader.cancel();
         return null;
       }
@@ -33,12 +34,15 @@ async function forward(request: Request, context: RouteContext, method: string) 
   const target = `${segments}${query}`;
 
   const hasBody = !["GET", "HEAD"].includes(method);
-  const isDocumentUpload = method === "POST" && segments === "documents";
-  const rawBody = isDocumentUpload
-    ? await readDocumentUpload(request)
+  const uploadLimit = method !== "POST" ? 0
+    : segments === "documents" ? documentUploadLimit
+      : segments === "inventory/returns" ? returnUploadLimit : 0;
+  const rawBody = uploadLimit
+    ? await readDocumentUpload(request, uploadLimit)
     : hasBody ? await request.arrayBuffer() : undefined;
   if (rawBody === null) {
-    return Response.json({ message: "Choose a file up to 10 MB." }, { status: 413 });
+    const message = segments === "documents" ? "Choose a file up to 10 MB." : "Attachments must total 10 MB or less.";
+    return Response.json({ message }, { status: 413 });
   }
   const body = rawBody instanceof Blob
     ? (rawBody.size > 0 ? rawBody : undefined)

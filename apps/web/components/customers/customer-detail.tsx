@@ -140,12 +140,7 @@ export function CustomerDetail({ id }: { id: string }) {
       ) : null}
 
       <section className="relative overflow-hidden rounded-[28px] border border-line/70 bg-surface shadow-card">
-        <div
-          className="h-24"
-          style={{
-            background: `linear-gradient(120deg, ${customer.accent}22, ${customer.accent}08 45%, rgba(201,162,75,0.18))`,
-          }}
-        >
+        <div className="h-24 bg-linear-to-br from-mint via-paper to-mint-deep">
           <div className="sample-grid h-full opacity-40" />
         </div>
         <div className="px-5 pb-5 sm:px-6">
@@ -154,7 +149,6 @@ export function CustomerDetail({ id }: { id: string }) {
               <Avatar
                 initials={customer.initials}
                 name={customer.name}
-                accent={customer.accent}
                 size="xl"
                 ring
                 className="size-[76px] text-[22px] shadow-lift"
@@ -429,7 +423,7 @@ export function CustomerDetail({ id }: { id: string }) {
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-paper/50 p-2.5">
                 {owner ? (
                   <>
-                    <Avatar initials={owner.initials} name={owner.name} accent={owner.avatarColor} size="sm" />
+                    <Avatar initials={owner.initials} name={owner.name} size="sm" />
                     <div>
                       <p className="text-[11px] font-bold text-ink">{owner.name}</p>
                       <p className="text-[9.5px] capitalize text-muted">

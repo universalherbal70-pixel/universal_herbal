@@ -30,6 +30,7 @@ const icons: Record<NavIcon, LucideIcon> = {
   briefcase: Briefcase,
   "trending-up": TrendingUp,
   "file-text": FileText,
+  "flask-conical": FlaskConical,
   "clipboard-check": ClipboardCheck,
   "calendar-days": CalendarDays,
   phone: Phone,

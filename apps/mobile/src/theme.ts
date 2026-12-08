@@ -16,6 +16,8 @@ export const colors = {
   rose: "#B06A6A",
   violet: "#A06B9A",
   sky: "#4E7A8A",
+  avatarBlue: "#155CA8",
+  avatarBorder: "#B8DBFF",
   ink: "#15231D",
   inkSoft: "#55655C",
   inkFaint: "#8A968E",

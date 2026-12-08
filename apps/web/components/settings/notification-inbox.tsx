@@ -16,7 +16,7 @@ import {
 } from "@/lib/api";
 import { formatOptionalDateTime } from "@/lib/utils";
 
-export function NotificationInbox() {
+export function NotificationInbox({ showSamples = true }: { showSamples?: boolean }) {
   const router = useRouter();
   const [items, setItems] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,7 +124,7 @@ export function NotificationInbox() {
           <p className="mt-2 text-[11.5px] font-semibold text-ink-soft">
             {unreadOnly ? "You have no unread notifications" : "Your inbox is empty"}
           </p>
-          {!unreadOnly ? (
+          {showSamples && !unreadOnly ? (
             <button type="button" className="btn-secondary mt-3" disabled={busy}
               onClick={() => void change(addSampleNotifications)}>
               {busy ? "Adding samples…" : "Add 8 sample notifications"}

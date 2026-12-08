@@ -82,7 +82,7 @@ export default function SettingsScreen() {
       <FadeIn index={0}>
         <Card tone="forest" style={styles.profile}>
           <View style={styles.profileTop}>
-            <Avatar initials={user?.initials ?? "—"} accent={user?.avatarColor} size={54} light />
+            <Avatar initials={user?.initials ?? "—"} size={54} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{user?.name ?? settings.name ?? "Your account"}</Text>
               <Text style={styles.role}>
@@ -189,7 +189,7 @@ export default function SettingsScreen() {
                 key={member.id}
                 style={[styles.member, index === team.length - 1 && { paddingBottom: 0 }]}
               >
-                <Avatar initials={member.initials} accent={member.avatarColor} size={38} />
+                <Avatar initials={member.initials} size={38} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.memberName}>{member.name}</Text>
                   <Text style={styles.memberMeta}>{member.territory || "—"}</Text>

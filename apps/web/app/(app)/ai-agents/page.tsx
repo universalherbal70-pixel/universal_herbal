@@ -6,7 +6,7 @@ import { ArrowRight, BarChart3, Boxes, Loader2, Play, Wallet } from "lucide-reac
 import { AssistantChat } from "@/components/agents/assistant-chat";
 import { PageHeader } from "@/components/ui/page-header";
 import { runCrmAgent } from "@/lib/api";
-import type { AgentResult, CrmAgent } from "@/lib/crm-agents";
+import type { AgentResult, AssistantMode, CrmAgent } from "@/lib/crm-agents";
 import { cn } from "@/lib/utils";
 
 const agents = {
@@ -28,14 +28,19 @@ const agents = {
     name: "Payments",
     description: "Review collections and outstanding or overdue payments.",
     icon: Wallet,
-    href: "/payments",
+    href: "/finance/order-payments",
     linkText: "Open payments",
   },
 } as const;
 
 const agentIds: CrmAgent[] = ["sales", "inventory", "payments"];
+const chatModes = [
+  { id: "general", label: "General questions" },
+  { id: "crm", label: "CRM questions" },
+] as const;
 
 export default function AiAgentsPage() {
+  const [mode, setMode] = useState<AssistantMode>("general");
   const [selected, setSelected] = useState<CrmAgent>("sales");
   const [running, setRunning] = useState<CrmAgent | null>(null);
   const [results, setResults] = useState<Partial<Record<CrmAgent, AgentResult>>>({});
@@ -60,9 +65,19 @@ export default function AiAgentsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Insight" title="AI Assistant" description="Ask questions and run reviews using current CRM data." />
+      <PageHeader eyebrow="Insight" title="AI Agents" description="Ask general questions or review your CRM data." />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-        <AssistantChat />
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Question type">
+            {chatModes.map(({ id, label }) => (
+              <button key={id} type="button" aria-pressed={mode === id}
+                className={mode === id ? "btn-primary" : "btn-secondary"} onClick={() => setMode(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <AssistantChat key={mode} mode={mode} />
+        </div>
         <aside aria-label="Agent reviews" className="min-w-0 space-y-3">
           <ul aria-label="CRM agents" className="card space-y-1.5 p-2.5">
             {agentIds.map((id) => {

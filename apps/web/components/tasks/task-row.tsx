@@ -47,7 +47,7 @@ export function TaskRow({ task, actions, board = false }: { task: CrmTask; actio
           </select>
         ) : (
           <>
-            <Avatar name={name} initials={initials} accent={person?.avatarColor} size="xs" />
+            <Avatar name={name} initials={initials} size="xs" />
             <details className="relative" onKeyDown={(event) => {
               if (event.key === "Escape" && event.currentTarget.open) {
                 event.currentTarget.open = false;

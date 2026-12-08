@@ -6,10 +6,8 @@ import type { CrmTask, TaskStatus } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
-import { SearchFilters } from "@/components/ui/search-filters";
 import { PipelineBoard } from "@/components/ui/pipeline-board";
 import { SummaryCards } from "@/components/ui/summary-cards";
-import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { changeTaskStatus, listTasks } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
@@ -17,6 +15,7 @@ import { compareTasks, taskInView, taskMatchesDate, taskPriorities, taskStatuses
 import { TaskCalendar } from "./task-calendar";
 import { TaskRow, type TaskRowActions } from "./task-row";
 import { TaskDrawer } from "./task-drawer";
+import { TaskListTable } from "./task-list-table";
 
 const views = [
   { id: "all", label: "All" },
@@ -45,7 +44,7 @@ export function TasksPage() {
   const [tasks, setTasks] = useState<CrmTask[]>();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useState<TaskView>("mine");
+  const [view, setView] = useState<TaskView>("all");
   const [layout, setLayout] = useState<(typeof layouts)[number]["id"]>("list");
   const [search, setSearch] = useState("");
   const [assignee, setAssignee] = useState("");
@@ -80,15 +79,16 @@ export function TasksPage() {
   if (user) team.set(user.id, user.name);
   for (const task of tasks ?? []) if (task.assigneeId && task.assigneeName) team.set(task.assigneeId, task.assigneeName);
 
+  const activeView = layout === "list" ? "all" : view;
   const query = search.trim().toLocaleLowerCase();
   const visible = (tasks ?? []).filter((task) =>
-    taskInView(task, view, user?.id ?? "", now) &&
+    taskInView(task, activeView, user?.id ?? "", now) &&
     (!assignee || (assignee === "unassigned" ? task.assigneeId === null : task.assigneeId === assignee)) &&
     (!priority || priority === task.priority) &&
     taskMatchesDate(task, date, now) &&
     (!query || [task.title, task.description, task.link?.name].some((value) => value?.toLocaleLowerCase().includes(query))),
-  ).sort((a, b) => compareTasks(a, b, view));
-  const pagination = usePagination(visible, JSON.stringify([view, query, assignee, priority, date]));
+  ).sort((a, b) => compareTasks(a, b, activeView));
+  const pagination = usePagination(visible, JSON.stringify([activeView, query, assignee, priority, date]));
   const counts = taskSummary(tasks ?? [], now);
   const count = (value: number) => tasks ? value.toLocaleString("en-IN") : "\u2014";
 
@@ -118,6 +118,17 @@ export function TasksPage() {
     onEdit: (task) => setDrawer({ task }),
     onStatus: (task, status) => void updateStatus(task, status),
   };
+  const viewSelect = (
+    <select aria-label="Task view" className="select w-auto py-1.5 text-xs" value={view} onChange={(event) => setView(event.target.value as TaskView)}>
+      {views.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+    </select>
+  );
+  const emptyTitle = search || assignee || priority || date
+    ? "No tasks match these filters"
+    : activeView === "today" ? "No tasks due today"
+    : activeView === "mine" ? "No open tasks assigned to you"
+    : activeView === "all" ? "No tasks"
+    : `No ${activeView} tasks`;
 
   return (
     <div className="space-y-5">
@@ -143,14 +154,9 @@ export function TasksPage() {
         { label: "Today", value: count(counts.today), valueClassName: "text-amber-800", icon: <CalendarDays className="size-4" />, accent: "#ad7d27" },
         { label: "Done (7d)", value: count(counts.done), valueClassName: "text-forest", icon: <ClipboardCheck className="size-4" />, accent: "#2f7a54" },
       ]} />
-      <Tabs
-        className="w-fit max-w-full"
-        layoutId="task-views"
-        items={views.map((item) => item.id === "overdue" ? { ...item, count: tasks ? counts.overdue : undefined } : item)}
-        value={view}
-        onChange={(value) => setView(value as TaskView)}
-      />
-      <SearchFilters search={search} onSearch={setSearch} label="Search tasks" placeholder="Search by task or linked record">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <input type="search" aria-label="Search tasks" className="input w-full text-sm sm:max-w-[300px]" placeholder="Search by task or linked record" value={search} onChange={(event) => setSearch(event.target.value)} />
+        {layout !== "list" && viewSelect}
         <select aria-label="Assignee" className="select w-auto py-2 text-[11.5px]" value={assignee} onChange={(event) => setAssignee(event.target.value)}>
           <option value="">All assignees</option>
           {[...team].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -167,7 +173,7 @@ export function TasksPage() {
           <option value="undated">No due date</option>
         </select>
         {(search || assignee || priority || date) && <button type="button" className="btn-ghost text-[11px]" onClick={() => { setSearch(""); setAssignee(""); setPriority(""); setDate(""); }}><X aria-hidden="true" className="size-3" /> Clear</button>}
-      </SearchFilters>
+      </div>
 
       {loadError ? (
         <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
@@ -178,8 +184,8 @@ export function TasksPage() {
         <p role="status" className="card p-5 text-sm text-muted">Loading tasks...</p>
       ) : layout === "calendar" ? (
         <TaskCalendar tasks={visible} actions={rowActions} />
-      ) : !visible.length ? (
-        <EmptyState icon={<ClipboardCheck aria-hidden="true" className="size-6" />} title={search || assignee || priority || date ? "No tasks match these filters" : `No ${view === "mine" ? "open tasks assigned to you" : `${view} tasks`}`} />
+      ) : layout === "board" && !visible.length ? (
+        <EmptyState icon={<ClipboardCheck aria-hidden="true" className="size-6" />} title={emptyTitle} />
       ) : layout === "board" ? (
         <PipelineBoard label="Task board" itemLabel="task" stages={stages} items={visible.map((task) => ({ ...task, stage: task.status }))}
           showValue={false} addHref={() => undefined} canMove={(task) => !pending.includes(task.id)}
@@ -188,9 +194,7 @@ export function TasksPage() {
         />
       ) : (
         <section className="card" aria-label="Task list">
-          <ul className="divide-y divide-line">
-            {pagination.items.map((task) => <li key={task.id}><TaskRow task={task} actions={rowActions} /></li>)}
-          </ul>
+          <TaskListTable tasks={pagination.items} actions={rowActions} emptyTitle={emptyTitle} />
           <Pagination label="Task pages" {...pagination} />
         </section>
       )}

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Banknote, Check, FileText, MapPin, Package, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Banknote, Check, FileText, FlaskConical, MapPin, Truck } from "lucide-react";
+import { isChemicalCategory } from "@herbal/types";
 import type { Order, OrderStatus, PaymentMethod } from "@herbal/types";
 import { currency, formatDate, formatDateTime } from "@herbal/shared";
 import { Avatar } from "@/components/ui/avatar";
@@ -11,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { getOrder } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
+import { orderCatalogue, orderCatalogues, orderChemicalIdentifiers } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 const deliverySteps = [
@@ -55,7 +57,7 @@ export function OrderDetail({ id }: { id: string }) {
       <EmptyState
         title="Could not load order"
         description={result.error}
-        action={<Link href="/orders" className="btn-primary"><ArrowLeft className="size-4" /> Back to orders</Link>}
+        action={<Link href="/orders" className="btn-primary"><ArrowLeft className="size-4" /> Back to Sales Orders</Link>}
       />
     ) : (
       <p role="status" className="card p-5 text-sm text-muted">Loading order details…</p>
@@ -64,8 +66,16 @@ export function OrderDetail({ id }: { id: string }) {
 
   const customer = state.customers.find((item) => item.id === order.customerId);
   const cityLine = [order.city, customer?.address.state, customer?.address.postalCode].filter(Boolean).join(", ");
+  const products = new Map(state.products.map((product) => [product.id, product]));
+  const catalogue = orderCatalogue(order, products);
+  const chemicalItems = order.items.flatMap((item) => {
+    const product = products.get(item.productId);
+    return product && isChemicalCategory(product.category)
+      ? [{ item, identifiers: orderChemicalIdentifiers(product) }]
+      : [];
+  });
   const warehouses = [...new Set(order.items.flatMap((item) => {
-    const warehouse = state.products.find((product) => product.id === item.productId)?.warehouse;
+    const warehouse = products.get(item.productId)?.warehouse;
     return warehouse ? [warehouse] : [];
   }))];
   const currentStep = deliverySteps.findIndex((step) => step.status === order.status);
@@ -104,12 +114,15 @@ export function OrderDetail({ id }: { id: string }) {
   return (
     <div className="space-y-5">
       <Link href="/orders" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-forest print:hidden">
-        <ArrowLeft className="size-4" /> All orders
+        <ArrowLeft className="size-4" /> Sales Orders
       </Link>
 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="display break-words text-3xl leading-tight text-ink sm:text-4xl">Order {order.number}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="display break-words text-3xl leading-tight text-ink sm:text-4xl">{order.number}</h1>
+            <span className="chip bg-mint text-forest ring-emerald/20">{orderCatalogues[catalogue]}</span>
+          </div>
           <p className="mt-1.5 text-sm text-muted">
             Placed {formatDate(order.createdAt)} <span aria-hidden="true">·</span> {itemCount} {itemCount === 1 ? "item" : "items"}
           </p>
@@ -178,24 +191,27 @@ export function OrderDetail({ id }: { id: string }) {
           <section className="card overflow-hidden" aria-labelledby="order-items">
             <header className="flex items-center justify-between gap-3 border-b border-line/70 px-5 py-4 sm:px-6">
               <h2 id="order-items" className="section-title">Items ordered</h2>
-              <span className="text-xs text-muted">{order.items.length} product {order.items.length === 1 ? "line" : "lines"}</span>
+              <span className="text-xs text-muted">{chemicalItems.length} chemical {chemicalItems.length === 1 ? "line" : "lines"}</span>
             </header>
-            <ul className="divide-y divide-line/70">
-              {order.items.map((item, index) => (
-                <li key={item.productId + "-" + index} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 sm:px-6">
-                  <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-xl text-white sm:size-14"
-                    style={{ background: "linear-gradient(140deg, " + item.accent[0] + ", " + item.accent[1] + ")" }}>
-                    <Package className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold text-ink">{item.name}</p>
-                    <p className="mt-1 text-xs text-muted">{item.sku}</p>
-                    <p className="mt-1 text-xs text-muted">Qty {item.quantity} · {currency(item.unitPrice)} each</p>
-                  </div>
-                  <p className="text-right text-sm font-semibold text-ink tabular-nums">{currency(item.quantity * item.unitPrice)}</p>
-                </li>
-              ))}
-            </ul>
+            {chemicalItems.length ? (
+              <ul className="divide-y divide-line/70">
+                {chemicalItems.map(({ item, identifiers }, index) => (
+                  <li key={item.productId + "-" + index} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 sm:px-6">
+                    <span aria-hidden="true" className="grid size-11 place-items-center rounded-xl bg-mint text-emerald sm:size-14">
+                      <FlaskConical className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-ink">{item.name}</p>
+                      <p className="mt-1 text-xs text-muted">{[item.sku, identifiers].filter(Boolean).join(" · ")}</p>
+                      <p className="mt-1 text-xs text-muted">Qty {item.quantity} · {currency(item.unitPrice)} each</p>
+                    </div>
+                    <p className="text-right text-sm font-semibold text-ink tabular-nums">{currency(item.quantity * item.unitPrice)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-5 py-4 text-sm text-muted sm:px-6">No chemical samples on this order.</p>
+            )}
           </section>
 
           {order.note ? (
@@ -236,7 +252,7 @@ export function OrderDetail({ id }: { id: string }) {
           <section className="card p-5" aria-labelledby="order-customer">
             <h2 id="order-customer" className="section-title">Customer and address</h2>
             <div className="mt-4 flex items-center gap-3">
-              <Avatar initials={order.customerInitials} name={order.customerName} accent={customer?.accent} />
+              <Avatar initials={order.customerInitials} name={order.customerName} />
               <div className="min-w-0">
                 <p className="break-words text-sm font-semibold text-ink">{order.customerName}</p>
                 {customer?.company ? <p className="text-xs text-muted">{customer.company}</p> : null}

@@ -28,6 +28,7 @@ export interface ImportJobData {
   content: string;
   /** Base64 for binary Excel uploads, UTF-8 for CSV/JSON text. */
   encoding?: "utf8" | "base64";
+  createOnly?: boolean;
 }
 
 export interface ExportJobData {

@@ -102,7 +102,7 @@ export function OrderInvoice({ id }: { id: string }) {
       <EmptyState
         title="Could not load invoice"
         description={failure.message}
-        action={<Link href="/orders" className="btn-primary"><ArrowLeft className="size-4" /> Back to orders</Link>}
+        action={<Link href="/orders" className="btn-primary"><ArrowLeft className="size-4" /> All orders</Link>}
       />
     ) : (
       <p role="status" className="card p-5 text-sm text-muted">Loading invoice…</p>

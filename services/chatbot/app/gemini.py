@@ -21,6 +21,24 @@ def _history_contents(history: list[dict[str, Any]] | None) -> list[types.Conten
     return contents
 
 
+def answer_general(message: str, history: list[dict[str, Any]]) -> str:
+    settings = get_settings()
+    client = genai.Client(api_key=settings.google_api_key)
+    contents = _history_contents(history)
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=(
+                "Answer general questions clearly. Match the user's language when practical. "
+                "State uncertainty when appropriate. You have no access to CRM records or live web data."
+            ),
+        ),
+    )
+    return (response.text or "").strip() or "I couldn't generate an answer. Try rephrasing your question."
+
+
 def answer(
     message: str,
     history: list[dict[str, Any]] | None = None,

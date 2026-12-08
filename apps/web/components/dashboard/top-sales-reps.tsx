@@ -47,7 +47,7 @@ export function TopSalesReps({ reps, personal }: { reps: SalesRepPerformance[]; 
             const share = teamTotal > 0 ? (rep.leadCount / teamTotal) * 100 : 0;
             return (
               <li key={rep.id} className="flex items-start gap-3 py-4">
-                <Avatar initials={rep.initials} name={rep.name} accent={rep.avatarColor} size="md" />
+                <Avatar initials={rep.initials} name={rep.name} size="md" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <span className="text-sm font-semibold text-ink">{rep.name}</span>

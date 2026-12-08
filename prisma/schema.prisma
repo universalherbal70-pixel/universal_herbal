@@ -40,6 +40,7 @@ model User {
 
   uploadedDocuments CrmDocument[]
   assignedTasks CrmTask[]
+  quotes        Quote[]
   mailCampaigns MailCampaign[]
   mailSignatures MailSignature[]
 
@@ -209,6 +210,10 @@ model Product {
   grade String?
   lotNumber String?
   sdsUrl String?
+  brand String?
+  principal String?
+  inciName String?
+  packaging String?
   category      String
   form          String
   price         Int
@@ -232,6 +237,143 @@ model Product {
   @@index([category])
   @@index([status])
   @@map("products")
+}
+
+model FinanceDocument {
+  id              String   @id @default(cuid())
+  number          String   @unique
+  kind            String
+  status          String   @default("draft")
+  salesOrderId    String?  @unique
+  purchaseOrderId String?  @unique
+  sourceNumber    String
+  party           String
+  reference       String?
+  notes           String?
+  dueOn           String
+  sourceDetails   Json?
+  totalCents      Int
+  paidCents       Int      @default(0)
+  creditedCents   Int      @default(0)
+  gstCents        Int      @default(0)
+  creditedGstCents Int     @default(0)
+  createdAt       DateTime @default(now())
+  finalizedAt     DateTime?
+  salesOrder      Order?   @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  payments        FinancePayment[]
+  creditNotes     FinanceCreditNote[]
+  audit           FinanceAudit[]
+
+  @@index([kind, status, dueOn])
+  @@map("finance_documents")
+}
+
+model FinancePayment {
+  id          String   @id @default(cuid())
+  documentId  String
+  amountCents Int
+  paidOn      String
+  method      String
+  reference   String
+  actorId     String
+  actorName   String
+  createdAt   DateTime @default(now())
+  document    FinanceDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, reference])
+  @@index([paidOn])
+  @@map("finance_payments")
+}
+
+model FinanceCreditNote {
+  id          String   @id @default(cuid())
+  number      String   @unique
+  documentId  String
+  amountCents Int
+  gstCents    Int      @default(0)
+  reason      String
+  actorId     String
+  actorName   String
+  createdAt   DateTime @default(now())
+  document    FinanceDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([documentId])
+  @@map("finance_credit_notes")
+}
+
+model FinanceAudit {
+  id         String   @id @default(cuid())
+  documentId String
+  action     String
+  actorId    String
+  actorName  String
+  detail     Json
+  createdAt  DateTime @default(now())
+  document   FinanceDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([documentId, createdAt])
+  @@map("finance_audit")
+}
+
+model Invoice {
+  id        String   @id @default(cuid())
+  number    String   @unique
+  ownerName String
+  orderId   String?
+  details   Json
+  createdAt DateTime @default(now())
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([orderId])
+  @@map("invoices")
+}
+
+model Vendor {
+  id          String   @id @default(cuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  createdAt   DateTime @default(now())
+
+  @@index([name])
+  @@map("vendors")
+}
+
+model PurchaseOrder {
+  id          String              @id @default(cuid())
+  number      String              @unique
+  supplier    String
+  status      String              @default("draft")
+  expectedOn  String?
+  notes       String?
+  total       Int
+  createdAt   DateTime            @default(now())
+  items       PurchaseOrderItem[]
+  approvedAt  DateTime?
+  approvedBy  String?
+  financeDocument FinanceDocument?
+
+  @@index([createdAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id         String        @id @default(cuid())
+  orderId    String
+  productId  String
+  name       String
+  sku        String
+  quantity   Int
+  unitCost   Int
+  receivedQuantity Int @default(0)
+  order      PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("purchase_order_items")
 }
 
 model InventoryMovement {
@@ -278,6 +420,8 @@ model Order {
   owner    User?       @relation("OrderOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   items    OrderItem[]
   payment  Payment?
+  invoices Invoice[]
+  financeDocument FinanceDocument?
 
   @@index([customerId])
   @@index([status])
@@ -502,6 +646,49 @@ model CrmTask {
   @@map("crm_tasks")
 }
 
+model Quote {
+  id         String   @id
+  ownerId    String?
+  number     String
+  title      String
+  customer   String
+  contact    String
+  issuedOn   String
+  validUntil String
+  currency   String
+  lines      Json
+  notes      String   @default("")
+  showBrand  Boolean
+  status     String   @default("Draft")
+  isSample   Boolean  @default(false)
+  sampleOwner String?
+  opens      Int      @default(0)
+  sentAt     DateTime?
+  signedAt   DateTime?
+  acceptedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  owner User? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@unique([ownerId, number])
+  @@index([ownerId, createdAt])
+  @@map("quotes")
+}
+
+model Campaign {
+  id          String @id
+  name        String
+  channel     String
+  status      String
+  reach       String
+  leads       Int
+  pipeline   Int
+  spend30d   Int
+  roas        Int?
+
+  @@map("campaigns")
+}
+
 model MailCampaign {
   id          String   @id @default(cuid())
   ownerId     String
@@ -574,4 +761,181 @@ model MailSignature {
 
   @@index([ownerId])
   @@map("mail_signatures")
+}
+
+model SupportCase {
+  id              String           @id @default(cuid())
+  number          Int              @unique @default(autoincrement())
+  subject         String
+  customer        String
+  contact         String
+  channel         String
+  category        String
+  priority        String
+  status          String           @default("open")
+  assigneeId      String?
+  assigneeName    String?
+  responseDueAt   DateTime
+  firstResponseAt DateTime?
+  satisfaction    Int?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  messages        SupportMessage[]
+
+  @@index([createdAt])
+  @@map("support_cases")
+}
+
+model SupportMessage {
+  id          String      @id @default(cuid())
+  caseId      String
+  author      String
+  body        String
+  customer    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  supportCase SupportCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+  @@map("support_messages")
+}
+
+model SupportSolution {
+  id        String   @id @default(cuid())
+  title     String
+  category  String
+  body      String
+  updatedAt DateTime @updatedAt
+
+  @@map("support_solutions")
+}
+
+model ProductReturn {
+  id                  String                    @id @default(cuid())
+  number              Int                       @unique @default(autoincrement())
+  requestId           String                    @unique
+  kind                String
+  returnedOn          String
+  party               String
+  warehouse           String
+  originalDocument    String
+  linkedDocumentId    String?
+  linkedDocumentLabel String?
+  reference           String?
+  notes               String?
+  stockStatus         String
+  creditStatus        String
+  createdBy           String
+  createdAt           DateTime                  @default(now())
+  lines               ProductReturnLine[]
+  attachments         ProductReturnAttachment[]
+
+  @@index([kind, returnedOn])
+  @@map("product_returns")
+}
+
+model ProductReturnLine {
+  id           String        @id @default(cuid())
+  returnId     String
+  position     Int
+  productId    String
+  productName  String
+  sku          String
+  batch        String
+  quantity     Int
+  productReturn ProductReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@unique([returnId, position])
+  @@map("product_return_lines")
+}
+
+model ProductReturnAttachment {
+  id            String        @id @default(cuid())
+  returnId      String
+  name          String
+  mimeType      String
+  size          Int
+  content       Bytes
+  productReturn ProductReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
+  @@map("product_return_attachments")
+}
+
+model SampleRequest {
+  id               String   @id @default(cuid())
+  number           Int      @unique @default(autoincrement())
+  requestId        String   @unique
+  customerId       String
+  customerName     String
+  contactPerson    String
+  productId        String
+  productName      String
+  productSku       String
+  quantity         String
+  application      String
+  requestedOn      String
+  assigneeId       String
+  assigneeName     String
+  batchNumber      String?
+  dispatchedOn     String?
+  trackingNumber   String?
+  trialStatus      String
+  feedback         String?
+  followUpOn       String?
+  conversionStatus String
+  createdBy        String
+  createdAt        DateTime @default(now())
+
+  @@index([requestedOn])
+  @@map("sample_requests")
+}
+
+model PurchasingRecord {
+  id            String   @id @default(cuid())
+  number        Int      @unique @default(autoincrement())
+  kind          String
+  subject       String
+  supplier      String?
+  sourceId      String?
+  sourceNumber  Int?
+  reference     String?
+  dueOn         String?
+  amountCents   Int?
+  status        String
+  notes         String?
+  createdBy     String
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([kind, createdAt])
+  @@map("purchasing_records")
+}
+
+model AutomationWorkflow {
+  id           String          @id @default(cuid())
+  name         String
+  source       String          @unique
+  assigneeId   String
+  assigneeName String
+  enabled      Boolean         @default(false)
+  updatedAt    DateTime        @updatedAt
+  runs         AutomationRun[]
+
+  @@map("automation_workflows")
+}
+
+model AutomationRun {
+  id           String             @id @default(cuid())
+  workflowId   String
+  workflowName String
+  leadId       String
+  actorId      String
+  status       String
+  detail       String
+  createdAt    DateTime           @default(now())
+  workflow     AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@map("automation_runs")
 }

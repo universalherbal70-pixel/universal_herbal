@@ -21,8 +21,8 @@ export class ProductsController {
 
   @Post()
   async create(@Body() dto: CreateProductDto, @CurrentUser() user: SessionUser) {
-    await this.users.requireAdmin(user.id);
-    return this.products.create(dto);
+    if (user.role !== "sales") await this.users.requireAdmin(user.id);
+    return this.products.create(user.role === "sales" ? { ...dto, sku: dto.sku.trim().toUpperCase() } : dto);
   }
 
   @Patch(":id")

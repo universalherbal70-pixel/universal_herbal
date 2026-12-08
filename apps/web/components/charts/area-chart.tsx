@@ -42,7 +42,7 @@ function smoothPath(points: Array<{ x: number; y: number }>): string {
 export function AreaChart({
   data,
   height = 280,
-  color = "#2f7a54",
+  color = "var(--emerald)",
   secondaryColor = "#c9a24b",
   formatValue = (value) => `₹${Math.round(value).toLocaleString("en-IN")}`,
   className,
@@ -122,7 +122,7 @@ export function AreaChart({
           </linearGradient>
           <linearGradient id={`stroke-${id}`} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={color} />
-            <stop offset="100%" stopColor="#65a985" />
+            <stop offset="100%" stopColor={color} stopOpacity="0.75" />
           </linearGradient>
         </defs>
 

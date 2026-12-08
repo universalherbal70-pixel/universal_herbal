@@ -165,6 +165,20 @@ body::before {
   color: var(--cream);
 }
 
+.chemical-catalogue-hero {
+  background:
+    linear-gradient(100deg, #f1f9ff 18%, rgba(231, 247, 255, 0.91) 58%, rgba(213, 240, 255, 0.46)),
+    url("/chemical-products-background.jpg") right center / cover no-repeat,
+    #d5effc;
+}
+
+.chemical-product-art {
+  background:
+    linear-gradient(0deg, rgba(7, 33, 61, 0.88), transparent 70%),
+    url("/chemical-products-background.jpg") center 57% / cover no-repeat,
+    #3a7bae;
+}
+
 ::selection {
   background: var(--mint-deep);
   color: var(--forest-deep);

@@ -52,13 +52,13 @@ resolve after `pip install -r requirements.txt`. If Pylance still shows
 From the repository root:
 
 ```bash
-npm run dev:chatbot          # http://localhost:8000/docs for Swagger UI
+npm run dev:chatbot          # http://localhost:8001/docs for Swagger UI
 ```
 
 Or directly:
 
 ```bash
-uvicorn app.main:app --app-dir services/chatbot --reload --port 8000
+uvicorn app.main:app --app-dir services/chatbot --reload --port 8001
 ```
 
 With Docker, add `GOOGLE_API_KEY` and `CHATBOT_API_KEY` to the root `.env` and
@@ -90,7 +90,7 @@ Response:
 Requests must include `X-Chatbot-Key` when `CHATBOT_API_KEY` is set.
 
 ```bash
-curl -X POST http://localhost:8000/chat \
+curl -X POST http://localhost:8001/chat \
   -H 'content-type: application/json' \
   -H 'x-chatbot-key: local-dev-chatbot-secret' \
   -d '{"message":"Where is my order?"}'

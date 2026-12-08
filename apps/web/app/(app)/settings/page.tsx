@@ -41,25 +41,29 @@ import {
 } from "@/lib/api";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
-import { Avatar } from "@/components/ui/avatar";
 import { AccountIdentity } from "@/components/ui/account-identity";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { NotificationInbox } from "@/components/settings/notification-inbox";
 import { SalesAccountModal } from "@/components/settings/sales-account-modal";
+import { TeamRoles } from "@/components/settings/team-roles";
 import { DataJobPanel } from "@/components/settings/data-job-panel";
 import { cn } from "@/lib/utils";
+import { administrationTabs } from "@/lib/administration-navigation";
 
-type Tab = "profile" | "business" | "notifications" | "team" | "activity" | "data";
+type Tab = (typeof administrationTabs)[number]["id"] | "data";
 
 type PointKey = Extract<MetricKey, "weeklyRevenue" | "customerGrowth">;
 
-const tabs: Array<{ id: Tab; label: string }> = [
+const personalTabs: Array<{ id: Tab; label: string }> = [
   { id: "profile", label: "Profile" },
   { id: "business", label: "Business" },
   { id: "notifications", label: "Notifications" },
-  { id: "team", label: "Sales team" },
   { id: "activity", label: "Login activity" },
+  { id: "data", label: "Data & metrics" },
+];
+const adminTabs: Array<{ id: Tab; label: string }> = [
+  ...administrationTabs,
   { id: "data", label: "Data & metrics" },
 ];
 
@@ -72,6 +76,7 @@ const roleLabels: Record<string, string> = {
   manager: "Manager",
   sales: "Sales",
   fulfillment: "Fulfilment",
+  finance: "Finance",
 };
 
 const metricPanels: Array<{ key: MetricKey; title: string; description: string }> = [
@@ -105,7 +110,9 @@ export default function SettingsPage() {
 }
 
 function SettingsContent() {
-  const requestedTab = useSearchParams().get("tab");
+  const params = useSearchParams();
+  const requestedTab = params.get("tab");
+  const sampleImport = params.get("import") === "products";
   const {
     state,
     hydrated,
@@ -116,8 +123,9 @@ function SettingsContent() {
     user,
   } = useCrm();
   const isAdmin = user?.role === "admin";
-  const availableTabs = isAdmin ? tabs : tabs.filter((item) => item.id !== "team");
+  const availableTabs = isAdmin ? adminTabs : personalTabs;
   const tab = availableTabs.find((item) => item.id === requestedTab)?.id ?? "profile";
+  const administrationTitle = administrationTabs.find((item) => item.id === tab)?.label;
   const team = state.insights.team.filter((member) => member.role === "sales");
   const warehouse = state.products[0]?.warehouse ?? "—";
   const { toast } = useToast();
@@ -318,11 +326,11 @@ function SettingsContent() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Workspace"
-        title="Settings"
+        eyebrow={isAdmin && administrationTitle ? "Administration" : "Workspace"}
+        title={isAdmin && administrationTitle ? administrationTitle : "Settings"}
         description="Manage workspace details, notifications, and account access."
         actions={
-          tab === "profile" || tab === "business" ? (
+          isAdmin && (tab === "profile" || tab === "business") ? (
             <button type="button" onClick={() => void save()} disabled={!hydrated || saving || !dirty} className={dirty ? "btn-primary" : "btn-secondary"}>
               {saving ? <Loader2 className="size-3.5 animate-spin" /> : dirty ? <Save className="size-3.5" /> : <Check className="size-3.5" />}
               {saving ? "Saving…" : !hydrated ? "Loading…" : dirty ? "Save changes" : "Up to date"}
@@ -578,33 +586,36 @@ function SettingsContent() {
                 className="space-y-4 p-5"
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <SectionHeading icon={<Users className="size-4" />} title="Sales team" description="View and create sales accounts." />
+                  <SectionHeading icon={<Users className="size-4" />} title="Sales accounts" description="Manage Sales access." />
                   <button type="button" onClick={() => setCreateSalesOpen(true)} className="btn-primary shrink-0 text-[11.5px]">
                     <Plus className="size-3.5" /> Add sales account
                   </button>
                 </div>
-                {team.length === 0 ? (
-                  <p className="rounded-2xl border border-line/70 bg-paper/30 p-5 text-center text-[12px] text-muted">
-                    No sales accounts yet.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-line/60">
-                    {team.map((member) => (
-                      <li key={member.id} className="flex items-center gap-3 py-3">
-                        <Avatar initials={member.initials} name={member.name} accent={member.avatarColor} size="md" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[12.5px] font-bold text-ink">{member.name}</p>
-                          <p className="truncate text-[10.5px] text-muted">{member.email}</p>
-                        </div>
-                        <div className="hidden text-right sm:block">
-                          {member.phone ? <p className="text-[10.5px] text-ink-soft">{member.phone}</p> : null}
-                          {member.territory ? <p className="text-[9.5px] text-muted">{member.territory}</p> : null}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <TeamRoles key={String(createSalesOpen)} />
               </motion.div>
+            ) : null}
+
+            {tab === "roles" ? (
+              <div className="space-y-4 p-5">
+                <SectionHeading icon={<ShieldCheck className="size-4" />} title="Workspace roles" description="Permissions are assigned by account role." />
+                <dl className="space-y-3 text-sm">
+                  <div><dt className="font-semibold">Admin</dt><dd className="text-muted">Manage Sales accounts and company settings.</dd></div>
+                  <div><dt className="font-semibold">Sales</dt><dd className="text-muted">Use the Sales workspace and manage personal notification preferences.</dd></div>
+                </dl>
+              </div>
+            ) : null}
+
+            {tab === "teams" ? (
+              <div className="space-y-4 p-5">
+                <SectionHeading icon={<Users className="size-4" />} title="Sales team" description="View the Sales accounts in this workspace." />
+                <TeamRoles />
+              </div>
+            ) : null}
+
+            {tab === "custom-fields" || tab === "integrations" ? (
+              <p className="p-5 text-sm text-muted">
+                {tab === "custom-fields" ? "Custom field configuration is unavailable in this workspace." : "Integration setup is unavailable in this workspace."}
+              </p>
             ) : null}
 
             {tab === "activity" ? (
@@ -700,7 +711,7 @@ function SettingsContent() {
                 className="space-y-4 p-5"
               >
                 <SectionHeading icon={<Database className="size-4" />} title="Data & metrics" description="Records, chart metrics and sign-ins are managed by the CRM APIs." />
-                <DataJobPanel />
+                <DataJobPanel key={sampleImport ? "samples" : "data"} initialImportResource={sampleImport ? "products" : undefined} />
                 <div className="grid gap-3 sm:grid-cols-4">
                   {[
                     { label: "Customers", value: state.customers.length },

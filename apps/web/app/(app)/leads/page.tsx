@@ -271,7 +271,7 @@ function LeadsBoard() {
                   </button>
                 }
                 subtitle={lead.company || lead.city}
-                icon={<Avatar initials={lead.initials} name={lead.name} accent={lead.accent} size="sm" />}
+                icon={<Avatar initials={lead.initials} name={lead.name} size="sm" />}
                 value={lead.value}
                 probability={lead.probability}
                 closeAt={lead.actualCloseAt ?? lead.expectedCloseAt}
@@ -280,7 +280,7 @@ function LeadsBoard() {
                 footer={
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
                     <span className="flex items-center gap-1.5">
-                      {owner && <Avatar initials={owner.initials} name={owner.name} accent={owner.avatarColor} size="xs" />}
+                      {owner && <Avatar initials={owner.initials} name={owner.name} size="xs" />}
                       {owner?.name ?? lead.ownerName ?? (lead.ownerId ? "Owner unavailable" : "Unassigned")}
                     </span>
                     {moving.includes(lead.id) && <span role="status">Moving...</span>}
@@ -359,7 +359,7 @@ function LeadsBoard() {
         {selected ? (
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-2xl border border-line/70 bg-paper/40 p-3">
-              <Avatar initials={selected.initials} name={selected.name} accent={selected.accent} size="lg" />
+              <Avatar initials={selected.initials} name={selected.name} size="lg" />
               <div className="min-w-0 flex-1">
                 <p className="text-[12.5px] font-bold text-ink">{selected.company ?? "Independent"}</p>
                 <p className="text-[11px] text-muted">{selected.email}</p>

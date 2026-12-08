@@ -125,7 +125,7 @@ export function CallsPage() {
                         {call?.durationSeconds == null ? <span className="hidden lg:inline">{noValue}</span> : <><span className="lg:sr-only">Duration </span>{callDuration(call.durationSeconds)}</>}
                       </td>
                       <td role="cell" className="col-start-2 row-start-5 py-0.5 lg:px-2"><span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${outcomes[outcome]}`}>{callOutcomeLabels[outcome]}</span></td>
-                      <td role="cell" className="col-start-2 row-start-6 pt-1 lg:px-2 lg:pt-0"><Avatar initials={initials} name={entry.actor} accent={person?.avatarColor} size="xs" /></td>
+                      <td role="cell" className="col-start-2 row-start-6 pt-1 lg:px-2 lg:pt-0"><Avatar initials={initials} name={entry.actor} size="xs" /></td>
                       <td role="cell" className="col-start-2 row-start-3 text-xs text-muted lg:px-2">
                         <time dateTime={when} title={formatOptionalDateTime(when)}>{outcome === "scheduled" ? formatOptionalDateTime(when) : timeAgoWithReference(when, now.toISOString())}</time>
                       </td>

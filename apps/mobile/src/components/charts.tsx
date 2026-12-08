@@ -68,7 +68,7 @@ export function RevenueBars({
                   styles.bar,
                   {
                     height,
-                    backgroundColor: isLast ? colors.gold : "rgba(47,122,84,0.30)",
+                    backgroundColor: isLast ? colors.gold : `${colors.sky}4d`,
                   },
                 ]}
               />

@@ -11,8 +11,9 @@ export class CreateUserDto {
   @IsEmail()
   email!: string;
 
+  @IsOptional()
   @IsIn(["sales"])
-  role!: "sales";
+  role?: "sales";
 
   @IsString()
   @MinLength(6)

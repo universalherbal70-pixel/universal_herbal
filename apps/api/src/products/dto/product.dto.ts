@@ -41,6 +41,26 @@ class ChemicalSampleFields {
   @IsUrl({ require_protocol: true, protocols: ["http", "https"], disallow_auth: true })
   @MaxLength(2000)
   sdsUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  brand?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  principal?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  inciName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  packaging?: string | null;
 }
 
 export class CreateProductDto extends ChemicalSampleFields {

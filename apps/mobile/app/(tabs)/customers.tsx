@@ -109,7 +109,7 @@ export default function CustomersScreen() {
             >
               <Card style={styles.customer}>
                 <View style={styles.customerTop}>
-                  <Avatar initials={customer.initials} accent={customer.accent} size={46} />
+                  <Avatar initials={customer.initials} size={46} />
                   <View style={{ flex: 1 }}>
                     <View style={styles.nameRow}>
                       <Text numberOfLines={1} style={styles.name}>

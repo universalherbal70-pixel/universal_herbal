@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
@@ -13,12 +13,13 @@ import {
   Search,
   Warehouse as WarehouseIcon,
 } from "lucide-react";
-import { isChemicalCategory, type StockHealth } from "@herbal/types";
-import { currency, formatDate, stockHealthOf } from "@herbal/shared";
+import { isChemicalCategory, type StockHealth, type StockItem } from "@herbal/types";
+import { currency, formatDate } from "@herbal/shared";
 import { warehouseLocations } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
+import { listStockLevels } from "@/lib/api";
 import { PageHeader } from "@/components/ui/page-header";
-import { Tabs } from "@/components/ui/tabs";
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RestockModal } from "@/components/inventory/restock-modal";
@@ -34,35 +35,65 @@ function InventoryFilters() {
   const params = useSearchParams();
   const initialFilter = params.get("stock") === "attention" ? "attention" : "all";
   const initialSearch = params.get("search") ?? "";
-  return <InventoryContent key={`${initialFilter}:${initialSearch}`} initialFilter={initialFilter} initialSearch={initialSearch} />;
+  const initialWarehouse = params.get("warehouse") || "all";
+  return <InventoryContent key={`${initialFilter}:${initialSearch}:${initialWarehouse}`}
+    initialFilter={initialFilter} initialSearch={initialSearch} initialWarehouse={initialWarehouse} />;
 }
 
-function InventoryContent({ initialFilter, initialSearch }: {
+function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
   initialFilter: "all" | "attention";
   initialSearch: string;
+  initialWarehouse: string;
 }) {
-  const { state, user } = useCrm();
+  const { state, user, hydrated } = useCrm();
   const isAdmin = user?.role === "admin";
   const [filter, setFilter] = useState<"all" | "attention" | StockHealth>(initialFilter);
   const [search, setSearch] = useState(initialSearch);
-  const [warehouse, setWarehouse] = useState("all");
-  const [catalogue, setCatalogue] = useState(initialSearch ? "all" : "chemical");
+  const [warehouse, setWarehouse] = useState(initialWarehouse);
+  const [catalogue, setCatalogue] = useState("all");
   const [restockOpen, setRestockOpen] = useState(false);
   const [restockProduct, setRestockProduct] = useState<string | undefined>(undefined);
+  const [stock, setStock] = useState<{ userId: string; items: StockItem[] }>();
+  const [stockError, setStockError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const userId = user?.id;
+  const { products, orders } = state;
 
-  const rows = useMemo(
-    () =>
-      state.products.map((product) => {
-        const reserved = Math.min(product.stock, Math.round(product.soldThisMonth / 6));
-        return {
+  useEffect(() => {
+    if (!hydrated || !userId) return;
+    const controller = new AbortController();
+    void listStockLevels(controller.signal).then(
+      ({ items }) => {
+        if (controller.signal.aborted) return;
+        setStock({ userId, items });
+        setStockError("");
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setStockError(error instanceof Error ? error.message : "Could not load stock levels.");
+      },
+    );
+    return () => controller.abort();
+  }, [hydrated, userId, products, orders, attempt]);
+
+  const stockItems = stock?.userId === userId ? stock?.items : undefined;
+
+  const rows = useMemo(() => {
+    const productsById = new Map(products.map((product) => [product.id, product]));
+    return (stockItems ?? []).flatMap((item) => {
+      const product = productsById.get(item.productId);
+      return product
+        ? [{
           ...product,
-          reserved,
-          available: Math.max(0, product.stock - reserved),
-          health: stockHealthOf(product.stock, product.reorderLevel),
-        };
-      }),
-    [state.products],
-  );
+          stock: item.onHand,
+          warehouse: item.warehouse,
+          reorderLevel: item.reorderLevel,
+          reserved: item.reserved,
+          health: item.health,
+        }]
+        : [];
+    });
+  }, [products, stockItems]);
 
   const assignedLocations = new Set(rows.map((row) => warehouseLocation(row.warehouse)).filter(Boolean));
   const warehouses = [...new Set([...warehouseLocations, ...assignedLocations])];
@@ -90,6 +121,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
       })
       .sort((a, b) => a.stock / (a.reorderLevel || 1) - b.stock / (b.reorderLevel || 1));
   }, [scopedRows, search, filter]);
+  const pagination = usePagination(filtered, JSON.stringify([search.trim().toLowerCase(), filter, warehouse, catalogue]));
 
   const stats = useMemo(() => {
     const units = scopedRows.reduce((sum, row) => sum + row.stock, 0);
@@ -112,7 +144,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
       <PageHeader
         eyebrow="Stockroom"
         title="Inventory"
-        description="Track sample inventory and replenish low stock."
+        description="Track inventory and replenish low stock."
         actions={isAdmin ? (
             <button type="button" disabled={scopedRows.length === 0} onClick={() => openRestock(undefined)} className="btn-primary">
               <PackagePlus className="size-3.5" /> Receive stock
@@ -122,7 +154,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
 
       <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {[
-          { label: "Units on hand", value: units(stats.units), hint: `${scopedRows.length} SKUs`, icon: <Boxes className="size-4" />, accent: "#2f7a54" },
+          { label: "Available units", value: units(stats.units), hint: `${scopedRows.length} SKUs`, icon: <Boxes className="size-4" />, accent: "#2f7a54" },
           { label: "Inventory value", value: currency(stats.value, true), hint: "At cost price", icon: <WarehouseIcon className="size-4" />, accent: "#4e7a8a" },
           { label: "Running low", value: String(stats.low), hint: "At or below reorder level", icon: <AlertTriangle className="size-4" />, accent: "#c9a24b" },
           { label: "Critical / out", value: String(stats.critical), hint: "Needs replenishment", icon: <AlertTriangle className="size-4" />, accent: "#b06a7a" },
@@ -140,7 +172,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
                 {stat.icon}
               </span>
             </div>
-            <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
+            <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stockItems ? stat.value : "—"}</p>
             <p className="mt-1.5 text-[10.5px] text-muted">{stat.hint}</p>
           </motion.div>
         ))}
@@ -167,47 +199,46 @@ function InventoryContent({ initialFilter, initialSearch }: {
       ) : null}
 
       <section className="card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line/70 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <Tabs
-            items={[
-              { id: "all", label: "All stock", count: scopedRows.length },
-              { id: "attention", label: "Needs restock", count: stats.low + stats.critical },
-              { id: "healthy", label: "Healthy", count: scopedRows.filter((row) => row.health === "healthy").length },
-              { id: "low", label: "Low", count: stats.low },
-              { id: "critical", label: "Critical", count: scopedRows.filter((row) => row.health === "critical").length },
-              { id: "out", label: "Out", count: scopedRows.filter((row) => row.health === "out").length },
-            ]}
-            value={filter}
-            onChange={(value) => setFilter(value as typeof filter)}
-            layoutId="inventory-tabs"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-[240px]">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search SKU or product…"
-                className="input pl-9 text-[12px]"
-              />
-            </div>
-            <select aria-label="Catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
-              <option value="chemical">Chemical samples</option>
-              <option value="legacy">Legacy catalogue</option>
-              <option value="all">All items</option>
-            </select>
-            <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select w-auto py-2 text-[11.5px]">
-              <option value="all">All warehouses</option>
-              {warehouses.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
+        <div className="grid grid-cols-2 items-center gap-2.5 border-b border-line/70 bg-paper/40 p-4 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+          <div className="relative col-span-2 min-w-0 lg:col-span-1">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              aria-label="Search stock levels"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search SKU or product…"
+              className="input h-10 py-0 pl-9 text-xs"
+            />
           </div>
+          <select aria-label="Stock status" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="select h-10 min-w-0 py-0 text-xs">
+            <option value="all">All stock ({scopedRows.length})</option>
+            <option value="attention">Needs restock ({stats.low + stats.critical})</option>
+            <option value="healthy">Healthy ({scopedRows.filter((row) => row.health === "healthy").length})</option>
+            <option value="low">Low ({stats.low})</option>
+            <option value="critical">Critical ({scopedRows.filter((row) => row.health === "critical").length})</option>
+            <option value="out">Out ({scopedRows.filter((row) => row.health === "out").length})</option>
+          </select>
+          <select aria-label="Catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select h-10 min-w-0 py-0 text-xs">
+            <option value="all">All items</option>
+            <option value="chemical">Chemical samples</option>
+            <option value="legacy">Legacy catalogue</option>
+          </select>
+          <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select h-10 min-w-0 py-0 text-xs">
+            <option value="all">All warehouses</option>
+            {warehouses.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
         </div>
 
-        {filtered.length === 0 ? (
+        {stockError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 p-4 text-sm">
+            <p className="text-clay">{stockError}</p>
+            <button type="button" className="btn-secondary" onClick={() => { setStockError(""); setAttempt((current) => current + 1); }}>Retry</button>
+          </div>
+        )}
+        {!stockItems ? (
+          !stockError && <p role="status" className="p-4 text-sm text-muted">Loading stock levels…</p>
+        ) : filtered.length === 0 ? (
           <div className="p-4">
             {warehouse !== "all" && scopedRows.length === 0 ? (
               <EmptyState
@@ -223,16 +254,15 @@ function InventoryContent({ initialFilter, initialSearch }: {
                 <tr>
                   <th>Product</th>
                   <th>Warehouse</th>
-                  <th>On hand</th>
-                  <th>Reserved</th>
                   <th>Available</th>
+                  <th>Reserved</th>
                   <th>Stock level</th>
                   <th>Health</th>
                   {isAdmin ? <th className="text-right">Action</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((row) => {
+                {pagination.items.map((row) => {
                   const ratio = Math.min(100, (row.stock / (row.reorderLevel * 3 || 1)) * 100);
                   return (
                     <tr key={row.id}>
@@ -255,7 +285,6 @@ function InventoryContent({ initialFilter, initialSearch }: {
                       <td className="text-[11px]">{row.warehouse}</td>
                       <td className={cn("font-bold tabular", row.stock === 0 && "text-rose")}>{row.stock}</td>
                       <td className="tabular">{row.reserved}</td>
-                      <td className="tabular">{row.available}</td>
                       <td>
                         <div className="w-24">
                           <div className="h-1.5 overflow-hidden rounded-full bg-paper-deep">
@@ -293,6 +322,9 @@ function InventoryContent({ initialFilter, initialSearch }: {
               </tbody>
             </table>
           </div>
+        )}
+        {hydrated && pagination.total > 0 && (
+          <Pagination label="Stock level pages" {...pagination} summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} products`} />
         )}
       </section>
 
@@ -360,7 +392,7 @@ function InventoryContent({ initialFilter, initialSearch }: {
           <div className="mt-4 space-y-3">
             {[
               { label: "SKUs", value: String(scopedRows.length), accent: "#2f7a54" },
-              { label: "Units on hand", value: units(scopedRows.reduce((sum, row) => sum + row.stock, 0)), accent: "#4e7a8a" },
+              { label: "Available units", value: units(scopedRows.reduce((sum, row) => sum + row.stock, 0)), accent: "#4e7a8a" },
               { label: "Stock value", value: currency(scopedRows.reduce((sum, row) => sum + row.cost * row.stock, 0), true), accent: "#c9a24b" },
               { label: "Below reorder level", value: String(scopedRows.filter((row) => row.health !== "healthy").length), accent: "#b06a7a" },
             ].map((item) => (

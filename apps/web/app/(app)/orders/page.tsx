@@ -3,14 +3,13 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "motion/react";
 import {
   ArrowUpRight,
   CalendarDays,
   Download,
+  FlaskConical,
   IndianRupee,
   Plus,
-  Receipt,
   Search,
   Truck,
   Wallet,
@@ -21,6 +20,7 @@ import { orderStatuses } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import type { OrderDraft } from "@/lib/crm-store-types";
 import { PageHeader } from "@/components/ui/page-header";
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -29,7 +29,7 @@ import { NewOrderModal } from "@/components/orders/new-order-modal";
 import { AdminOrderActions } from "@/components/orders/admin-order-actions";
 import { useToast } from "@/components/ui/toast";
 import { downloadCsv } from "@/lib/utils";
-import { latestOrders } from "@/lib/orders";
+import { latestOrders, orderCatalogue, orderCatalogues, orderChemicalIdentifiers } from "@/lib/orders";
 
 const statusLabels: Record<OrderStatus, string> = {
   pending: "Pending",
@@ -41,7 +41,7 @@ const statusLabels: Record<OrderStatus, string> = {
 };
 
 function OrdersPageContent() {
-  const { state, user, orderDraft, setOrderDraft } = useCrm();
+  const { state, user, hydrated, orderDraft, setOrderDraft } = useCrm();
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
@@ -52,6 +52,8 @@ function OrdersPageContent() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | OrderStatus>("all");
   const [payment, setPayment] = useState("all");
+  const [catalogue, setCatalogue] = useState("all");
+  const products = useMemo(() => new Map(state.products.map((product) => [product.id, product])), [state.products]);
   const [draft, setDraft] = useState<{ customerId?: string; saved?: OrderDraft } | null>(null);
   const openOrder = () => setDraft(orderDraft ? { saved: orderDraft } : {});
 
@@ -80,11 +82,16 @@ function OrdersPageContent() {
   const orders = useMemo(() => {
     const term = search.trim().toLowerCase();
     return baseOrders
+      .map((order) => ({ ...order, catalogue: orderCatalogue(order, products) }))
       .filter((order) => {
+        if (catalogue !== "all" && catalogue !== order.catalogue) return false;
         const matchesSearch =
           !term ||
           `${order.number} ${order.customerName} ${order.city} ${order.items
-            .map((item) => item.name)
+            .map((item) => {
+              const product = products.get(item.productId);
+              return [item.name, item.sku, product?.chemicalName, orderChemicalIdentifiers(product)].filter(Boolean).join(" ");
+            })
             .join(" ")}`
             .toLowerCase()
             .includes(term);
@@ -93,7 +100,8 @@ function OrdersPageContent() {
         return matchesSearch && matchesStatus && matchesPayment;
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [baseOrders, search, status, payment]);
+  }, [baseOrders, search, status, payment, catalogue, products]);
+  const pagination = usePagination(orders, JSON.stringify([search, status, payment, catalogue, overviewLimit]));
 
   const stats = useMemo(() => {
     const revenue = baseOrders
@@ -138,16 +146,16 @@ function OrdersPageContent() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Commerce"
-        title="Orders"
-        description="Every parcel is a small promise. Track it from the shelf to the doorstep."
+        eyebrow="Inventory / Orders"
+        title="Sales Orders"
+        description="Track chemical sample orders, dispatches, and payments."
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary hidden sm:inline-flex">
               <Download className="size-3.5" /> Export
             </button>
-            <button type="button" onClick={openOrder} className="btn-primary">
-              <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New order"}
+            <button type="button" onClick={openOrder} className="btn-primary" disabled={!hydrated || !user}>
+              <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New Sales Order"}
             </button>
           </>
         }
@@ -164,61 +172,26 @@ function OrdersPageContent() {
         </div>
       )}
 
-      <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {[
-          {
-            label: "Total orders",
-            value: String(stats.total),
-            hint: "Across all channels",
-            icon: <Receipt className="size-4" />,
-            accent: "#2f7a54",
-          },
-          {
-            label: "Order value",
-            value: baseOrders.length > 0 ? currency(stats.revenue, true) : "—",
-            hint: "Excluding cancellations",
-            icon: <IndianRupee className="size-4" />,
-            accent: "#4e7a8a",
-          },
-          {
-            label: "Awaiting payment",
-            value: stats.awaiting > 0 ? currency(stats.awaitingValue, true) : "—",
-            hint: `${stats.awaiting} orders to collect`,
-            icon: <Wallet className="size-4" />,
-            accent: "#b06a7a",
-          },
-          {
-            label: "In transit",
-            value: String(stats.inTransit),
-            hint: "Packed or shipped",
-            icon: <Truck className="size-4" />,
-            accent: "#c9a24b",
-          },
-        ].map((stat, index) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: index * 0.05 }}
-            className="card p-4"
-          >
-            <div className="flex items-center justify-between">
-              <p className="eyebrow">{stat.label}</p>
-              <span
-                className="flex size-7 items-center justify-center rounded-full"
-                style={{ backgroundColor: `${stat.accent}18`, color: stat.accent }}
-              >
-                {stat.icon}
-              </span>
-            </div>
-            <p className="display mt-2 text-[25px] leading-none text-ink tabular">{stat.value}</p>
-            <p className="mt-1.5 text-[10.5px] text-muted">{stat.hint}</p>
-          </motion.div>
+          { label: "Total orders", value: String(stats.total), hint: "All catalogue types", icon: FlaskConical, color: "bg-mint text-forest" },
+          { label: "Order value", value: currency(stats.revenue, true), hint: "Excluding cancellations", icon: IndianRupee, color: "bg-sky/15 text-sky" },
+          { label: "Awaiting payment", value: currency(stats.awaitingValue, true), hint: `${stats.awaiting} orders to collect`, icon: Wallet, color: "bg-clay/10 text-clay" },
+          { label: "In transit", value: String(stats.inTransit), hint: "Packed or shipped", icon: Truck, color: "bg-gold-soft text-forest" },
+        ].map(({ label, value, hint, icon: Icon, color }) => (
+          <div key={label} className="card min-w-0 p-4 sm:p-5">
+            <dt className="flex items-center justify-between gap-2">
+              <span className="eyebrow">{label}</span>
+              <span className={`grid size-8 shrink-0 place-items-center rounded-full ${color}`}><Icon aria-hidden="true" className="size-4" /></span>
+            </dt>
+            <dd className="display mt-2 break-words text-[25px] leading-none text-ink tabular">{hydrated ? value : "?"}</dd>
+            <dd className="mt-1.5 text-[10.5px] text-muted">{hint}</dd>
+          </div>
         ))}
-      </section>
+      </dl>
 
-      <section className="card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line/70 p-4 lg:flex-row lg:items-center lg:justify-between">
+      <section className="card overflow-hidden" aria-label="Sales order list">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
           <Tabs
             items={[
               { id: "all", label: "All", count: baseOrders.length },
@@ -243,7 +216,12 @@ function OrdersPageContent() {
                 className="input pl-9 text-[12px]"
               />
             </div>
+            <select aria-label="Order catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
+              <option value="all">All catalogue types</option>
+              {Object.entries(orderCatalogues).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
             <select
+              aria-label="Payment status"
               value={payment}
               onChange={(event) => setPayment(event.target.value)}
               className="select w-auto py-2 text-[11.5px]"
@@ -260,21 +238,23 @@ function OrdersPageContent() {
 
         <div className="flex items-center justify-between px-4 py-2.5 text-[10.5px] text-muted">
           <span>
-            Showing <span className="font-bold text-ink">{orders.length}</span> of {baseOrders.length} orders
+            {orders.length > 0 ? `Showing ${pagination.start}?${pagination.end} of ${orders.length} matching orders` : "0 matching orders"}
           </span>
           <span className="hidden items-center gap-1 sm:flex">
             <CalendarDays className="size-3" /> Newest first
           </span>
         </div>
 
-        {orders.length === 0 ? (
+        {!hydrated ? (
+          <p role="status" className="p-4 text-sm text-muted">Loading orders?</p>
+        ) : orders.length === 0 ? (
           <div className="p-4">
             <EmptyState
               title="No orders in this view"
               description="Try another status or search — or place a fresh order."
               action={
                 <button type="button" onClick={openOrder} className="btn-primary">
-                  <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New order"}
+                  <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New Sales Order"}
                 </button>
               }
             />
@@ -287,7 +267,7 @@ function OrdersPageContent() {
                   <tr>
                     <th>Order</th>
                     <th>Customer</th>
-                    <th>Items</th>
+                    <th>Order items</th>
                     <th>Status</th>
                     <th>Payment</th>
                     <th>Channel</th>
@@ -298,7 +278,7 @@ function OrdersPageContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map((order) => (
+                  {pagination.items.map((order) => (
                     <tr key={order.id}>
                       <td className={isAdmin ? "whitespace-nowrap" : undefined}>
                         <Link href={`/orders/${order.id}`} className="font-bold text-ink hover:text-emerald">
@@ -307,26 +287,20 @@ function OrdersPageContent() {
                         <p className="mt-0.5 text-[10px] text-muted">{formatDate(order.createdAt)}</p>
                       </td>
                       <td>
-                        <Link href={`/orders/${order.id}`} className="flex items-center gap-2.5">
-                          <Avatar
-                            initials={order.customerInitials}
-                            name={order.customerName}
-                            accent="#2f7a54"
-                            size="sm"
-                          />
+                        <Link href={`/orders/${order.id}`} className="group flex items-center gap-2">
+                          <Avatar initials={order.customerInitials} name={order.customerName} size="sm" />
                           <span className="min-w-0">
-                            <span className="block max-w-[170px] truncate text-[12px] font-semibold text-ink">
-                              {order.customerName}
-                            </span>
+                            <span className="block max-w-[170px] truncate text-[12px] font-semibold text-emerald group-hover:underline">{order.customerName}</span>
                             <span className="block text-[10px] text-muted">{order.city}</span>
                           </span>
                         </Link>
                       </td>
                       <td>
-                        <span className="text-[11.5px] font-semibold text-ink tabular">{order.items.length}</span>
-                        <p className="max-w-[170px] truncate text-[10px] text-muted">
-                          {order.items.map((item) => item.name).join(", ")}
+                        <span className={`chip ${order.catalogue === "chemical" ? "bg-mint text-forest ring-emerald/20" : "bg-paper-deep text-ink-soft ring-line"}`}>{orderCatalogues[order.catalogue]}</span>
+                        <p className="mt-1 max-w-52 truncate text-xs text-ink-soft" title={order.items.map((item) => item.name).join(", ")}>
+                          {order.items[0]?.name ?? "No items"}{order.items.length > 1 && ` +${order.items.length - 1}`}
                         </p>
+                        {order.items[0] && <p className="mt-0.5 max-w-52 truncate text-[10px] text-muted">{orderChemicalIdentifiers(products.get(order.items[0].productId)) || order.items[0].sku}</p>}
                       </td>
                       <td>
                         <StatusBadge kind="order" value={order.status} />
@@ -350,7 +324,7 @@ function OrdersPageContent() {
             </div>
 
             <div className="grid gap-2.5 p-3 md:hidden">
-              {orders.map((order) => (
+              {pagination.items.map((order) => (
                 <div
                   key={order.id}
                   className="rounded-2xl border border-line/70 bg-surface p-3.5"
@@ -359,13 +333,18 @@ function OrdersPageContent() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[12.5px] font-bold text-ink">{order.number}</p>
-                      <p className="mt-0.5 truncate text-[10.5px] text-muted">
-                        {order.customerName} · {order.city}
-                      </p>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <Avatar initials={order.customerInitials} name={order.customerName} size="xs" />
+                        <p className="truncate text-[10.5px] text-muted">
+                          <span className="font-semibold text-emerald">{order.customerName}</span> · {order.city}
+                        </p>
+                      </div>
                     </div>
                     <span className="text-[13px] font-bold text-ink tabular">{currency(order.total)}</span>
                   </div>
+                  {order.items[0] && <p className="mt-2 truncate text-xs text-ink-soft">{order.items[0].name}{order.items.length > 1 && ` +${order.items.length - 1}`}</p>}
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="chip bg-paper-deep text-ink-soft ring-line">{orderCatalogues[order.catalogue]}</span>
                     <StatusBadge kind="order" value={order.status} />
                     <StatusBadge kind="payment" value={order.paymentStatus} />
                     <span className="ml-auto text-[9.5px] text-muted">{formatDate(order.createdAt)}</span>
@@ -375,6 +354,7 @@ function OrdersPageContent() {
                 </div>
               ))}
             </div>
+            <Pagination label="Order pages" {...pagination} />
           </>
         )}
       </section>
@@ -412,7 +392,7 @@ function OrdersPageContent() {
                 ? `${currency(stats.awaitingValue)} is awaiting collection. ${codOverdue > 0 ? `${codOverdue} COD ${codOverdue === 1 ? "order has" : "orders have"} crossed the due date.` : "No COD orders are past due."}`
                 : "Outstanding payment balances will appear here when orders are recorded."}
             </p>
-            <Link href="/payments" className="mt-2 inline-block text-[11px] font-bold text-forest hover:underline">
+            <Link href="/finance/order-payments" className="mt-2 inline-block text-[11px] font-bold text-forest hover:underline">
               Open payments →
             </Link>
           </div>

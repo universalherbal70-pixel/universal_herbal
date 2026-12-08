@@ -3,11 +3,8 @@ import type { SessionUser } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 
 const labels: Record<SessionUser["role"], string> = {
-  owner: "Owner",
   admin: "Administrator",
-  manager: "Manager",
   sales: "Sales",
-  fulfillment: "Fulfilment",
 };
 
 export function AccountIdentity({ account, size = "md" }: {
@@ -19,7 +16,6 @@ export function AccountIdentity({ account, size = "md" }: {
       <Avatar
         initials={account?.initials ?? "—"}
         name={account?.name}
-        accent={account?.avatarColor}
         size={size}
         ring
       />

@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Loader2, Plus, Send, Sparkles } from "lucide-react";
 import { askCrmAssistant } from "@/lib/api";
-import type { AssistantMessage } from "@/lib/crm-agents";
+import type { AssistantMessage, AssistantMode } from "@/lib/crm-agents";
 import { cn } from "@/lib/utils";
 
 const suggestions = [
   "Show low stock products",
   "Show the lead pipeline",
   "Show customers by city",
+];
+
+const generalSuggestions = [
+  "Explain how GST works",
+  "Draft a professional follow-up email",
+  "Explain the difference between margin and markup",
 ];
 
 function getFollowUps(question: string) {
@@ -38,7 +44,7 @@ function PromptButtons({ prompts, onSelect }: { prompts: string[]; onSelect: (pr
   );
 }
 
-export function AssistantChat() {
+export function AssistantChat({ mode }: { mode: AssistantMode }) {
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +53,7 @@ export function AssistantChat() {
   const thread = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const lastQuestion = messages.at(-2);
-  const followUps = !busy && !error && messages.at(-1)?.role === "assistant" && lastQuestion?.role === "user"
+  const followUps = mode === "crm" && !busy && !error && messages.at(-1)?.role === "assistant" && lastQuestion?.role === "user"
     ? getFollowUps(lastQuestion.content)
     : [];
 
@@ -64,7 +70,7 @@ export function AssistantChat() {
     setQuestion("");
     setMessages([...messages, { role: "user", content: message }]);
     try {
-      const answer = await askCrmAssistant(message, messages.slice(-8));
+      const answer = await askCrmAssistant(message, messages.slice(-8), mode);
       setMessages((current) => [...current, { role: "assistant", content: answer.reply }]);
       setSource(answer.source);
     } catch (error) {
@@ -107,9 +113,11 @@ export function AssistantChat() {
         {messages.length === 0 ? (
           <div className="my-auto max-w-xl py-5">
             <h3 className="display text-2xl text-ink">What would you like to know?</h3>
-            <p className="mt-1 text-sm text-muted">Ask about customers, leads, orders, products, inventory, or payments.</p>
+            <p className="mt-1 text-sm text-muted">{mode === "general"
+              ? "Ask a general question, get an explanation, or draft something."
+              : "Ask about customers, leads, orders, products, inventory, or payments."}</p>
             <div className="mt-4">
-              <PromptButtons prompts={suggestions} onSelect={(prompt) => void send(prompt)} />
+              <PromptButtons prompts={mode === "general" ? generalSuggestions : suggestions} onSelect={(prompt) => void send(prompt)} />
             </div>
           </div>
         ) : messages.map((message, index) => (

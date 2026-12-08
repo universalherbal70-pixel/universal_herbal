@@ -117,7 +117,7 @@ npm run dev:chatbot
 
 Set `GOOGLE_API_KEY` in `services/chatbot/.env` to enable Gemini answers, and use
 the same `CHATBOT_API_KEY` in that file and `apps/web/.env`. FastAPI listens on
-`http://localhost:8000` (`/docs` for Swagger UI). Without a Google key the bot
+`http://localhost:8001` (`/docs` for Swagger UI). Without a Google key the bot
 still answers from the database using its built-in rules. See
 `services/chatbot/README.md` for details and Docker usage.
 
@@ -280,7 +280,7 @@ Run from the repository root.
 | `npm run dev` / `npm run dev:web` | Start the Next.js web app on `:3000` |
 | `npm run dev:api` | Start NestJS in watch mode on `:4000` |
 | `npm run dev:worker` | Start the BullMQ worker in watch mode |
-| `npm run dev:chatbot` | Start the Python chatbot service on `:8000` |
+| `npm run dev:chatbot` | Start the Python chatbot service on `:8001` |
 | `npm run start:chatbot` | Start the chatbot service from the installed Python environment |
 | `npm run test:chatbot` | Run the chatbot's database-free unit tests |
 | `npm run dev:mobile` | Start the Expo dev server |
@@ -325,7 +325,7 @@ JWT_SECRET="replace-me-with-a-long-random-string"
 CORS_ORIGIN="http://localhost:3000"
 ```
 
-`apps/web/.env` sets `API_BASE_URL` (default `http://localhost:4000/api`) for the server-side BFF, plus `CHATBOT_SERVICE_URL` (default `http://localhost:8000`) and `CHATBOT_API_KEY` (must match the Python service). None of these are exposed to the browser. `apps/mobile/.env` sets `EXPO_PUBLIC_API_URL` (see step 9); the mobile app needs the running API to display any data.
+`apps/web/.env` sets `API_BASE_URL` (default `http://localhost:4000/api`) for the server-side BFF, plus `CRM_ASSISTANT_URL` (default `http://localhost:8001`) and `CHATBOT_API_KEY` (must match the Python service). None of these are exposed to the browser. `apps/mobile/.env` sets `EXPO_PUBLIC_API_URL` (see step 9); the mobile app needs the running API to display any data.
 
 `services/chatbot/.env`:
 

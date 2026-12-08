@@ -1,4 +1,4 @@
-import type { Order } from "@herbal/types";
+import { isChemicalCategory, type Order, type Product } from "@herbal/types";
 
 /**
  * The Overview surfaces a snapshot of the latest orders, so links out of
@@ -10,4 +10,36 @@ export function latestOrders(orders: Order[], limit = OVERVIEW_ORDER_LIMIT) {
   return [...orders]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, limit);
+}
+
+export const orderCatalogues = {
+  chemical: "Chemical",
+  legacy: "Legacy",
+  mixed: "Mixed",
+  unknown: "Unclassified",
+} as const;
+
+export function orderCatalogue(order: Order, products: ReadonlyMap<string, Product>): keyof typeof orderCatalogues {
+  let chemical = false;
+  let legacy = false;
+  let unknown = false;
+
+  for (const { productId } of order.items) {
+    const product = products.get(productId);
+    if (!product) unknown = true;
+    else if (isChemicalCategory(product.category)) chemical = true;
+    else legacy = true;
+  }
+
+  if (chemical && legacy) return "mixed";
+  if (unknown) return "unknown";
+  if (chemical) return "chemical";
+  return legacy ? "legacy" : "unknown";
+}
+
+export function orderChemicalIdentifiers(product?: Product) {
+  if (!product || !isChemicalCategory(product.category)) return "";
+  return [product.casNumber && `CAS ${product.casNumber}`, product.grade, product.lotNumber && `Lot ${product.lotNumber}`]
+    .filter(Boolean)
+    .join(" ? ");
 }

@@ -6,6 +6,7 @@ import type { OrderStatus, PaymentMethod } from "@herbal/types";
 import { currency } from "@herbal/shared";
 import { orderSchema } from "@herbal/validations";
 import { quoteOrder } from "@/lib/api";
+import { orderChemicalIdentifiers } from "@/lib/orders";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
@@ -148,7 +149,7 @@ export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, 
     <Modal
       open={open}
       onClose={close}
-      title="New order"
+      title="New Sales Order"
       size="lg"
       footer={
         <>
@@ -172,7 +173,7 @@ export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, 
                     <>
                       <span className="label">Customer</span>
                       <div className="flex items-center gap-2.5 rounded-2xl border border-emerald/20 bg-mint/35 px-3 py-2">
-                        <Avatar initials={selectedCustomer.initials} name={selectedCustomer.name} accent={selectedCustomer.accent} size="sm" />
+                        <Avatar initials={selectedCustomer.initials} name={selectedCustomer.name} size="sm" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-ink">{selectedCustomer.name}</p>
                           <p className="truncate text-xs text-muted">{[selectedCustomer.city, selectedCustomer.company].filter(Boolean).join(" · ")}</p>
@@ -199,7 +200,7 @@ export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, 
                               <li key={customer.id}>
                                 <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-mint/35 focus-visible:bg-mint/35"
                                   onClick={() => setCustomerId(customer.id)}>
-                                  <Avatar initials={customer.initials} name={customer.name} accent={customer.accent} size="sm" />
+                                  <Avatar initials={customer.initials} name={customer.name} size="sm" />
                                   <span className="min-w-0">
                                     <span className="block truncate text-sm font-semibold text-ink">{customer.name}</span>
                                     <span className="block truncate text-xs text-muted">{[customer.city, customer.company || customer.email].filter(Boolean).join(" · ")}</span>
@@ -222,7 +223,7 @@ export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, 
                   <h3 className="text-sm font-bold text-ink">Order items</h3>
                   <button type="button" className="btn-secondary text-xs" disabled={saving}
                     onClick={() => onBrowseProducts({ customerId, items: lines, status, paymentMethod: method, discount, note })}>
-                    Browse products <ArrowRight className="size-3.5" />
+                    Browse catalogue <ArrowRight className="size-3.5" />
                   </button>
                 </div>
                 {lines.length ? (
@@ -230,11 +231,12 @@ export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, 
                     {lines.map((line) => {
                       const product = state.products.find((item) => item.id === line.productId);
                       const name = product?.name ?? "Unavailable product";
+                      const identifiers = orderChemicalIdentifiers(product);
                       return (
                         <li key={line.productId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                           <div className="min-w-0 flex-1">
                             <p className="break-words text-sm font-semibold text-ink">{name}</p>
-                            {product ? <p className="text-xs text-muted">{currency(product.price)} each</p> : null}
+                            {product ? <p className="text-xs text-muted">{[product.sku, identifiers, `${currency(product.price)} each`].filter(Boolean).join(" ? ")}</p> : null}
                           </div>
                           <div className="flex items-center gap-1.5">
                             <button type="button" className="icon-btn size-7" aria-label={`Remove one ${name}`}

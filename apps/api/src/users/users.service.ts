@@ -39,8 +39,8 @@ export class UsersService {
     return ownProfile.role === "admin" ? [ownProfile, ...await this.listSalesAccounts()] : [ownProfile];
   }
 
-  async findOne(id: string, salesOnly = false): Promise<User> {
-    const row = await this.prisma.user.findUnique({ where: { id, ...(salesOnly ? { role: "sales" } : {}) } });
+  async findOne(id: string, managedOnly = false): Promise<User> {
+    const row = await this.prisma.user.findUnique({ where: { id, ...(managedOnly ? { role: "sales" } : {}) } });
     if (!row) throw new NotFoundException("Team member not found");
     return mapUser(row);
   }

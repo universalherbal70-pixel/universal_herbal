@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Activity, CalendarDays, ClipboardCheck, Mail, Phone, Plus, StickyNote } from "lucide-react";
-import type { CrmTask, SalesActivityEntry } from "@herbal/types";
+import type { CrmTask, MailMessage, SalesActivityEntry, SessionUser } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { TaskPriorityBadge, TaskStatusBadge } from "@/components/tasks/task-badges";
-import { getSalesActivity, listTasks } from "@/lib/api";
+import { getSalesActivity, listMail, listTasks } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { activityTimestamp, activityType } from "@/lib/sales-activity";
 import { taskRecordHref } from "@/lib/tasks";
@@ -33,6 +33,7 @@ function logRow(entry: SalesActivityEntry) {
     type: activityType(entry.kind), link: entry.link, ownerId: entry.actorId,
     ownerName: entry.actor, date: activityTimestamp(entry), dateOnly: false,
     occurredAt: activityTimestamp(entry), scheduled: entry.call?.outcome === "scheduled", task: undefined as CrmTask | undefined,
+    mailStatus: undefined, relatedName: entry.link?.name ?? entry.call?.company,
   };
 }
 
@@ -44,12 +45,25 @@ function taskRow(task: CrmTask) {
     date: task.completedAt ?? task.dueAt ?? task.dueDate ?? task.createdAt,
     dateOnly: !task.completedAt && !task.dueAt && !!task.dueDate,
     occurredAt: task.completedAt ?? task.createdAt, scheduled: false, task,
+    mailStatus: undefined, relatedName: task.link?.name,
+  };
+}
+
+const mailStatuses = { inbox: "Received", sent: "Sent", drafts: "Draft", scheduled: "Scheduled" };
+
+function mailRow(message: MailMessage, user: SessionUser) {
+  return {
+    id: `log-${message.id}`, subject: message.subject, detail: message.body,
+    type: "email" as const, link: undefined, ownerId: user.id, ownerName: user.name,
+    date: message.scheduledAt ?? message.createdAt, dateOnly: false, occurredAt: message.createdAt,
+    scheduled: message.folder === "drafts" || message.folder === "scheduled", task: undefined,
+    mailStatus: mailStatuses[message.folder], relatedName: message.senderName ?? message.address,
   };
 }
 
 export function AllActivities() {
   const { state, user } = useCrm();
-  const [data, setData] = useState<{ entries: SalesActivityEntry[]; tasks: CrmTask[]; now: string }>();
+  const [data, setData] = useState<{ userId: string; entries: SalesActivityEntry[]; tasks: CrmTask[]; mail: MailMessage[]; now: string }>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState("");
@@ -58,16 +72,54 @@ export function AllActivities() {
   const [logging, setLogging] = useState(false);
 
   useEffect(() => {
-    if (!user?.id) return;
-    let active = true;
-    Promise.all([getSalesActivity(true), listTasks()]).then(
-      ([activity, tasks]) => { if (active) setData({ ...activity, tasks }); },
-      (caught: Error) => { if (active) setError(caught.message); },
-    );
-    return () => { active = false; };
-  }, [attempt, user?.id]);
+    function refreshOnReturn() {
+      if (document.visibilityState === "visible") setAttempt((current) => current + 1);
+    }
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    return () => document.removeEventListener("visibilitychange", refreshOnReturn);
+  }, []);
 
-  const rows = [...(data?.entries ?? []).map(logRow), ...(data?.tasks ?? []).map(taskRow)];
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void Promise.allSettled([getSalesActivity(true), listTasks(), listMail()]).then(([activity, tasks, mail]) => {
+      if (!active) return;
+      const failed = [
+        activity.status === "rejected" && "activity logs",
+        tasks.status === "rejected" && "tasks",
+        mail.status === "rejected" && "email",
+      ].filter(Boolean);
+      setError(failed.length ? `Could not load ${failed.join(", ")}.` : "");
+      if (failed.length === 3) return;
+      setData({
+        userId,
+        entries: activity.status === "fulfilled" ? activity.value.entries : [],
+        now: activity.status === "fulfilled" ? activity.value.now : new Date().toISOString(),
+        tasks: tasks.status === "fulfilled" ? tasks.value : [],
+        mail: mail.status === "fulfilled" ? mail.value : [],
+      });
+    });
+    return () => { active = false; };
+  }, [attempt, userId]);
+
+  const current = data?.userId === userId ? data : undefined;
+  const mailById = new Map((current?.mail ?? []).map((message) => [message.id, message]));
+  const entries = (current?.entries ?? []).filter((entry) => !mailById.get(entry.id)?.trashed);
+  const loggedIds = new Set(entries.map(({ id }) => id));
+  const rows = [
+    ...entries.map((entry) => {
+      const message = mailById.get(entry.id);
+      const row = logRow(entry);
+      return message ? {
+        ...row,
+        mailStatus: mailStatuses[message.folder],
+        relatedName: row.relatedName ?? message.senderName ?? message.address,
+      } : row;
+    }),
+    ...(current?.tasks ?? []).map(taskRow),
+    ...(user ? (current?.mail ?? []).filter((message) => !message.trashed && !loggedIds.has(message.id)).map((message) => mailRow(message, user)) : []),
+  ];
   const owners = new Map<string, string>();
   for (const row of rows) if (row.ownerId) owners.set(row.ownerId, row.ownerName);
   const team = new Map(state.insights.team.map((person) => [person.id, person]));
@@ -75,31 +127,32 @@ export function AllActivities() {
   const filtered = rows.filter((row) =>
     (!type || row.type === type) &&
     (!owner || (owner === "unassigned" ? !row.ownerId : owner === row.ownerId)) &&
-    (!query || [row.subject, row.detail, row.link?.name, row.ownerName].some((value) => value?.toLocaleLowerCase().includes(query))),
+    (!query || [row.subject, row.detail, row.relatedName, row.ownerName].some((value) => value?.toLocaleLowerCase().includes(query))),
   ).sort((first, second) => second.date.localeCompare(first.date) || first.id.localeCompare(second.id));
   const pagination = usePagination(filtered, JSON.stringify([query, type, owner]));
-  const cutoff = Date.parse(data?.now ?? "") - 30 * day;
+  const now = Date.parse(current?.now ?? "");
+  const cutoff = now - 30 * day;
   const period = rows.filter((row) => {
     const event = Date.parse(row.occurredAt);
-    return !row.scheduled && event >= cutoff && event <= Date.parse(data?.now ?? "");
+    return !row.scheduled && event >= cutoff && event <= now;
   });
   const prior = rows.filter((row) => {
     const event = Date.parse(row.occurredAt);
     return !row.scheduled && event >= cutoff - 30 * day && event < cutoff;
   });
   const change = prior.length ? Math.round((period.length / prior.length - 1) * 100) : null;
-  const metric = (kind: "call" | "email" | "meeting") => data ? count(period.filter((row) => row.type === kind).length) : "\u2014";
+  const metric = (kind: "call" | "email" | "meeting") => current ? count(period.filter((row) => row.type === kind).length) : "\u2014";
 
   return (
     <div className="space-y-5">
       <PageHeader eyebrow="Activity / All" title="All Activities" description="Browse your CRM calls, emails, meetings, tasks, and notes."
         actions={<>
           <Link className="btn-secondary" href="/dashboard/activity">Activity Dashboard</Link>
-          <button type="button" className="btn-primary" disabled={!user || !data} onClick={() => setLogging(true)}><Plus aria-hidden="true" className="size-4" /> Log Activity</button>
+          <button type="button" className="btn-primary" disabled={!user || !current} onClick={() => setLogging(true)}><Plus aria-hidden="true" className="size-4" /> Log Activity</button>
         </>}
       />
       <SummaryCards className="xl:grid-cols-4" stats={[
-        { label: "Total (30d)", value: data ? count(period.length) : "\u2014", hint: change === null ? undefined : `${change > 0 ? "+" : ""}${change}% vs. previous 30 days`, icon: <Activity className="size-4" />, accent: "#2f7a54" },
+        { label: "Total (30d)", value: current ? count(period.length) : "\u2014", hint: change === null ? undefined : `${change > 0 ? "+" : ""}${change}% vs. previous 30 days`, icon: <Activity className="size-4" />, accent: "#2f7a54" },
         { label: "Calls", value: metric("call"), icon: <Phone className="size-4" />, accent: typeStyles.call.color },
         { label: "Emails", value: metric("email"), icon: <Mail className="size-4" />, accent: typeStyles.email.color },
         { label: "Meetings", value: metric("meeting"), icon: <CalendarDays className="size-4" />, accent: typeStyles.meeting.color },
@@ -118,13 +171,14 @@ export function AllActivities() {
           </select>
           {(search || type || owner) && <button type="button" className="btn-ghost text-xs" onClick={() => { setSearch(""); setType(""); setOwner(""); }}>Clear filters</button>}
         </div>
-        {error ? (
+        {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
             <p className="text-clay">{error}</p>
-            <button type="button" className="btn-secondary" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Retry</button>
+            <button type="button" className="btn-secondary" onClick={() => { setError(""); setAttempt((current) => current + 1); }}>Retry</button>
           </div>
-        ) : !data ? (
-          <p role="status" className="p-5 text-sm text-muted">Loading activities...</p>
+        )}
+        {!current ? (
+          !error && <p role="status" className="p-5 text-sm text-muted">Loading activities...</p>
         ) : !filtered.length ? (
           <div className="p-4"><EmptyState title={rows.length ? "No activities match your filters" : "No activities recorded yet"} /></div>
         ) : (
@@ -159,11 +213,11 @@ export function AllActivities() {
                           : row.detail && <p className="line-clamp-2 break-words text-xs text-muted">{row.detail}</p>}
                       </td>
                       <td role="cell" className="col-start-2 row-start-2 break-words text-xs text-muted lg:px-2">
-                        {row.link ? <Link className="text-forest hover:underline" href={taskRecordHref(row.link.kind, row.link.id)}>{row.link.name}</Link> : <span className="hidden lg:inline">Unlinked</span>}
+                        {row.link ? <Link className="text-forest hover:underline" href={taskRecordHref(row.link.kind, row.link.id)}>{row.link.name}</Link> : row.relatedName || <span className="hidden lg:inline">Unlinked</span>}
                       </td>
                       <td role="cell" className="col-start-2 row-start-4 pt-1 lg:px-2 lg:pt-0">
                         <span className="flex items-center gap-1.5 text-xs text-muted" title={row.ownerName}>
-                          {row.ownerId && <Avatar initials={initials} name={row.ownerName} accent={person?.avatarColor} size="xs" />}
+                          {row.ownerId && <Avatar initials={initials} name={row.ownerName} size="xs" />}
                           <span className="truncate">{row.ownerName}</span>
                         </span>
                       </td>
@@ -171,7 +225,7 @@ export function AllActivities() {
                         <time dateTime={row.date}>{row.dateOnly ? formatOptionalDate(`${row.date}T00:00:00`) : formatOptionalDateTime(row.date)}</time>
                       </td>
                       <td role="cell" className="col-start-3 row-start-1 lg:px-2">
-                        {row.task ? <TaskStatusBadge status={row.task.status} /> : <span className="inline-block rounded-full bg-mint px-2 py-0.5 text-[10px] font-bold text-forest">{row.type === "task" ? "Done" : row.scheduled || (row.type === "meeting" && Date.parse(row.date) > Date.parse(data?.now ?? "")) ? "Scheduled" : "Logged"}</span>}
+                        {row.task ? <TaskStatusBadge status={row.task.status} /> : <span className="inline-block rounded-full bg-mint px-2 py-0.5 text-[10px] font-bold text-forest">{row.mailStatus ?? (row.type === "task" ? "Done" : row.scheduled || (row.type === "meeting" && Date.parse(row.date) > now) ? "Scheduled" : "Logged")}</span>}
                       </td>
                     </tr>
                   );

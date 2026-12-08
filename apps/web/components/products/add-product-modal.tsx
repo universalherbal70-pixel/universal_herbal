@@ -16,6 +16,13 @@ interface AddProductModalProps {
   product?: Product;
 }
 
+const catalogueFields = [
+  { key: "brand", label: "Brand" },
+  { key: "principal", label: "Principal" },
+  { key: "inciName", label: "INCI name" },
+  { key: "packaging", label: "Packaging" },
+] as const;
+
 const editableProductSchema = productSchema.omit({ stock: true }).partial();
 
 export function AddProductModal({ open, onClose, onCreated, product }: AddProductModalProps) {
@@ -36,6 +43,7 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
     const formData = new FormData(event.currentTarget);
     const optional = (key: string) => String(formData.get(key) ?? "").trim() || undefined;
     const fields = {
+      ...Object.fromEntries(catalogueFields.map(({ key }) => [key, optional(key) ?? (product?.[key] ? null : undefined)])),
       name: String(formData.get("name") ?? ""),
       ...(chemical ? {
         chemicalName: optional("chemicalName"),
@@ -90,6 +98,10 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
           grade: parsed.data.grade ?? undefined,
           lotNumber: parsed.data.lotNumber ?? undefined,
           sdsUrl: parsed.data.sdsUrl ?? undefined,
+          brand: parsed.data.brand ?? undefined,
+          principal: parsed.data.principal ?? undefined,
+          inciName: parsed.data.inciName ?? undefined,
+          packaging: parsed.data.packaging ?? undefined,
           stock,
           status: "active",
         });
@@ -149,6 +161,9 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
           <Field label="Unit" error={errors.unit}>
             <input name="unit" className="input" placeholder="e.g. 100 g or 250 mL" defaultValue={product?.unit} />
           </Field>
+          {catalogueFields.map(({ key, label }) => <Field key={key} label={label} error={errors[key]}>
+            <input name={key} className="input" maxLength={180} defaultValue={product?.[key]} />
+          </Field>)}
           <Field label="Category" error={errors.category}>
             <select name="category" className="select" value={category} onChange={(event) => setCategory(event.target.value as ProductCategory)}>
               {product && !isChemicalCategory(product.category) && <option value={product.category}>Legacy Catalogue</option>}

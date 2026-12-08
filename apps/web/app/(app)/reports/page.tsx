@@ -142,7 +142,7 @@ export default function ReportsPage() {
             delta: percent(summary.ytdRevenueDelta, 0),
             hint: rangeCopy[range],
             spark: sparkFor("revenue"),
-            accent: "#2f7a54",
+            accent: "#155ca8",
             negative: summary.ytdRevenueDelta < 0,
           },
           {
@@ -371,7 +371,7 @@ export default function ReportsPage() {
                     <tr key={customer.id}>
                       <td>
                         <Link href={`/customers/${customer.id}`} className="flex items-center gap-2.5">
-                          <Avatar initials={customer.initials} name={customer.name} accent={customer.accent} size="sm" />
+                          <Avatar initials={customer.initials} name={customer.name} size="sm" />
                           <span className="min-w-0">
                             <span className="block max-w-[180px] truncate text-[12px] font-bold text-ink hover:text-emerald">
                               {customer.name}

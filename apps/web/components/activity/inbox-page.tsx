@@ -34,8 +34,6 @@ function inFolder(message: MailMessage, folder: Folder) {
   return !message.archived && message.folder === folder;
 }
 
-const colors = ["#2f7a54", "#3978ae", "#7659a7", "#9b641d", "#a44472"];
-
 export function InboxPage() {
   const { user } = useCrm();
   const { toast } = useToast();
@@ -63,11 +61,14 @@ export function InboxPage() {
   }, [user?.id, attempt]);
 
   const title = folders.find(({ id }) => id === folder)?.label ?? "Inbox";
-  const unread = (messages ?? []).filter((message) => inFolder(message, "inbox") && !message.read).length;
-  const results = (messages ?? []).filter((message) => {
-    const query = search.trim().toLowerCase();
-    return inFolder(message, folder) && (!query || [message.subject, message.body, message.senderName, message.address].some((part) => part?.toLowerCase().includes(query)));
-  });
+  const mailbox = messages ?? [];
+  const folderMessages = mailbox.filter((message) => inFolder(message, folder));
+  const folderCounts = new Map(folders.map(({ id }) => [id, mailbox.filter((message) => inFolder(message, id)).length]));
+  const unread = folder === "inbox" ? folderMessages.filter((message) => !message.read).length : 0;
+  const query = search.trim().toLowerCase();
+  const results = query
+    ? folderMessages.filter((message) => [message.subject, message.body, message.senderName, message.address].some((part) => part?.toLowerCase().includes(query)))
+    : folderMessages;
   const pagination = usePagination(results, JSON.stringify([folder, search]));
   const pageIds = pagination.items.map(({ id }) => id);
   const selectedPage = pageIds.filter((id) => selected.includes(id));
@@ -114,14 +115,14 @@ export function InboxPage() {
         <nav aria-label="Email folders" className="card scroll-thin flex gap-1 overflow-x-auto p-2 lg:block lg:divide-y lg:divide-line lg:px-4">
           {folders.map(({ id, label, icon: Icon }) => {
             const active = folder === id;
-            const count = id === "inbox" ? unread : id === "drafts" || id === "scheduled" ? (messages ?? []).filter((entry) => inFolder(entry, id)).length : 0;
+            const count = folderCounts.get(id) ?? 0;
             return (
               <button key={id} type="button" aria-pressed={active}
                 className={cn("flex shrink-0 items-center gap-2 rounded-lg px-2 py-3 text-left text-sm focus-visible:outline-emerald lg:w-full", active ? "bg-mint/40 font-bold text-forest" : "text-ink-soft hover:bg-paper")}
                 onClick={() => { setFolder(id); setSelected([]); setSearch(""); }}>
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 <span className="flex-1 whitespace-nowrap">{label}</span>
-                {count > 0 && <span className="rounded-full bg-mint px-2 py-0.5 text-xs font-semibold text-forest">{count}</span>}
+                {messages && <span className="rounded-full bg-mint px-2 py-0.5 text-xs font-semibold text-forest">{count}</span>}
               </button>
             );
           })}
@@ -152,7 +153,7 @@ export function InboxPage() {
                     {pagination.items.map((entry) => {
                       const newEmail = entry.folder === "inbox" && !entry.read;
                       const initials = entry.senderName.split(/[ @._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-                      const accent = colors[(entry.senderName.codePointAt(0) ?? 0) % colors.length];
+
                       return (
                         <li key={entry.id} className="flex items-start gap-2 py-3.5 sm:items-center sm:gap-3">
                           <input type="checkbox" className="mt-1 size-4 shrink-0 accent-emerald sm:mt-0" aria-label={`Select ${entry.subject}`} checked={selected.includes(entry.id)} disabled={busy}
@@ -161,7 +162,7 @@ export function InboxPage() {
                             className={cn("grid size-6 shrink-0 place-items-center rounded focus-visible:outline-emerald", entry.starred ? "text-amber-600" : "text-muted hover:text-forest")}
                             onClick={() => void change({ ids: [entry.id], starred: !entry.starred })}><Star aria-hidden="true" className={cn("size-4", entry.starred && "fill-current")} /></button>
                           <button type="button" disabled={busy} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-emerald sm:items-center sm:gap-3" onClick={() => open(entry)}>
-                            <Avatar initials={initials || "?"} name={entry.senderName} accent={accent} size="sm" />
+                            <Avatar initials={initials || "?"} name={entry.senderName} size="sm" />
                             <span className="min-w-0 flex-1">
                               <span className={cn("block truncate text-sm text-ink", newEmail ? "font-bold" : "font-semibold")}>{entry.senderName}</span>
                               <span className={cn("block truncate text-sm", newEmail ? "font-semibold text-ink" : "text-ink-soft")}>{entry.subject}</span>

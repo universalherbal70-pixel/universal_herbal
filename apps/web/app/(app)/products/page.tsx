@@ -26,6 +26,7 @@ import { productCategories } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -44,11 +45,12 @@ function ProductCatalogue() {
   const params = useSearchParams();
   const initialSearch = params.get("search") ?? "";
   const initialAdd = params.get("new") === "1";
-  return <ProductsContent key={`${initialSearch}:${initialAdd}`} initialSearch={initialSearch} initialAdd={initialAdd} orderMode={params.get("orderDraft") === "1"} />;
+  const initialCategory = params.get("category") ?? undefined;
+  return <ProductsContent key={`${initialSearch}:${initialAdd}:${initialCategory}`} initialSearch={initialSearch} initialAdd={initialAdd} initialCategory={initialCategory} orderMode={params.get("orderDraft") === "1"} />;
 }
 
-function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSearch: string; initialAdd: boolean; orderMode: boolean }) {
-  const { state, user, deleteProduct, orderDraft, setOrderDraft } = useCrm();
+function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode }: { initialSearch: string; initialAdd: boolean; initialCategory?: string; orderMode: boolean }) {
+  const { state, user, hydrated, deleteProduct, orderDraft, setOrderDraft } = useCrm();
   const picking = orderMode ? orderDraft : null;
   const orderQuantity = picking?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   const addToOrder = (product: Product) => {
@@ -63,9 +65,10 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
     });
   };
   const isAdmin = user?.role === "admin";
+  const canAddSamples = isAdmin || user?.role === "sales";
   const { toast } = useToast();
   const [search, setSearch] = useState(initialSearch);
-  const [category, setCategory] = useState(initialSearch || orderMode ? "all" : "chemical");
+  const [selectedCategory, setCategory] = useState(initialCategory);
   const [sort, setSort] = useState<SortKey>("bestselling");
   const [addOpen, setAddOpen] = useState(initialAdd);
   const [selected, setSelected] = useState<Product | null>(null);
@@ -74,11 +77,22 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
+  const catalogueProducts = useMemo(() => state.products.filter(({ status }) => status !== "archived"), [state.products]);
+  const categoryCounts = new Map<string, number>();
+  for (const product of catalogueProducts) {
+    categoryCounts.set(product.category, (categoryCounts.get(product.category) ?? 0) + 1);
+  }
+  const chemicalCount = productCategories.reduce((total, { id }) => total + (categoryCounts.get(id) ?? 0), 0);
+  const legacyCount = catalogueProducts.length - chemicalCount;
+  const firstCategory = productCategories.find(({ id }) => categoryCounts.has(id))?.id;
+  const allItemsMode = Boolean(initialSearch || orderMode);
+  const category = selectedCategory ?? (allItemsMode ? "all" : firstCategory ?? "chemical");
+
   const handleProductCreated = () => {
     // Make sure a product created from the order picker is visible even if the
     // current search or category filter would otherwise hide it.
     setSearch("");
-    setCategory(picking ? "all" : "chemical");
+    setCategory(allItemsMode ? "all" : "chemical");
   };
 
   const stats = useMemo(() => {
@@ -108,7 +122,7 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
 
   const products = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return state.products
+    return catalogueProducts
       .filter((product) => {
         const matchesSearch =
           !term ||
@@ -116,7 +130,7 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
             .toLowerCase()
             .includes(term);
         const matchesCategory = category === "all" || (category === "chemical" ? isChemicalCategory(product.category) : category === "legacy" ? !isChemicalCategory(product.category) : product.category === category);
-        return product.status !== "archived" && matchesSearch && matchesCategory;
+        return matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
         if (sort === "price") return b.price - a.price;
@@ -124,10 +138,12 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
         if (sort === "name") return a.name.localeCompare(b.name);
         return b.soldThisMonth - a.soldThisMonth;
       });
-  }, [state.products, search, category, sort]);
+  }, [catalogueProducts, search, category, sort]);
+  const pagination = usePagination(products, JSON.stringify([category, search.trim().toLowerCase(), sort]));
 
   const selectedLive = selected ? state.products.find((product) => product.id === selected.id) : null;
   const activeCategory = productCategories.find((item) => item.id === category);
+  const categoryTitle = activeCategory?.label ?? (category === "chemical" ? "Chemical samples" : category === "legacy" ? "Legacy catalogue" : "All products");
 
   const closeDetails = () => {
     if (deleting) return;
@@ -209,37 +225,44 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        eyebrow="Catalogue"
-        title={picking ? "Choose order items" : "Chemical Samples"}
-        description={picking ? "Add items to your order, then return to review it." : "Manage chemical samples, CAS numbers, lot details, safety data sheets, and stock."}
-        actions={
-          picking ? <>
-            {isAdmin ? <button type="button" onClick={() => setAddOpen(true)} className="btn-secondary">
-              <Plus className="size-3.5" /> Add sample
-            </button> : null}
-            <Link href="/orders?new=1&resume=1" className="btn-primary">Review order ({orderQuantity}) <ArrowUpRight className="size-3.5" /></Link>
-          </> :
-          <>
-            {isAdmin && <button type="button" className="btn-secondary" onClick={downloadImportTemplate}><FileSpreadsheet aria-hidden="true" className="size-3.5" /> Import template</button>}
-            <button
-              type="button"
-              className="btn-secondary hidden sm:inline-flex"
-              onClick={exportCsv}
-            >
-              <Download className="size-3.5" /> Export
-            </button>
-            {isAdmin ? <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
-              <Plus className="size-3.5" /> Add sample
-            </button> : null}
-          </>
-        }
-      />
+      <section className="chemical-catalogue-hero rounded-[26px] border border-line px-5 py-5 shadow-card sm:px-7 sm:py-6">
+        <PageHeader
+          eyebrow="Catalogue"
+          title={picking ? "Choose order items" : "Chemical Samples"}
+          description={picking ? "Add items to your order, then return to review it." : "Manage chemical samples, CAS numbers, lot details, safety data sheets, and stock."}
+          actions={
+            picking ? <>
+              {canAddSamples ? <button type="button" onClick={() => setAddOpen(true)} className="btn-secondary">
+                <Plus className="size-3.5" /> Add sample
+              </button> : null}
+              <Link href="/orders?new=1&resume=1" className="btn-primary">Review order ({orderQuantity}) <ArrowUpRight className="size-3.5" /></Link>
+            </> :
+            <>
+              {canAddSamples && <>
+                <Link href="/settings?tab=data&import=products" className="btn-secondary">
+                  <FileSpreadsheet aria-hidden="true" className="size-3.5" /> Import
+                </Link>
+                <button type="button" className="btn-secondary" onClick={downloadImportTemplate}>Import template</button>
+              </>}
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={exportCsv}
+              >
+                <Download className="size-3.5" /> Export
+              </button>
+              {canAddSamples ? <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
+                <Plus className="size-3.5" /> Add sample
+              </button> : null}
+            </>
+          }
+        />
+      </section>
 
       {!picking ? <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {[
-          { label: "Active SKUs", value: String(stats.total), hint: `Across ${stats.categories} ${stats.categories === 1 ? "category" : "categories"}`, icon: <Package className="size-4" />, accent: "#2f7a54" },
-          { label: "Catalogue value", value: stats.total > 0 ? currency(stats.retailValue, true) : "—", hint: "Retail value of stock on hand", icon: <Boxes className="size-4" />, accent: "#4e7a8a" },
+          { label: "Active SKUs", value: String(stats.total), hint: `Across ${stats.categories} ${stats.categories === 1 ? "category" : "categories"}`, icon: <Package className="size-4" />, accent: "#155ca8" },
+          { label: "Catalogue value", value: stats.total > 0 ? currency(stats.retailValue, true) : "—", hint: "Retail value of stock on hand", icon: <Boxes className="size-4" />, accent: "#3978a6" },
           { label: "Average margin", value: stats.margin === null ? "—" : `${Math.round(stats.margin * 100)}%`, hint: "Across active products", icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
           { label: "Need restocking", value: String(stats.low), hint: "At or below reorder level", icon: <FlaskConical className="size-4" />, accent: "#b06a7a" },
         ].map((stat, index) => (
@@ -301,14 +324,13 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
         <div className="mt-3">
           <Tabs
             items={[
-              { id: "all", label: "All", count: state.products.length },
-              { id: "chemical", label: "Chemical samples", count: state.products.filter((product) => isChemicalCategory(product.category)).length },
-              ...(state.products.some((product) => !isChemicalCategory(product.category)) ? [{ id: "legacy", label: "Legacy catalogue" }] : []),
+              { id: allItemsMode ? "all" : "chemical", label: "All", count: allItemsMode ? catalogueProducts.length : chemicalCount },
               ...productCategories.map((item) => ({
                 id: item.id,
                 label: item.label,
-                count: state.products.filter((product) => product.category === item.id).length,
+                count: categoryCounts.get(item.id) ?? 0,
               })),
+              ...(legacyCount > 0 ? [{ id: "legacy", label: "Legacy catalogue", count: legacyCount }] : []),
             ]}
             value={category}
             onChange={setCategory}
@@ -318,29 +340,24 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
         </div>
       </section>
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[16px] font-bold text-ink">
-          {activeCategory ? activeCategory.label : "All products"}
-        </h2>
-        <p className="text-[11px] text-muted">
-          Showing <span className="font-bold text-ink">{products.length}</span> of {state.products.length} products
-        </p>
-      </div>
+      <h2 className="text-[16px] font-bold text-ink">{categoryTitle}</h2>
 
-      {products.length === 0 ? (
+      {!hydrated ? (
+        <p role="status" className="card p-4 text-sm text-muted">Loading catalogue…</p>
+      ) : products.length === 0 ? (
         <EmptyState
           title="No products found"
           description="Try a different search or add a chemical sample to the catalogue."
-          action={isAdmin ? (
+          action={canAddSamples ? (
             <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
               <Plus className="size-3.5" /> {picking ? "Add sample" : "Add sample"}
             </button>
           ) : undefined}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <AnimatePresence initial={false}>
-            {products.map((product, index) => {
+            {pagination.items.map((product, index) => {
               const health = stockHealthOf(product.stock, product.reorderLevel);
               const margin = Math.round(((product.price - product.cost) / product.price) * 100);
               const quantity = picking?.items.find((item) => item.productId === product.id)?.quantity ?? 0;
@@ -352,12 +369,12 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97 }}
                   transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.3) }}
-                  className="card card-hover group overflow-hidden"
+                  className="card card-hover group min-w-0 overflow-hidden"
                 >
                   <button type="button" onClick={() => setSelected(product)} className="block w-full text-left">
-                    <ProductArt name={product.name} accent={product.accent} className="h-[136px]" />
-                    <div className="p-4">
-                      <div className="flex items-start justify-between gap-3">
+                    <ProductArt name={product.name} className="h-24" />
+                    <div className="p-3">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-[13.5px] font-bold text-ink group-hover:text-forest">{product.name}</p>
                           <p className="mt-0.5 truncate text-[10.5px] italic text-muted">{product.chemicalName || product.botanicalName}{product.casNumber ? ` / CAS ${product.casNumber}` : ""}</p>
@@ -365,7 +382,7 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
                         <StatusBadge kind="stock" value={health} className="shrink-0" />
                       </div>
 
-                      <div className="mt-3 flex items-center gap-2 text-[10px] text-muted">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
                         <span className="chip bg-paper text-muted ring-line capitalize">{product.form}</span>
                         <span className="flex items-center gap-0.5">
                           <Star className="size-3 fill-gold text-gold" /> {product.rating || "New"}
@@ -373,24 +390,24 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
                         <span className="ml-auto">{product.unit}</span>
                       </div>
 
-                      <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl border border-line/60 bg-paper/35 p-2.5">
+                      <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl border border-line/60 bg-paper/35 p-2">
                         <div className="min-w-0">
                           <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">Price</p>
-                          <p className="mt-0.5 truncate text-[14px] font-bold text-ink tabular">{currency(product.price)}</p>
+                          <p className="mt-0.5 truncate text-[12px] font-bold text-ink tabular">{currency(product.price)}</p>
                         </div>
-                        <div className="min-w-0 border-l border-line/60 pl-2.5">
+                        <div className="min-w-0 border-l border-line/60 pl-1.5">
                           <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">In stock</p>
                           <p className={cn("mt-0.5 truncate text-[12px] font-bold tabular", health === "out" ? "text-rose" : health === "healthy" ? "text-emerald" : "text-amber-600")}>
                             {product.stock} units
                           </p>
                         </div>
-                        <div className="min-w-0 border-l border-line/60 pl-2.5">
+                        <div className="min-w-0 border-l border-line/60 pl-1.5">
                           <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">Margin</p>
                           <p className="mt-0.5 truncate text-[12px] font-bold text-ink tabular">{margin}%</p>
                         </div>
                       </div>
 
-                      <div className="mt-3">
+                      <div className="mt-2">
                         <div className="flex items-center justify-between text-[9.5px] text-muted">
                           <span>Sold this month</span>
                           <span className="font-bold text-ink-soft tabular">{product.soldThisMonth}</span>
@@ -404,7 +421,7 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
                       </div>
                     </div>
                   </button>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line/60 px-3 py-2">
                     <span className="text-[9.5px] font-semibold text-muted">{product.sku} · {product.warehouse}</span>
                     {picking ? (
                       <button type="button" className="btn-secondary text-xs" onClick={() => addToOrder(product)}
@@ -424,6 +441,9 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
             })}
           </AnimatePresence>
         </div>
+      )}
+      {hydrated && pagination.total > 0 && (
+        <Pagination label="Product pages" {...pagination} summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} products`} />
       )}
 
       <div className="card flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
@@ -447,7 +467,7 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
         </Link>
       </div>
 
-      {isAdmin && (addOpen || editingProduct) ? (
+      {((canAddSamples && addOpen) || (isAdmin && editingProduct)) ? (
         <AddProductModal open product={editingProduct ?? undefined} onCreated={handleProductCreated} onClose={() => {
           setAddOpen(false);
           setEditingProduct(null);
@@ -505,7 +525,7 @@ function ProductsContent({ initialSearch, initialAdd, orderMode }: { initialSear
         ) : selectedLive ? (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
-              <ProductArt name={selectedLive.name} accent={selectedLive.accent} className="h-[180px] rounded-2xl" />
+              <ProductArt name={selectedLive.name} className="h-[180px] rounded-2xl" />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge kind="stock" value={stockHealthOf(selectedLive.stock, selectedLive.reorderLevel)} />

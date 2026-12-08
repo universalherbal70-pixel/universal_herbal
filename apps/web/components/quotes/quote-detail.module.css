@@ -1,0 +1,16 @@
+@media print {
+  :global(.app-shell):has(.document) :global(.app-sidebar),
+  :global(.app-shell):has(.document) :global(.app-mobile-nav),
+  :global(.app-shell):has(.document) header:has(:global(.app-topbar-inner)) {
+    display: none !important;
+  }
+
+  :global(.app-shell):has(.document) :global(.app-main) {
+    padding: 0;
+  }
+
+  .document {
+    border: 0;
+    box-shadow: none;
+  }
+}

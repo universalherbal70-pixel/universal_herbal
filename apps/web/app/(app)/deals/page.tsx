@@ -214,7 +214,7 @@ export default function DealsPage() {
         {selected && (
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-2xl border border-line/70 bg-paper/40 p-3">
-              <Avatar initials={selected.initials} name={selected.name} accent={selected.accent} size="lg" />
+              <Avatar initials={selected.initials} name={selected.name} size="lg" />
               <div className="min-w-0 flex-1">
                 <p className="break-words text-[12.5px] font-bold text-ink">{selected.company || selected.name}</p>
                 {selected.email && <p className="break-all text-[11px] text-muted">{selected.email}</p>}

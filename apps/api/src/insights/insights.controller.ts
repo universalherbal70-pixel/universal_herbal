@@ -114,7 +114,8 @@ export class InsightsController {
   }
 
   @Put("settings")
-  updateSettings(@Body() dto: UpdateWorkspaceSettingsDto): Promise<WorkspaceSettings> {
+  async updateSettings(@Body() dto: UpdateWorkspaceSettingsDto, @CurrentUser() user: SessionUser): Promise<WorkspaceSettings> {
+    await this.users.requireAdmin(user.id);
     return this.insights.updateSettings(dto);
   }
 

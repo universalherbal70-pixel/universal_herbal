@@ -289,7 +289,6 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
             <Avatar
               initials={account?.initials ?? "—"}
               name={account?.name ?? "Workspace"}
-              accent={account?.avatarColor}
               size="sm"
             />
             {account ? (

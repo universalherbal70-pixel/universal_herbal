@@ -7,10 +7,13 @@ import { JwtModule } from "@nestjs/jwt";
 import { AppController } from "./app.controller";
 import { AccountsModule } from "./accounts/accounts.module";
 import { JwtAuthGuard } from "./common/jwt-auth.guard";
+import { AutomationModule } from "./automation/automation.controller";
 import { AuthModule } from "./auth/auth.module";
+import { CampaignsModule } from "./campaigns/campaigns.module";
 import { CustomersModule } from "./customers/customers.module";
 import { DataJobsModule } from "./data-jobs/data-jobs.module";
 import { DocumentsModule } from "./documents/documents.module";
+import { FinanceModule } from "./finance/finance.module";
 import { InsightsModule } from "./insights/insights.module";
 import { InventoryModule } from "./inventory/inventory.module";
 import { LeadsModule } from "./leads/leads.module";
@@ -22,6 +25,9 @@ import { PaymentsModule } from "./payments/payments.module";
 import { PrismaModule } from "./prisma/prisma.module"
 import { ProductsModule } from "./products/products.module";
 import { QueueModule } from "./queue/queue.module";
+import { QuotesModule } from "./quotes/quotes.module";
+import { SampleRequestsModule } from "./samples/sample-requests.controller";
+import { SupportModule } from "./support/support.controller";
 import { TasksModule } from "./tasks/tasks.module";
 import { UsersModule } from "./users/users.module";
 
@@ -76,6 +82,9 @@ function resolveJwtSecret(config: ConfigService): string {
     MongoModule,
     QueueModule,
     AuthModule,
+    AutomationModule,
+    CampaignsModule,
+    QuotesModule,
     UsersModule,
     CustomersModule,
     AccountsModule,
@@ -88,8 +97,11 @@ function resolveJwtSecret(config: ConfigService): string {
     NotificationsModule,
     DataJobsModule,
     DocumentsModule,
+    FinanceModule,
     MailModule,
     TasksModule,
+    SupportModule,
+    SampleRequestsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],

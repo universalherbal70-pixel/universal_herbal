@@ -82,11 +82,13 @@ function validateFile(file: File) {
   return null;
 }
 
-export function DataJobPanel() {
+export function DataJobPanel({ initialImportResource }: { initialImportResource?: ImportResource }) {
   const { user } = useCrm();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [requestedImportResource, setImportResource] = useState<ImportResource>("customers");
-  const importResource = user?.role === "admin" ? requestedImportResource : "leads";
+  const isAdmin = user?.role === "admin";
+  const importResources = IMPORT_RESOURCES.filter((item) => isAdmin || item === "leads" || (user?.role === "sales" && item === "products"));
+  const [requestedImportResource, setImportResource] = useState<ImportResource>(initialImportResource ?? "customers");
+  const importResource = importResources.includes(requestedImportResource) ? requestedImportResource : "leads";
   const [exportResource, setExportResource] = useState<ExportResource>("customers");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("csv");
   const [file, setFile] = useState<File | null>(null);
@@ -272,7 +274,9 @@ export function DataJobPanel() {
             <UploadCloud className="size-3.5 text-forest" /> Import records
           </p>
           <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
-            Upload CSV or Excel (.xlsx/.xls). Existing records are matched by email (customers/leads) or SKU (products).
+            Upload CSV or Excel (.xlsx/.xls). {importResource === "products" && !isAdmin
+              ? "Only new sample SKUs are imported."
+              : "Existing records are matched by email (customers/leads) or SKU (products)."}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <select
@@ -281,7 +285,7 @@ export function DataJobPanel() {
               className="select"
               aria-label="Import resource"
             >
-              {IMPORT_RESOURCES.filter((item) => item === "leads" || user?.role === "admin").map((item) => (
+              {importResources.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>

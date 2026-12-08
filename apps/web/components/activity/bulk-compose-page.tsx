@@ -24,7 +24,7 @@ function localDateTime(value: string) {
   return `${localDay(date)}T${time}`;
 }
 
-export function BulkComposePage() {
+export function BulkComposePage({ title = "Bulk Compose" }: { title?: string }) {
   const { user } = useCrm();
   const [records, setRecords] = useState<BulkMailRecipient[]>();
   const [signatures, setSignatures] = useState<MailSignature[]>([]);
@@ -191,7 +191,7 @@ export function BulkComposePage() {
 
   return (
     <div className="@container space-y-5">
-      <PageHeader eyebrow="Email / Compose" title="Bulk Compose" description="Send personalized email to up to 96 CRM recipients."
+      <PageHeader eyebrow="Email / Compose" title={title} description="Send personalized email to up to 96 CRM recipients."
         actions={<>
           <Link href="/activity/email" className="btn-secondary"><ArrowLeft aria-hidden="true" className="size-4" /> Inbox</Link>
           <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setAiError(""); setAiOpen(true); }}><Sparkles aria-hidden="true" className="size-4" /> AI Draft</button>

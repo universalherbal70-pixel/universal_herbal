@@ -1,14 +1,19 @@
+import type { NavSection } from "@herbal/config";
+
+export const marketingMenu: NavSection = {
+  label: "Marketing",
+  items: [
+    { label: "Campaigns", href: "/sales/campaigns", icon: "megaphone" },
+    { label: "Email Marketing", href: "/marketing/email-marketing", icon: "mail" },
+    { label: "WhatsApp Marketing", href: "/marketing/whatsapp-marketing", icon: "megaphone" },
+    { label: "Website Inquiries", href: "/marketing/website-inquiries", icon: "target" },
+    { label: "Trade Shows", href: "/marketing/trade-shows", icon: "calendar-days" },
+    { label: "Customer Segments", href: "/marketing/customer-segments", icon: "users" },
+    { label: "Marketing Reports", href: "/marketing/reports", icon: "chart" },
+  ],
+};
+
 export const marketingNavigation = [
-  {
-    label: "Campaigns",
-    items: [
-      ["all-campaigns", "All Campaigns"],
-      ["campaign-builder", "Campaign Builder"],
-      ["active-campaigns", "Active Campaigns"],
-      ["scheduled-campaigns", "Scheduled Campaigns"],
-      ["campaign-templates", "Campaign Templates"],
-    ],
-  },
   {
     label: "Marketing Channels",
     items: [

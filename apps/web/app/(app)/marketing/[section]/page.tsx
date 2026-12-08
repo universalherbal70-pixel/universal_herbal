@@ -1,15 +1,42 @@
-import { notFound } from "next/navigation";
-import { marketingNavigation } from "@/lib/marketing-navigation";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { campaignNavigation } from "@/lib/campaign-navigation";
+import { marketingMenu, marketingNavigation } from "@/lib/marketing-navigation";
+import { BulkComposePage } from "@/components/activity/bulk-compose-page";
+import { CampaignOverview } from "@/components/campaigns/campaign-overview";
+import { CustomerSegments, SourceInquiries } from "@/components/marketing/marketing-records";
 import { LeadSourcePerformance } from "@/components/marketing/lead-source-performance";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 
 export function generateStaticParams() {
-  return marketingNavigation.flatMap(({ items }) => items.map(([section]) => ({ section })));
+  const sections = [
+    ...[...marketingNavigation, campaignNavigation].flatMap(({ items }) => items.map(([section]) => section)),
+    ...marketingMenu.items.filter(({ href }) => href.startsWith("/marketing/"))
+      .map(({ href }) => href.slice("/marketing/".length)),
+  ];
+  return [...new Set(sections)].map((section) => ({ section }));
 }
 
-export default async function MarketingSectionPage({ params }: { params: Promise<{ section: string }> }) {
+type MarketingSectionParams = { params: Promise<{ section: string }> };
+
+export default function MarketingSectionPage({ params }: MarketingSectionParams) {
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading marketing...</p>}>
+      <MarketingSection params={params} />
+    </Suspense>
+  );
+}
+
+async function MarketingSection({ params }: MarketingSectionParams) {
   const { section } = await params;
+  if (section === "email-marketing") return <BulkComposePage title="Email Marketing" />;
+  if (section === "whatsapp-marketing") return <CampaignOverview title="WhatsApp Marketing" channel="WhatsApp" />;
+  if (section === "website-inquiries") return <SourceInquiries title="Website Inquiries" source="website" />;
+  if (section === "trade-shows") return <SourceInquiries title="Trade Shows" source="expo" />;
+  if (section === "customer-segments") return <CustomerSegments />;
+  if (section === "reports") return <LeadSourcePerformance title="Marketing Reports" />;
+  if (campaignNavigation.items.some(([slug]) => slug === section)) redirect(`/sales/campaigns/${section}`);
   const group = marketingNavigation.find(({ items }) => items.some(([slug]) => slug === section));
   const item = group?.items.find(([slug]) => slug === section);
   if (!group || !item) notFound();

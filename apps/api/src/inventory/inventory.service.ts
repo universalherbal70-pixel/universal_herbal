@@ -5,6 +5,9 @@ import { mapMovement } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdjustStockDto, RestockDto, SetStockDto } from "./dto/inventory.dto";
+import type { CreateVendorDto } from "./dto/vendor.dto";
+
+const vendorFields = { id: true, name: true, contactName: true, email: true, phone: true, address: true } as const;
 
 const healthOf = (onHand: number, reorderLevel: number): StockHealth => {
   if (onHand <= 0) return "out";
@@ -25,6 +28,23 @@ export interface MovementQuery extends PageQuery {
 @Injectable()
 export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
+
+  listVendors() {
+    return this.prisma.vendor.findMany({ select: vendorFields, orderBy: [{ name: "asc" }, { id: "asc" }] });
+  }
+
+  createVendor(dto: CreateVendorDto) {
+    return this.prisma.vendor.create({
+      select: vendorFields,
+      data: {
+        name: dto.name,
+        contactName: dto.contactName?.trim() || null,
+        email: dto.email ?? null,
+        phone: dto.phone?.trim() || null,
+        address: dto.address?.trim() || null,
+      },
+    });
+  }
 
   async overview() {
     const [products, reservedGroups] = await Promise.all([

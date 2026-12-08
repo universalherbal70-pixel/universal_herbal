@@ -1,9 +1,13 @@
-import type { AgentResult, AssistantMessage, CrmAgent } from "./crm-agents";
+import type { AgentResult, AssistantMessage, AssistantMode, CrmAgent } from "./crm-agents";
 import type {
   Activity,
+  AutomationRun,
+  AutomationWorkflow,
+  AutomationWorkflowInput,
   BusinessAccount,
   BusinessAccountInput,
   CategorySales,
+  CampaignOverviewData,
   ChartPoint,
   Customer,
   CrmDocument,
@@ -21,6 +25,22 @@ import type {
   ImportResource,
   InsightsSummary,
   InventoryMovement,
+  InvoiceInput,
+  FinanceCreditInput,
+  FinanceDocument,
+  FinanceDraft,
+  FinanceKind,
+  FinanceOverview,
+  FinancePaymentInput,
+  SavedInvoice,
+  SampleRequest,
+  SampleRequestInput,
+  Vendor,
+  VendorInput,
+  PurchaseOrder,
+  PurchaseOrderDraft,
+  PurchasingRecord,
+  PurchasingRecordInput,
   Kpi,
   Lead,
   LeadStage,
@@ -42,6 +62,12 @@ import type {
   Paginated,
   Payment,
   Product,
+  ProductReturn,
+  ProductReturnInput,
+  ProductReturnOptions,
+  QuoteDetails,
+  QuoteDraft,
+  QuoteOverviewData,
   RegionSales,
   SalesActivityEntry,
   SalesActivityInput,
@@ -49,6 +75,12 @@ import type {
   SaveCallInput,
   SalesRepPerformance,
   SessionUser,
+  SupportCase,
+  SupportCaseDetail,
+  SupportCaseInput,
+  SupportSolution,
+  SupportSolutionInput,
+  StockItem,
   User,
   WorkspaceCharts,
   WorkspaceSettings,
@@ -197,8 +229,10 @@ export async function logoutWithApi() {
 }
 
 /** Sign-in history stored in the MongoDB `users` audit collection. */
-export const createSalesAccount = (input: { name: string; email: string; password: string }) =>
-  send<User>("POST", "users", { ...input, role: "sales" });
+export const createManagedAccount = (input: { name: string; email: string; password: string }) =>
+  send<User>("POST", "users", input);
+
+export const listManagedAccounts = () => get<User[]>("users");
 
 export const listLoginLogs = (limit = 50) =>
   get<{ data: LoginLogEntry[]; total: number }>(`auth/logins?limit=${limit}`);
@@ -286,8 +320,50 @@ export const updateOrderStatus = (id: string, status: OrderStatus) =>
   send<Order>("PATCH", `orders/${encodeURIComponent(id)}/status`, { status });
 
 export const listProducts = () => listAll<Product>("products");
+
+export const listInvoices = (signal?: AbortSignal) =>
+  request<SavedInvoice[]>("inventory/invoices", { method: "GET", signal });
+
+export const loadFinance = (signal?: AbortSignal) =>
+  request<FinanceOverview>("finance", { method: "GET", signal });
+
+export const approveFinancePurchaseOrder = (id: string) =>
+  send<{ id: string; approvedAt: string }>("POST", `finance/purchase-orders/${encodeURIComponent(id)}/approve`);
+
+export const recordFinanceReceipt = (id: string, lines: { itemId: string; quantity: number }[]) =>
+  send<{ id: string }>("POST", `finance/purchase-orders/${encodeURIComponent(id)}/receipt`, { lines });
+
+export const recordFinanceCredit = (id: string, input: FinanceCreditInput) =>
+  send<FinanceCreditInput>("POST", `finance/documents/${encodeURIComponent(id)}/credit-notes`, input);
+
+export const createFinanceDraft = (input: FinanceDraft & { kind: FinanceKind; orderId: string }) =>
+  send<FinanceDocument>("POST", "finance/documents", input);
+
+export const updateFinanceDraft = (id: string, input: FinanceDraft) =>
+  send<FinanceDocument>("PATCH", `finance/documents/${encodeURIComponent(id)}`, input);
+
+export const finalizeFinanceDocument = (id: string) =>
+  send<FinanceDocument>("POST", `finance/documents/${encodeURIComponent(id)}/finalize`);
+
+export const recordFinancePayment = (id: string, input: FinancePaymentInput) =>
+  send<FinancePaymentInput>("POST", `finance/documents/${encodeURIComponent(id)}/payments`, input);
+
+export const createInvoice = (input: InvoiceInput) =>
+  send<SavedInvoice>("POST", "inventory/invoices", input);
+
+export const listVendors = (signal?: AbortSignal) =>
+  request<Vendor[]>("inventory/vendors", { method: "GET", signal });
+
+export const createVendor = (input: VendorInput) =>
+  send<Vendor>("POST", "inventory/vendors", input);
+
+export const listPurchaseOrders = (signal?: AbortSignal) =>
+  request<PurchaseOrder[]>("inventory/purchase-orders", { method: "GET", signal });
+
+export const createPurchaseOrder = (draft: PurchaseOrderDraft) =>
+  send<PurchaseOrder>("POST", "inventory/purchase-orders", draft);
 export type NewProduct = Pick<Product,
-  "name" | "chemicalName" | "casNumber" | "grade" | "lotNumber" | "sdsUrl" | "sku" | "category" | "form" | "price" | "cost" |
+  "name" | "chemicalName" | "casNumber" | "grade" | "lotNumber" | "sdsUrl" | "brand" | "principal" | "inciName" | "packaging" | "sku" | "category" | "form" | "price" | "cost" |
   "stock" | "reorderLevel" | "warehouse" | "status" | "description" | "benefits" | "unit"
 >;
 
@@ -318,6 +394,8 @@ export const updateProduct = (id: string, patch: Partial<Product>) =>
 export const deleteProduct = (id: string) =>
   send<{ id: string; deleted: true } | { id: string; archived: true }>("DELETE", `products/${encodeURIComponent(id)}`);
 
+export const listStockLevels = (signal?: AbortSignal) =>
+  request<{ items: StockItem[] }>("inventory", { method: "GET", signal });
 export const listMovements = () => get<{ data: InventoryMovement[] }>("inventory/movements?pageSize=100");
 export interface StockChange {
   quantity: number;
@@ -587,8 +665,8 @@ export function downloadExport(id: string, fallbackName: string) {
 
 export const runCrmAgent = (agent: CrmAgent) => send<AgentResult>("POST", "agents", { agent });
 
-export const askCrmAssistant = (message: string, history: AssistantMessage[]) =>
-  send<{ reply: string; source: "gemini" | "rules" }>("POST", "assistant", { message, history });
+export const askCrmAssistant = (message: string, history: AssistantMessage[], mode: AssistantMode = "crm") =>
+  send<{ reply: string; source: "gemini" | "rules" }>("POST", "assistant", { message, history, mode });
 
 export const listDocuments = (query: URLSearchParams) => get<Paginated<CrmDocument>>(`documents?${query}`);
 
@@ -639,6 +717,18 @@ export const saveCall = (input: SaveCallInput, id?: string) =>
   id ? send<SalesActivityEntry>("PUT", `insights/calls/${encodeURIComponent(id)}`, input)
     : send<SalesActivityEntry>("POST", "insights/calls", input);
 
+export const listQuotes = (signal?: AbortSignal) =>
+  request<QuoteOverviewData>("quotes", { method: "GET", signal });
+export const getQuote = (id: string, signal?: AbortSignal) =>
+  request<QuoteDetails>(`quotes/${encodeURIComponent(id)}`, { method: "GET", signal });
+export const acceptQuote = (id: string) =>
+  send<QuoteDetails>("PATCH", `quotes/${encodeURIComponent(id)}/accept`);
+export const saveQuote = (draft: Omit<QuoteDraft, "createdAt">) =>
+  send<{ id: string }>("POST", "quotes", draft);
+
+export const listCampaigns = (signal?: AbortSignal) =>
+  request<CampaignOverviewData>("campaigns", { method: "GET", signal });
+
 export const listMail = () => get<MailMessage[]>("mail");
 
 export const saveMail = (input: SaveMailInput, id?: string) =>
@@ -660,3 +750,75 @@ export const listMailSignatures = () => get<MailSignature[]>("mail/signatures");
 export const saveMailSignature = (input: SaveMailSignatureInput, id?: string) =>
   id ? send<MailSignature>("PUT", `mail/signatures/${encodeURIComponent(id)}`, input)
     : send<MailSignature>("POST", "mail/signatures", input);
+
+export const listSupportCases = (signal?: AbortSignal) =>
+  request<SupportCase[]>("support/cases", { method: "GET", signal });
+
+export const createSupportCase = (input: SupportCaseInput) =>
+  send<SupportCaseDetail>("POST", "support/cases", input);
+
+export const getSupportCase = (id: string, signal?: AbortSignal) =>
+  request<SupportCaseDetail>(`support/cases/${encodeURIComponent(id)}`, { method: "GET", signal });
+
+export const listSupportAssignees = (signal?: AbortSignal) =>
+  request<{ id: string; name: string }[]>("support/assignees", { method: "GET", signal });
+
+export const updateSupportCase = (id: string, input: Partial<Pick<SupportCase, "status" | "assigneeId" | "satisfaction">>) =>
+  send<SupportCaseDetail>("PATCH", `support/cases/${encodeURIComponent(id)}`, input);
+
+export const addSupportReply = (id: string, body: string) =>
+  send<SupportCaseDetail>("POST", `support/cases/${encodeURIComponent(id)}/replies`, { body });
+
+export const listSupportSolutions = (signal?: AbortSignal) =>
+  request<SupportSolution[]>("support/solutions", { method: "GET", signal });
+
+export const saveSupportSolution = (input: SupportSolutionInput, id?: string) =>
+  id ? send<SupportSolution>("PATCH", `support/solutions/${encodeURIComponent(id)}`, input)
+    : send<SupportSolution>("POST", "support/solutions", input);
+
+export const listProductReturns = (signal?: AbortSignal) =>
+  request<ProductReturn[]>("inventory/returns", { method: "GET", signal });
+
+export const getProductReturnOptions = (signal?: AbortSignal) =>
+  request<ProductReturnOptions>("inventory/returns/options", { method: "GET", signal });
+
+export function createProductReturn(input: ProductReturnInput, files: File[]) {
+  const body = new FormData();
+  body.set("data", JSON.stringify(input));
+  for (const file of files) body.append("files", file);
+  return request<ProductReturn>("inventory/returns", { method: "POST", body });
+}
+
+export const updateProductReturnStatus = (id: string, input: Pick<ProductReturn, "stockStatus" | "creditStatus">) =>
+  send<ProductReturn>("PATCH", `inventory/returns/${encodeURIComponent(id)}/status`, input);
+
+export const productReturnAttachmentUrl = (id: string, attachmentId: string) =>
+  `/api/crm/inventory/returns/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
+
+export const listSampleRequests = (signal?: AbortSignal) =>
+  request<SampleRequest[]>("samples", { method: "GET", signal });
+
+export const listSampleAssignees = (signal?: AbortSignal) =>
+  request<{ id: string; name: string }[]>("samples/assignees", { method: "GET", signal });
+
+export const createSampleRequest = (input: SampleRequestInput & { requestId: string }) =>
+  send<SampleRequest>("POST", "samples", input);
+
+export const updateSampleRequest = (id: string, input: SampleRequestInput) =>
+  send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}`, input);
+
+export const listPurchasingRecords = (signal?: AbortSignal) =>
+  request<PurchasingRecord[]>("purchasing/records", { method: "GET", signal });
+
+export const savePurchasingRecord = (input: PurchasingRecordInput, id?: string) =>
+  id ? send<PurchasingRecord>("PATCH", `purchasing/records/${encodeURIComponent(id)}`, input)
+    : send<PurchasingRecord>("POST", "purchasing/records", input);
+
+export const listAutomationWorkflows = (signal?: AbortSignal) =>
+  request<AutomationWorkflow[]>("automation/workflows", { method: "GET", signal });
+
+export const saveAutomationWorkflow = (input: AutomationWorkflowInput, id?: string) =>
+  id ? send<AutomationWorkflow>("PATCH", `automation/workflows/${encodeURIComponent(id)}`, input)
+    : send<AutomationWorkflow>("POST", "automation/workflows", input);
+
+export const listAutomationRuns = () => get<AutomationRun[]>("automation/runs");

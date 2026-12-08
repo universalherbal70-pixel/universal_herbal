@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -30,13 +30,23 @@ import { downloadCsv, timeAgoWithReference } from "@/lib/utils";
 type SortKey = "recent" | "ltv" | "name" | "orders";
 
 export default function CustomersPage() {
+  return <Suspense fallback={<PageHeader eyebrow="CRM" title="Customers" />}><CustomerFilters /></Suspense>;
+}
+
+function CustomerFilters() {
+  const requestedType = useSearchParams().get("type");
+  const type = customerTypes.find((item) => item === requestedType) ?? "all";
+  return <CustomerList key={type} initialType={type} />;
+}
+
+function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
   const { state, user } = useCrm();
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | CustomerStatus>("all");
-  const [type, setType] = useState<"all" | CustomerType>("all");
+  const [type, setType] = useState<"all" | CustomerType>(initialType);
   const [sort, setSort] = useState<SortKey>("recent");
 
   useEffect(() => {
@@ -231,7 +241,6 @@ export default function CustomersPage() {
                           <Avatar
                             initials={customer.initials}
                             name={customer.name}
-                            accent={customer.accent}
                             size="md"
                           />
                           <span className="min-w-0">
@@ -278,7 +287,7 @@ export default function CustomersPage() {
                 >
                   <Link href={`/customers/${customer.id}`} className="block">
                   <div className="flex items-start gap-3">
-                    <Avatar initials={customer.initials} name={customer.name} accent={customer.accent} size="md" />
+                    <Avatar initials={customer.initials} name={customer.name} size="md" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">

@@ -51,8 +51,10 @@ export class DataJobsController {
     @Body() dto: CreateImportDto,
     @CurrentUser() user: SessionUser,
   ) {
-    if (dto.resource === "customers" || dto.resource === "products") await this.users.requireAdmin(user.id);
-    return this.jobs.createImport(user.id, dto, file);
+    if (dto.resource === "customers" || (dto.resource === "products" && user.role !== "sales")) {
+      await this.users.requireAdmin(user.id);
+    }
+    return this.jobs.createImport(user.id, dto, file, dto.resource === "products" && user.role === "sales");
   }
 
   @Get("imports")

@@ -58,7 +58,7 @@ export default function CustomerDetailScreen() {
         <FadeIn index={0}>
           <Card tone="forest" style={styles.hero}>
             <View style={styles.heroTop}>
-              <Avatar initials={customer.initials} accent={customer.accent} size={56} light />
+              <Avatar initials={customer.initials} size={56} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{customer.name}</Text>
                 <Text style={styles.company}>

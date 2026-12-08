@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { createSalesAccount } from "@/lib/api";
+import { createManagedAccount } from "@/lib/api";
 
 export function SalesAccountModal({ onClose, onCreated }: {
   onClose: () => void;
@@ -20,16 +20,16 @@ export function SalesAccountModal({ onClose, onCreated }: {
     setSaving(true);
     setError("");
     try {
-      const account = await createSalesAccount({
+      const account = await createManagedAccount({
         name: String(form.get("name")).trim(),
         email: String(form.get("email")).trim(),
         password: String(form.get("password")),
       });
       onClose();
-      toast({ title: "Sales account created", description: account.email });
+      toast({ title: "Account created", description: account.email });
       void onCreated();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the sales account.");
+      setError(caught instanceof Error ? caught.message : "Could not create the account.");
       setSaving(false);
     }
   };

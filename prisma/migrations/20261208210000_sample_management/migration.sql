@@ -1,0 +1,26 @@
+CREATE TABLE "sample_requests" (
+  "id" TEXT PRIMARY KEY,
+  "number" SERIAL NOT NULL UNIQUE,
+  "requestId" TEXT NOT NULL UNIQUE,
+  "customerId" TEXT NOT NULL,
+  "customerName" TEXT NOT NULL,
+  "contactPerson" TEXT NOT NULL,
+  "productId" TEXT NOT NULL,
+  "productName" TEXT NOT NULL,
+  "productSku" TEXT NOT NULL,
+  "quantity" TEXT NOT NULL,
+  "application" TEXT NOT NULL,
+  "requestedOn" TEXT NOT NULL,
+  "assigneeId" TEXT NOT NULL,
+  "assigneeName" TEXT NOT NULL,
+  "batchNumber" TEXT,
+  "dispatchedOn" TEXT,
+  "trackingNumber" TEXT,
+  "trialStatus" TEXT NOT NULL,
+  "feedback" TEXT,
+  "followUpOn" TEXT,
+  "conversionStatus" TEXT NOT NULL,
+  "createdBy" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "sample_requests_requestedOn_idx" ON "sample_requests"("requestedOn");

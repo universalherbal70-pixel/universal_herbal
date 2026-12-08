@@ -8,7 +8,6 @@ import {
   ArrowUpRight,
   Boxes,
   CalendarDays,
-  Download,
   FlaskConical,
   FileCheck2,
   AlertTriangle,
@@ -23,7 +22,6 @@ import { isChemicalCategory } from "@herbal/types";
 import { brand, leadStages } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import { OVERVIEW_ORDER_LIMIT, latestOrders } from "@/lib/orders";
-import { useToast } from "@/components/ui/toast";
 import { PageHeader } from "@/components/ui/page-header";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { Tabs } from "@/components/ui/tabs";
@@ -57,7 +55,6 @@ function daysLeftInMonth(month: string, nowIso: string) {
 
 export function WorkspaceDashboard() {
   const { state, user } = useCrm();
-  const { toast } = useToast();
   const reduced = useReducedMotion();
   const [period, setPeriod] = useState("7d");
   const showLeadPerformance = user?.role === "admin" || user?.role === "sales";
@@ -128,49 +125,12 @@ export function WorkspaceDashboard() {
       ? ` ${samplesLow.length} ${samplesLow.length === 1 ? "sample is" : "samples are"} at or below the reorder level.`
       : samples.length ? " Sample stock is above reorder levels." : "";
 
-  const exportCsv = () => {
-    const header = ["Order", "Customer", "Status", "Payment", "Total", "Created"];
-    const rows = overviewOrders.map((order) => [
-      order.number,
-      order.customerName,
-      order.status,
-      order.paymentStatus,
-      order.total,
-      order.createdAt,
-    ]);
-    const csv = [header, ...rows].map((row) => row.join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "chemical-sample-orders.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
-    toast({
-      title: "Export ready",
-      description: `${overviewOrders.length} orders saved as chemical-sample-orders.csv`,
-    });
-  };
-
   return (
     <div className="space-y-5">
       <PageHeader
         eyebrow={nowIso ? formatOptionalDate(nowIso, "long") : "Workspace overview"}
         title="Chemical Sample Dashboard"
         description="Monitor chemical sample stock, SDS coverage, sales opportunities, and orders."
-        actions={
-          <>
-            <button type="button" onClick={exportCsv} className="btn-secondary">
-              <Download className="size-3.5" /> Export
-            </button>
-            <Link href={user?.role === "admin" ? "/products?new=1" : "/products"} className="btn-secondary">
-              <FlaskConical className="size-3.5" /> {user?.role === "admin" ? "Add chemical sample" : "Browse samples"}
-            </Link>
-            <Link href="/orders?new=1" className="btn-primary">
-              <Plus className="size-3.5" /> New order
-            </Link>
-          </>
-        }
       />
 
       {/* Hero */}
@@ -373,7 +333,6 @@ export function WorkspaceDashboard() {
               height={258}
               showSecondary={period === "12m"}
               formatValue={(value) => currency(value, true)}
-              color="#2f7a54"
               className="mt-2"
             />
           ) : (
@@ -461,7 +420,6 @@ export function WorkspaceDashboard() {
                           <Avatar
                             initials={order.customerInitials}
                             name={order.customerName}
-                            accent="#2f7a54"
                             size="sm"
                           />
                           <span className="min-w-0">
@@ -625,7 +583,7 @@ export function WorkspaceDashboard() {
               followUps.map((lead) => (
                 <li key={lead.id}>
                   <Link href="/leads" className="flex items-center gap-3 py-3 transition hover:opacity-80">
-                    <Avatar initials={lead.initials} name={lead.name} accent={lead.accent} size="sm" />
+                    <Avatar initials={lead.initials} name={lead.name} size="sm" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12px] font-semibold text-ink">{lead.name}</p>
                       <p className="truncate text-[10px] text-muted">

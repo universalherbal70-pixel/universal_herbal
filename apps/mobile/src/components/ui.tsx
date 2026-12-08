@@ -211,14 +211,10 @@ export function Pill({ label, tone = "active" }: { label: string; tone?: StatusT
 
 export function Avatar({
   initials,
-  accent = colors.forest,
   size = 44,
-  light,
 }: {
   initials: string;
-  accent?: string;
   size?: number;
-  light?: boolean;
 }) {
   return (
     <View
@@ -228,8 +224,8 @@ export function Avatar({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: light ? "rgba(255,253,247,0.18)" : `${accent}18`,
-          borderColor: light ? "rgba(255,253,247,0.28)" : `${accent}30`,
+          backgroundColor: colors.avatarBlue,
+          borderColor: colors.avatarBorder,
         },
       ]}
     >
@@ -237,7 +233,7 @@ export function Avatar({
         style={{
           fontFamily: fonts.bold,
           fontSize: size * 0.32,
-          color: light ? colors.card : accent,
+          color: colors.white,
         }}
       >
         {initials}

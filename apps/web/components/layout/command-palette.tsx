@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, CornerDownLeft, Package, Receipt, Search, Users } from "lucide-react";
-import { navigation } from "@herbal/config";
+import { navigation, supportNavigation } from "@herbal/config";
 import { currency } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   const results = useMemo<Result[]>(() => {
-    const pages: Result[] = navigation.flatMap((section) =>
+    const pages: Result[] = [...navigation, supportNavigation].flatMap((section) =>
       section.items.map((item) => ({
         id: `page-${item.href}`,
         title: item.href === "/dashboard" && isAdmin ? "Admin dashboard" : item.label,

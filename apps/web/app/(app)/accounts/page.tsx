@@ -80,7 +80,7 @@ export default function AccountsPage() {
                     <th scope="row" className="px-4 py-3 font-semibold">
                       <Link href={`/accounts/${account.id}`} className="inline-flex items-center gap-3 rounded-lg text-forest hover:underline">
                         <span aria-hidden="true">
-                          <Avatar initials={account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")} accent="#2f7a54" size="sm" />
+                          <Avatar initials={account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")} size="sm" />
                         </span>
                         {account.name}
                       </Link>

@@ -184,7 +184,7 @@ export default function LeadsScreen() {
               <FadeIn key={lead.id} index={index + 2}>
                 <Card style={styles.lead}>
                   <View style={styles.leadTop}>
-                    <Avatar initials={lead.initials} accent={lead.accent} size={44} />
+                    <Avatar initials={lead.initials} size={44} />
                     <View style={{ flex: 1 }}>
                       <Text numberOfLines={1} style={styles.leadName}>
                         {lead.name}

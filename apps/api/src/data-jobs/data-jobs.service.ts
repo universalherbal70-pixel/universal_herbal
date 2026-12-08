@@ -33,6 +33,7 @@ export class DataJobsService {
     userId: string,
     dto: CreateImportDto,
     file?: UploadedFile,
+    createOnly = false,
   ): Promise<ImportJobRecord> {
     if (!file?.buffer) {
       throw new BadRequestException("Attach a CSV or Excel file to import.");
@@ -75,6 +76,7 @@ export class DataJobsService {
         fileName: row.fileName,
         content,
         encoding,
+        createOnly,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

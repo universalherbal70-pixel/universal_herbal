@@ -1,20 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, BarChart3, Briefcase, ChevronDown, House, Megaphone, PanelsTopLeft, TrendingUp, Warehouse, X } from "lucide-react";
-import { brand, navigation } from "@herbal/config";
+import { Activity, BarChart3, ChevronDown, Cog, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, TrendingUp, Wallet, Warehouse, X } from "lucide-react";
+import { automationNavigation, brand, financeNavigation, inventoryNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, supportNavigation, warehouseNavigation } from "@herbal/config";
+import { businessReportNavigation } from "@/lib/report-navigation";
+import { administrationNavigation } from "@/lib/administration-navigation";
+import { marketingMenu } from "@/lib/marketing-navigation";
 import { cn } from "@/lib/utils";
 import { useCrm } from "@/lib/crm-store";
 import { useHasHydrated } from "@/lib/use-has-hydrated";
 import { SampleMark, NavGlyph } from "@/components/icons";
 import { Avatar } from "@/components/ui/avatar";
-import { MarketingSubmenu } from "./marketing-submenu";
-import { ReportsSubmenu } from "./reports-submenu";
-
-export type SidebarPanel = "home" | "crm" | null;
+export type SidebarPanel = "home" | "crm" | "erp" | "marketing" | "finance" | "automation" | "reports" | "administration" | null;
 
 interface SidebarProps {
   panel: SidebarPanel;
@@ -27,13 +27,20 @@ const moduleIcons: Record<string, typeof TrendingUp> = {
   Sales: TrendingUp,
   Activity,
   Inventory: Warehouse,
+  Purchasing: Package,
+  Warehouse,
+  Finance: Wallet,
+  Automation: Cog,
+  "Reports & Analytics": BarChart3,
+  Administration: ShieldCheck,
+  Product: Package,
   Marketing: Megaphone,
-  "Reports & Goals": BarChart3,
 };
 
 export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
-  const [mobilePanel, setMobilePanel] = useState<SidebarPanel>(null);
+  const settingsTab = useSearchParams().get("tab");
+  const [mobilePanel, setMobilePanel] = useState<SidebarPanel>();
   const [dashboardExpanded, setDashboardExpanded] = useState(true);
   const [closedSections, setClosedSections] = useState<Record<string, string | undefined>>({});
   const { state, user } = useCrm();
@@ -41,6 +48,16 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
   const account = hasHydrated ? user : null;
   const isAdmin = account?.role === "admin";
   const dashboard = isAdmin ? "/admin" : "/dashboard";
+  const onFinanceRoute = pathname === "/finance" || pathname.startsWith("/finance/");
+  const onMarketingRoute = pathname === "/marketing" || pathname.startsWith("/marketing/")
+    || pathname === "/sales/campaigns" || pathname.startsWith("/sales/campaigns/");
+  const activeMobilePanel = mobilePanel === undefined
+    ? pathname === "/settings" && isAdmin ? "administration" : onFinanceRoute ? "finance" : pathname.startsWith("/automation/") ? "automation" : pathname.startsWith("/reports/") ? "reports" : onMarketingRoute ? "marketing" : pathname.startsWith("/support/") ? "crm" : null
+    : mobilePanel;
+  const sections = [...navigation, ...(account ? [supportNavigation] : [])];
+  const navigationPath = pathname === "/finance/invoices/new" ? orderInvoicesNavItem.href
+    : pathname === "/settings" && settingsTab && settingsTab !== "profile"
+      ? `/settings?tab=${settingsTab}` : pathname;
 
   const openLeads = state.leads.filter((lead) => !["won", "lost"].includes(lead.stage)).length;
   const openOrders = state.orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
@@ -49,19 +66,27 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
   const badges = hasHydrated ? { leads: openLeads, orders: openOrders, stock: lowStock } : { leads: 0, orders: 0, stock: 0 };
 
   const closeDrawer = () => {
-    setMobilePanel(null);
+    setMobilePanel(undefined);
     onCloseMobile();
   };
 
   const content = (mobile = false) => {
-    const activePanel = mobile ? mobilePanel : panel;
+    const selectedPanel = mobile ? activeMobilePanel : panel;
+    const activePanel = selectedPanel === "administration" && !isAdmin ? null : selectedPanel;
+    const panelSections = activePanel === "finance"
+      ? [financeNavigation]
+      : activePanel === "erp" ? [productManagementNavigation, inventoryNavigation, warehouseNavigation, purchasingNavigation]
+        : activePanel === "marketing" ? [marketingMenu]
+          : activePanel === "automation" ? [automationNavigation]
+            : activePanel === "reports" ? [businessReportNavigation]
+              : activePanel === "administration" ? [administrationNavigation]
+              : sections.filter((section) => section !== inventoryNavigation && section.label !== "CRM" && section.label !== "Reports & Goals");
     const panelId = mobile ? "workspace-panel-mobile" : "workspace-panel-desktop";
     const dashboardMenuId = mobile ? "dashboard-menu-mobile" : "dashboard-menu-desktop";
     const dashboardLinks = [
       { label: "Sales", href: `${dashboard}#dashboard-sales`, icon: BarChart3 },
+      { label: "Inventory Overview", href: "/dashboard/inventory", icon: Warehouse },
       { label: "Activity", href: "/dashboard/activity", icon: Activity },
-      { label: "Marketing", href: "/marketing", icon: Megaphone },
-      { label: "Reports & Goals", href: "/reports", icon: BarChart3 },
     ];
     const togglePanel = (next: NonNullable<SidebarPanel>) => {
       const selection = activePanel === next ? null : next;
@@ -99,13 +124,65 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             <PanelsTopLeft aria-hidden="true" className="size-5" />
             CRM
           </button>
-          <button type="button" disabled title="Projects is unavailable" className={cn(railItem, "opacity-45")}>
-            <Briefcase aria-hidden="true" className="size-5" />
-            Projects
+          <button
+            type="button"
+            aria-expanded={activePanel === "erp"}
+            aria-controls={panelId}
+            onClick={() => togglePanel("erp")}
+            className={cn(railItem, activePanel === "erp" && "bg-white/10 text-gold")}
+          >
+            <Package aria-hidden="true" className="size-5" />
+            ERP
           </button>
+          <button
+            type="button"
+            aria-expanded={activePanel === "marketing"}
+            aria-controls={panelId}
+            onClick={() => togglePanel("marketing")}
+            className={cn(railItem, activePanel === "marketing" && "bg-white/10 text-gold")}
+          >
+            <Megaphone aria-hidden="true" className="size-5" />
+            Marketing
+          </button>
+          <button
+            type="button"
+            aria-expanded={activePanel === "finance"}
+            aria-controls={panelId}
+            onClick={() => togglePanel("finance")}
+            className={cn(railItem, activePanel === "finance" && "bg-white/10 text-gold")}
+          >
+            <Wallet aria-hidden="true" className="size-5" />
+            Finance
+          </button>
+          <button type="button" aria-expanded={activePanel === "automation"} aria-controls={panelId}
+            onClick={() => togglePanel("automation")}
+            className={cn(railItem, "text-center", activePanel === "automation" && "bg-white/10 text-gold")}>
+            <Cog aria-hidden="true" className="size-5" />
+            <span className="text-[10px]">Automation</span>
+          </button>
+          <button type="button" aria-expanded={activePanel === "reports"} aria-controls={panelId}
+            onClick={() => togglePanel("reports")}
+            className={cn(railItem, "text-center leading-tight", activePanel === "reports" && "bg-white/10 text-gold")}>
+            <BarChart3 aria-hidden="true" className="size-5" />
+            <span className="text-[10px]">Reports &amp; Analytics</span>
+          </button>
+          <Link href="/ai-agents" onClick={mobile ? closeDrawer : () => onPanelChange(null)}
+            aria-current={pathname === "/ai-agents" ? "page" : undefined}
+            className={cn(railItem, "hover:bg-white/10", pathname === "/ai-agents" && "bg-white/10 text-gold")}>
+            <Sparkles aria-hidden="true" className="size-5" />
+            <span className="text-[10px]">AI Agents</span>
+          </Link>
+          {isAdmin && (
+            <button type="button" aria-expanded={activePanel === "administration"} aria-controls={panelId}
+              onClick={() => togglePanel("administration")}
+              className={cn(railItem, "text-center", activePanel === "administration" && "bg-white/10 text-gold")}>
+              <ShieldCheck aria-hidden="true" className="size-5" />
+              <span className="text-[10px]">Administration</span>
+            </button>
+          )}
         </nav>
 
-        <section id={panelId} hidden={!activePanel} aria-label={activePanel === "home" ? "Home panel" : "CRM panel"} className="min-w-0 flex-1 border-l border-mint-deep/15">
+        <section id={panelId} hidden={!activePanel} className="min-w-0 flex-1 border-l border-mint-deep/15">
           {activePanel === "home" ? (
             <nav aria-label="Home navigation" className="px-2 pt-3">
               <div className={cn("flex items-center rounded-2xl", pathname === dashboard && "bg-mint")}>
@@ -118,7 +195,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                   <NavGlyph name="layout-dashboard" className="size-[18px] shrink-0" />
                   Dashboard
                 </Link>
-                <button
+                {dashboardLinks.length > 0 && <button
                   type="button"
                   aria-label={dashboardExpanded ? "Collapse Dashboard submenu" : "Expand Dashboard submenu"}
                   aria-expanded={dashboardExpanded}
@@ -127,7 +204,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                   className={cn("mr-1 flex size-9 shrink-0 items-center justify-center rounded-xl hover:bg-emerald/15 focus-visible:outline-gold", pathname === dashboard ? "text-forest" : "text-mint-deep")}
                 >
                   <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !dashboardExpanded && "-rotate-90")} />
-                </button>
+                </button>}
               </div>
               <ul id={dashboardMenuId} hidden={!dashboardExpanded} className="ml-2 mt-1 space-y-1 border-l border-mint-deep/15 pl-1">
                 {dashboardLinks.map(({ label, href, icon: Icon }) => (
@@ -145,15 +222,12 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                 ))}
               </ul>
             </nav>
-          ) : activePanel === "crm" ? (
+          ) : activePanel ? (
             <div className="flex h-full flex-col">
-              <nav aria-label="CRM modules" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pt-3">
-                {navigation.filter((section) => section.label !== "CRM").map((section, index) => {
+              <nav aria-label={activePanel === "administration" ? "Administration menu" : activePanel === "finance" ? "Finance menu" : activePanel === "erp" ? "ERP menu" : activePanel === "marketing" ? "Marketing menu" : activePanel === "automation" ? "Automation menu" : activePanel === "reports" ? "Reports & Analytics menu" : "CRM modules"} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pt-3">
+                {panelSections.map((section, index) => {
                   const GroupIcon = moduleIcons[section.label] ?? PanelsTopLeft;
-                  const isMarketing = section.label === "Marketing";
-                  const sectionActive = isMarketing
-                    ? pathname === "/marketing" || pathname.startsWith("/marketing/")
-                    : section.items.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+                  const sectionActive = section.items.some(({ href }) => navigationPath === href || (href !== "/inventory" && navigationPath.startsWith(`${href}/`)));
                   const closedOn = closedSections[section.label];
                   const expanded = closedOn === undefined || (sectionActive && closedOn !== pathname);
                   const sectionId = `crm-modules-${mobile ? "mobile" : "desktop"}-${index}`;
@@ -180,20 +254,14 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                       <ul id={sectionId} hidden={!expanded} className="ml-2 space-y-1 border-l border-mint-deep/15 pl-1">
                         {expanded && section.items.map((item) => {
                           const { href, label } = item;
-                          if (href === "/reports") {
-                            return (
-                              <li key={href}>
-                                <ReportsSubmenu label={label} pathname={pathname} onNavigate={onCloseMobile} />
-                              </li>
-                            );
-                          }
-                          const active = pathname === href || pathname.startsWith(`${href}/`);
+                          const active = navigationPath === href ||
+                            (href !== "/inventory" && navigationPath.startsWith(`${href}/`));
                           const badge = item.badge ? badges[item.badge] : 0;
                           return (
                             <li key={item.href}>
                               <Link
                                 href={href}
-                                onClick={onCloseMobile}
+                                onClick={mobile ? closeDrawer : undefined}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
                                   "sidebar-link",
@@ -202,7 +270,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                               >
                                 {active ? (
                                   <motion.span
-                                    layoutId={mobile ? "sidebar-active-mobile" : "sidebar-active"}
+                                    layoutId={`${sectionId}-active`}
                                     className="absolute inset-0 rounded-2xl bg-mint shadow-[0_8px_20px_-14px_rgba(0,0,0,0.7)]"
                                     transition={{ type: "spring", stiffness: 380, damping: 34 }}
                                   />
@@ -223,16 +291,13 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                             </li>
                           );
                         })}
-                        {expanded && isMarketing ? (
-                          <MarketingSubmenu pathname={pathname} onNavigate={onCloseMobile} />
-                        ) : null}
                       </ul>
                     </div>
                   );
                 })}
               </nav>
               <div className="flex items-center gap-2 border-t border-mint-deep/15 p-3">
-                <Avatar initials={account?.initials ?? brand.shortName} name={account?.name} accent={account?.avatarColor || "#c9a24b"} size="sm" />
+                <Avatar initials={account?.initials ?? brand.shortName} name={account?.name} size="sm" />
                 <p className="min-w-0 truncate text-xs font-semibold text-cream">{account?.name ?? "Workspace team"}</p>
               </div>
             </div>
@@ -268,7 +333,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
               animate={{ x: 0 }}
               exit={{ x: -300 }}
               transition={{ type: "spring", stiffness: 340, damping: 34 }}
-              className={cn("relative h-full max-w-full overflow-hidden workspace-sidebar-surface shadow-2xl", mobilePanel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]")}
+              className={cn("relative h-full max-w-full overflow-hidden workspace-sidebar-surface shadow-2xl", activeMobilePanel ? "w-[var(--sidebar-width)]" : "w-[var(--sidebar-width-collapsed)]")}
             >
               <div className="relative h-full">{content(true)}</div>
             </motion.aside>

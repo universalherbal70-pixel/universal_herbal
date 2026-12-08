@@ -4,7 +4,7 @@
 
 export type ISODate = string;
 
-export type UserRole = "owner" | "admin" | "manager" | "sales" | "fulfillment";
+export type UserRole = "admin" | "sales";
 
 export interface User {
   id: string;
@@ -253,6 +253,10 @@ export interface Product {
   grade?: string;
   lotNumber?: string;
   sdsUrl?: string;
+  brand?: string;
+  principal?: string;
+  inciName?: string;
+  packaging?: string;
   category: ProductCategory;
   form: ProductForm;
   price: number;
@@ -568,7 +572,7 @@ export interface LoginLogEntry {
   userId: string;
   name: string;
   email: string;
-  role: UserRole;
+  role: string;
   loggedInAt: ISODate;
   ip?: string;
   userAgent?: string;
@@ -700,6 +704,66 @@ export interface SaveTaskInput {
   recordId: string | null;
 }
 
+export interface QuoteLine {
+  id: string;
+  productId?: string;
+  product: string;
+  quantity: string;
+  unitPrice: string;
+  discount: string;
+  tax: string;
+}
+
+export interface QuoteDraft {
+  id: string;
+  number: string;
+  title: string;
+  customer: string;
+  contact: string;
+  issuedOn: string;
+  validUntil: string;
+  currency: string;
+  lines: QuoteLine[];
+  notes?: string;
+  showBrand: boolean;
+  createdAt: string;
+}
+
+export interface QuoteRecord extends QuoteDraft {
+  status: "Draft" | "Sent" | "Signed" | "Accepted" | "Rejected";
+  owner: string;
+  editable: boolean;
+  opens: number;
+  sentAt: string | null;
+  signedAt: string | null;
+  acceptedAt: string | null;
+}
+
+export interface QuoteDetails extends QuoteRecord {
+  canAccept: boolean;
+  chemicalSamples: Pick<Product, "id" | "sku" | "chemicalName" | "casNumber" | "grade" | "lotNumber" | "form" | "unit">[];
+}
+
+export interface QuoteOverviewData {
+  rows: QuoteRecord[];
+  now: string;
+}
+
+export interface CampaignOverviewData {
+  total: number;
+  metrics: { active: string; spend: string; leads: string; pipeline: string };
+  rows: {
+    id: string;
+    name: string;
+    channel: string;
+    status: "Active" | "Scheduled" | "Completed";
+    reach: string;
+    leads: string;
+    pipeline: string;
+    roas: string;
+  }[];
+}
+
 export type MailFolder = "inbox" | "sent" | "drafts" | "scheduled";
 export interface MailMessage {
   id: string;
@@ -791,4 +855,336 @@ export interface SaveMailSignatureInput {
 
 export interface MailSignature extends SaveMailSignatureInput {
   id: string;
+}
+export type PurchaseOrderStatus = "draft" | "ordered";
+
+export type InvoiceStatus = "created" | "draft" | "sent" | "paid" | "cancelled";
+
+export type FinanceKind = "invoice" | "bill";
+
+export interface FinanceOrder {
+  id: string;
+  number: string;
+  party: string;
+  total: number;
+  items: { id?: string; name: string; sku: string; quantity: number; price: number; receivedQuantity?: number }[];
+  billing?: { name: string; company: string | null; email: string; phone: string } & Address;
+}
+
+export interface FinanceDraft {
+  dueOn: string;
+  gstCents?: number;
+  totalCents?: number;
+  reference?: string;
+  notes?: string;
+}
+
+export interface FinanceDocument {
+  id: string;
+  kind: FinanceKind;
+  status: "draft" | "open";
+  number: string;
+  sourceNumber: string;
+  salesOrderId: string | null;
+  purchaseOrderId: string | null;
+  party: string;
+  dueOn: string;
+  totalCents: number;
+  paidCents: number;
+  creditedCents: number;
+  gstCents: number;
+  creditedGstCents: number;
+  reference: string | null;
+  notes: string | null;
+  sourceDetails?: Pick<FinanceOrder, "items" | "billing"> | null;
+}
+
+export interface FinancePaymentInput {
+  amountCents: number;
+  paidOn: string;
+  method: string;
+  reference: string;
+}
+
+export interface FinanceCreditInput {
+  amountCents: number;
+  gstCents?: number;
+  reason: string;
+}
+
+export interface FinanceOverview {
+  creditNotes: (FinanceCreditInput & {
+    id: string;
+    number: string;
+    createdAt: string;
+    actorName: string;
+    document: Pick<FinanceDocument, "number" | "party" | "kind">;
+  })[];
+  salesOrders: FinanceOrder[];
+  purchaseOrders: FinanceOrder[];
+  documents: FinanceDocument[];
+  payments: (FinancePaymentInput & { id: string; actorName: string; document: Pick<FinanceDocument, "number" | "party" | "kind"> })[];
+  suppliers: Vendor[];
+  customers: (NonNullable<FinanceOrder["billing"]> & { id: string })[];
+  audit: { id: string; documentId: string; action: string; actorName: string; createdAt: string }[];
+}
+
+export interface InvoiceOptions {
+  customers: Pick<Customer, "id" | "name" | "company">[];
+  products: Pick<Product, "id" | "name" | "sku" | "price">[];
+  orders: Pick<Order, "id" | "number" | "customerName" | "createdAt">[];
+}
+
+export interface InvoiceLineInput {
+  productId: string;
+  description?: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  tax: number;
+}
+
+export interface InvoiceInput {
+  subject: string;
+  accountName: string;
+  invoiceDate: string;
+  dueDate?: string;
+  salesCommission?: number;
+  contactName?: string;
+  dealName?: string;
+  orderId?: string;
+  purchaseOrder?: string;
+  exciseDuty?: number;
+  status: InvoiceStatus;
+  billingAddress: BusinessAddress;
+  shippingAddress: BusinessAddress;
+  lines?: InvoiceLineInput[];
+  adjustment?: number;
+  terms?: string;
+  description?: string;
+}
+
+export interface SavedInvoice extends Omit<InvoiceInput, "orderId" | "lines"> {
+  id: string;
+  number: string;
+  ownerName: string;
+  orderId: string | null;
+  lines?: (InvoiceLineInput & { productName: string })[];
+}
+
+export interface VendorInput {
+  name: string;
+  contactName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+}
+
+export interface PurchaseOrderDraft {
+  supplier: string;
+  status: PurchaseOrderStatus;
+  expectedOn?: string;
+  notes?: string;
+  items: { productId: string; quantity: number; unitCost: number }[];
+}
+
+export interface PurchaseOrder extends Omit<PurchaseOrderDraft, "items" | "expectedOn" | "notes"> {
+  id: string;
+  approvedAt?: string | null;
+  number: string;
+  expectedOn: string | null;
+  notes: string | null;
+  total: number;
+  createdAt: string;
+  items: (PurchaseOrderDraft["items"][number] & { id: string; name: string; sku: string; receivedQuantity?: number })[];
+}
+
+export const supportPriorities = ["low", "medium", "high"] as const;
+export const supportStatuses = ["open", "pending", "resolved"] as const;
+export const supportChannels = ["Email", "Phone", "Chat", "In person"] as const;
+
+export interface SupportCaseInput {
+  subject: string;
+  customer: string;
+  contact: string;
+  channel: (typeof supportChannels)[number];
+  category: string;
+  priority: (typeof supportPriorities)[number];
+  body: string;
+}
+
+export interface SupportCase extends Omit<SupportCaseInput, "body"> {
+  id: string;
+  number: number;
+  status: (typeof supportStatuses)[number];
+  assigneeId: string | null;
+  assigneeName: string | null;
+  responseDueAt: string;
+  firstResponseAt: string | null;
+  satisfaction: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  author: string;
+  body: string;
+  customer: boolean;
+  createdAt: string;
+}
+
+export interface SupportCaseDetail extends SupportCase {
+  messages: SupportMessage[];
+}
+
+export interface SupportSolutionInput {
+  title: string;
+  category: string;
+  body: string;
+}
+
+export interface SupportSolution extends SupportSolutionInput {
+  id: string;
+  updatedAt: string;
+}
+
+export const productReturnKinds = ["customer", "supplier"] as const;
+export type ProductReturnKind = (typeof productReturnKinds)[number];
+
+export const productReturnStockStatuses = {
+  customer: ["Awaiting receipt", "Received · On Hold", "Restocked", "Disposed"],
+  supplier: ["On Hold", "Sent to Vendor", "Received by Vendor"],
+} as const;
+
+export const productReturnCreditStatuses = {
+  customer: ["Pending", "Customer Credit Recorded", "No Credit Required"],
+  supplier: ["Pending", "Vendor Credit Recorded", "No Credit Required"],
+} as const;
+
+export interface ProductReturnInput {
+  requestId: string;
+  kind: ProductReturnKind;
+  returnedOn: string;
+  party: string;
+  warehouse: string;
+  originalDocument: string;
+  linkedDocumentId?: string;
+  reference?: string;
+  notes?: string;
+  lines: { productId: string; batch: string; quantity: number }[];
+}
+
+export interface ProductReturn {
+  id: string;
+  number: number;
+  kind: ProductReturnKind;
+  returnedOn: string;
+  party: string;
+  warehouse: string;
+  originalDocument: string;
+  linkedDocumentLabel: string | null;
+  reference: string | null;
+  notes: string | null;
+  stockStatus: string;
+  creditStatus: string;
+  lines: (ProductReturnInput["lines"][number] & { id: string; productName: string; sku: string })[];
+  attachments: { id: string; name: string; size: number; mimeType: string }[];
+}
+
+export interface ProductReturnOptions {
+  documents: { id: string; kind: ProductReturnKind; label: string }[];
+  vendors: string[];
+}
+
+export const sampleTrialStatuses = ["Requested", "Awaiting dispatch", "Dispatched", "Testing in progress", "Trial complete"] as const;
+export const sampleConversionStatuses = ["Pending", "Converted", "Rejected"] as const;
+
+export interface SampleRequestInput {
+  customerId: string;
+  contactPerson: string;
+  productId: string;
+  quantity: string;
+  application: string;
+  requestedOn: string;
+  assigneeId: string;
+  batchNumber: string | null;
+  dispatchedOn: string | null;
+  trackingNumber: string | null;
+  trialStatus: (typeof sampleTrialStatuses)[number];
+  feedback: string | null;
+  followUpOn: string | null;
+  conversionStatus: (typeof sampleConversionStatuses)[number];
+}
+
+export interface SampleRequest extends SampleRequestInput {
+  id: string;
+  number: number;
+  customerName: string;
+  productName: string;
+  productSku: string;
+  assigneeName: string;
+}
+
+export const purchasingRecordKinds = ["requests", "rfq", "supplier-quotations"] as const;
+export type PurchasingRecordKind = (typeof purchasingRecordKinds)[number];
+
+export const purchasingStatuses = {
+  requests: ["Draft", "Submitted", "Closed"],
+  rfq: ["Draft", "Issued", "Closed"],
+  "supplier-quotations": ["Received", "Shortlisted", "Declined"],
+} as const;
+
+export interface PurchasingRecordInput {
+  kind: PurchasingRecordKind;
+  subject: string;
+  supplier?: string | null;
+  sourceId?: string | null;
+  reference?: string | null;
+  dueOn?: string | null;
+  amountCents?: number | null;
+  status: string;
+  notes?: string | null;
+}
+
+export interface PurchasingRecord extends PurchasingRecordInput {
+  id: string;
+  number: number;
+  sourceNumber: number | null;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export const automationLeadSources = ["any", "unknown", "website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"] as const;
+
+export interface AutomationWorkflowInput {
+  name: string;
+  source: (typeof automationLeadSources)[number];
+  assigneeId: string;
+  enabled: boolean;
+}
+
+export interface AutomationWorkflow extends AutomationWorkflowInput {
+  id: string;
+  assigneeName: string;
+  updatedAt: ISODate;
+}
+
+export interface AutomationRun {
+  id: string;
+  workflowName: string;
+  leadId: string;
+  status: "completed" | "failed";
+  detail: string;
+  createdAt: ISODate;
 }

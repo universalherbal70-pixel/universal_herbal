@@ -123,7 +123,6 @@ export class LeadsService {
   }
 
   async create(dto: CreateLeadDto, userId: string, ownerId = userId, dealsOnly = false): Promise<Lead> {
-    const records = dealsOnly ? this.prisma.deal : this.prisma.lead;
     const count = await (dealsOnly ? this.prisma.deal.count() : this.prisma.lead.count());
     const expected = dto.expectedCloseAt
       ? new Date(dto.expectedCloseAt)
@@ -155,17 +154,34 @@ export class LeadsService {
       },
       include: { owner: { select: { name: true } } },
     } satisfies Prisma.LeadCreateArgs;
-    const row = await (dealsOnly ? this.prisma.deal.create(args) : this.prisma.lead.create(args));
+    const row = await this.prisma.$transaction(async (tx) => {
+      const rule = dealsOnly || dto.ownerId ? null
+        : await tx.automationWorkflow.findFirst({ where: { enabled: true, source: dto.source } })
+          ?? await tx.automationWorkflow.findFirst({ where: { enabled: true, source: "any" } });
+      const assignee = rule ? await tx.user.findFirst({
+        where: { id: rule.assigneeId, role: "sales" }, select: { id: true, name: true },
+      }) : null;
+      const row = dealsOnly ? await tx.deal.create(args)
+        : await tx.lead.create({ ...args, data: { ...args.data, ownerId: assignee?.id ?? ownerId } });
 
-    await this.prisma.activity.create({
-      data: {
-        kind: "lead",
-        title: dealsOnly ? "New deal created" : "New lead captured",
-        detail: [row.name, row.city, dto.source === "unknown" ? "" : dto.source].filter(Boolean).join(" · "),
-        actor: "API",
-        actorId: userId,
-        href: `/${dealsOnly ? "deals" : "leads"}/${row.id}`,
-      },
+      await tx.activity.create({
+        data: {
+          kind: "lead",
+          title: dealsOnly ? "New deal created" : "New lead captured",
+          detail: [row.name, row.city, dto.source === "unknown" ? "" : dto.source].filter(Boolean).join(" · "),
+          actor: "API",
+          actorId: userId,
+          href: `/${dealsOnly ? "deals" : "leads"}/${row.id}`,
+        },
+      });
+      if (rule) {
+        await tx.automationRun.create({ data: {
+          workflowId: rule.id, workflowName: rule.name, leadId: row.id, actorId: userId,
+          status: assignee ? "completed" : "failed",
+          detail: assignee ? `Assigned to ${assignee.name}` : "The Sales assignee was unavailable.",
+        } });
+      }
+      return row;
     });
 
     return mapLead(row);
