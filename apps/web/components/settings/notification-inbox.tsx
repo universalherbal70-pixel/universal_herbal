@@ -15,6 +15,7 @@ import {
   notificationsChanged,
 } from "@/lib/api";
 import { formatOptionalDateTime } from "@/lib/utils";
+import { notificationDestination } from "@/lib/notification-destination";
 
 export function NotificationInbox({ showSamples = true }: { showSamples?: boolean }) {
   const router = useRouter();
@@ -146,11 +147,11 @@ export function NotificationInbox({ showSamples = true }: { showSamples?: boolea
                 <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">{item.body}</p>
                 <div className="mt-1.5 flex items-center gap-2 text-[9.5px] font-medium uppercase tracking-wider text-muted/70">
                   <span>{formatOptionalDateTime(item.createdAt)}</span>
-                  {item.href ? (
+                  {notificationDestination(item) ? (
                     <Link
-                      href={item.href}
+                      href={notificationDestination(item)!}
                       onNavigate={(event) => {
-                        const href = item.href;
+                        const href = notificationDestination(item);
                         if (item.readAt || !href) return;
                         event.preventDefault();
                         void change(async () => {

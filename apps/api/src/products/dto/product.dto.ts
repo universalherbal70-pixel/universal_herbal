@@ -10,9 +10,8 @@ import {
   Min,
   MinLength,
 } from "class-validator";
-import { chemicalProductCategories, chemicalProductForms, legacyProductCategories, legacyProductForms, type ProductCategory, type ProductForm } from "@herbal/types";
+import { chemicalProductForms, legacyProductForms, type ProductCategory, type ProductForm } from "@herbal/types";
 
-const CATEGORIES = [...chemicalProductCategories.map(({ id }) => id), ...legacyProductCategories];
 const FORMS = [...chemicalProductForms, ...legacyProductForms];
 const STATUSES = ["active", "draft", "archived"] as const;
 
@@ -77,7 +76,8 @@ export class CreateProductDto extends ChemicalSampleFields {
   @MinLength(3)
   sku!: string;
 
-  @IsIn(CATEGORIES)
+  @IsString()
+  @MaxLength(80)
   category!: ProductCategory;
 
   @IsIn(FORMS)
@@ -136,7 +136,8 @@ export class UpdateProductDto extends ChemicalSampleFields {
   sku?: string;
 
   @IsOptional()
-  @IsIn(CATEGORIES)
+  @IsString()
+  @MaxLength(80)
   category?: ProductCategory;
 
   @IsOptional()

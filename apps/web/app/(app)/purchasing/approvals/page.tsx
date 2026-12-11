@@ -1,5 +1,5 @@
-import { PurchaseOrders } from "@/components/inventory/purchase-orders";
+import { redirect } from "next/navigation";
 
 export default function PurchaseApprovalsPage() {
-  return <PurchaseOrders approvalQueue />;
+  return redirect("/purchasing?section=approvals");
 }

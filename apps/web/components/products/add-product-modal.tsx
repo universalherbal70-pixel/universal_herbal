@@ -3,9 +3,9 @@
 import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { chemicalProductForms, isChemicalCategory, type Product, type ProductCategory, type ProductForm } from "@herbal/types";
-import { productCategories } from "@herbal/config";
 import { productSchema } from "@herbal/validations";
 import { useCrm } from "@/lib/crm-store";
+import { useProductCategorySettings } from "@/lib/use-product-category-settings";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
 
@@ -34,7 +34,11 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
   ])];
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [category, setCategory] = useState<ProductCategory>(product?.category ?? "reagents");
+  const { settings: categorySettings, availableCategories } = useProductCategorySettings();
+  const [selectedCategory, setCategory] = useState<ProductCategory>(product?.category ?? "reagents");
+  const category = availableCategories.some(({ id }) => id === selectedCategory)
+    || (product?.category === selectedCategory && !isChemicalCategory(selectedCategory))
+    ? selectedCategory : availableCategories[0]?.id ?? "";
   const chemical = isChemicalCategory(category);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -165,9 +169,12 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
             <input name={key} className="input" maxLength={180} defaultValue={product?.[key]} />
           </Field>)}
           <Field label="Category" error={errors.category}>
-            <select name="category" className="select" value={category} onChange={(event) => setCategory(event.target.value as ProductCategory)}>
-              {product && !isChemicalCategory(product.category) && <option value={product.category}>Legacy Catalogue</option>}
-              {productCategories.map((category) => (
+            <select name="category" className="select" required value={category} onChange={(event) => setCategory(event.target.value as ProductCategory)}>
+              {!category && <option value="">No categories available</option>}
+              {product && !isChemicalCategory(product.category) && <option value={product.category}>
+                {categorySettings.find(({ id }) => id === product.category)?.label ?? "Legacy Catalogue"}
+              </option>}
+              {availableCategories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.label}
                 </option>

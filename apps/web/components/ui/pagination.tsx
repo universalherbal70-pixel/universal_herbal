@@ -21,6 +21,7 @@ export function usePagination<T>(items: T[], scope = "") {
     start: total ? offset + 1 : 0,
     end,
     total,
+    pageSize,
     page,
     pageCount,
     onPageChange: (next: number) => setPosition({ scope, page: next }),

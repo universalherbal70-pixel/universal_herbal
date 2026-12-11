@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, type SampleRequest } from "@prisma/client";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
@@ -52,6 +52,28 @@ export class SampleRequestsController {
     return this.prisma.sampleRequest.update({ where: { id }, data: await this.prepare(input, existing) });
   }
 
+  @Patch(":id/approve")
+  async approve(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    if (!sampleRoles.includes(user.role)) throw new ForbiddenException("Only sales staff and admins can approve sample requests.");
+    const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
+      where: { id, trialStatus: "Requested", dispatchedOn: null },
+      data: { trialStatus: "Awaiting dispatch" },
+    });
+    if (updated) return updated;
+    const existing = await this.prisma.sampleRequest.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Sample request not found.");
+    if (existing.trialStatus === "Awaiting dispatch" && !existing.dispatchedOn) return existing;
+    throw new ConflictException("This sample request has already moved past approval.");
+  }
+
+  @Delete(":id")
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    if (user.role !== "admin") throw new ForbiddenException("Only admins can delete sample requests.");
+    const { count } = await this.prisma.sampleRequest.deleteMany({ where: { id } });
+    if (!count) throw new NotFoundException("Sample request not found.");
+    return { id };
+  }
+
   private async prepare(input: SampleRequestDto, existing?: SampleRequest) {
     if (input.dispatchedOn && input.dispatchedOn < input.requestedOn) {
       throw new BadRequestException("Dispatch date must be on or after the request date.");
@@ -81,6 +103,7 @@ export class SampleRequestsController {
 
     return {
       ...input, customerName, productName, productSku, assigneeName, batchNumber,
+      trialStatus: input.dispatchedOn && input.trialStatus === "Awaiting dispatch" ? "Dispatched" : input.trialStatus,
       contactPerson: input.contactPerson.trim(), quantity: input.quantity.trim(), application: input.application.trim(),
       trackingNumber: input.trackingNumber?.trim() || null, feedback: input.feedback?.trim() || null,
       dispatchedOn: input.dispatchedOn ?? null, followUpOn: input.followUpOn ?? null,

@@ -13,6 +13,7 @@ import { businessReports, type BusinessReportKind } from "@/lib/report-navigatio
 import { useCrm } from "@/lib/crm-store";
 import { downloadCsv } from "@/lib/utils";
 import { warehouseLocation } from "@/lib/warehouses";
+import { sampleConversionByProduct } from "@/lib/sample-conversion";
 
 type Value = string | number | null;
 type Column = { label: string; format?: "currency" | "percent" };
@@ -67,20 +68,6 @@ function deliveredProducts(orders: Order[]) {
   return totals;
 }
 
-function conversionRows(samples: SampleRequest[]): Row[] {
-  const totals = new Map<string, { name: string; sku: string; total: number; Pending: number; Converted: number; Rejected: number }>();
-  for (const sample of samples) {
-    const value = totals.get(sample.productId) ?? {
-      name: sample.productName, sku: sample.productSku, total: 0, Pending: 0, Converted: 0, Rejected: 0,
-    };
-    value.total += 1;
-    value[sample.conversionStatus] += 1;
-    totals.set(sample.productId, value);
-  }
-  return [...totals].sort(([, a], [, b]) => b.total - a.total || a.name.localeCompare(b.name))
-    .map(([id, row]) => ({ id, values: [row.name, row.sku, row.total, row.Pending, row.Converted, row.Rejected, row.Converted / row.total * 100] }));
-}
-
 function buildReport(kind: BusinessReportKind, sources: ReportSources): Report {
   switch (kind) {
     case "sales":
@@ -131,7 +118,9 @@ function buildReport(kind: BusinessReportKind, sources: ReportSources): Report {
     case "sample-conversion":
       return {
         columns: [...labels("Product", "SKU", "Sample requests", "Pending", "Converted", "Rejected"), rate("Conversion rate (%)")],
-        rows: conversionRows(sources.samples ?? []),
+        rows: sampleConversionByProduct(sources.samples ?? []).map((row) => ({
+          id: row.id, values: [row.name, row.sku, row.total, row.Pending, row.Converted, row.Rejected, row.Converted / row.total * 100],
+        })),
       };
     case "profitability": {
       const products = new Map(sources.products.map((product) => [product.id, product]));

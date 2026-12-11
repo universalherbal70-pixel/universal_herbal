@@ -1,5 +1,5 @@
-import { ProductReturns } from "@/components/inventory/product-returns";
+import { redirect } from "next/navigation";
 
 export default function AdjustmentsAndReturnsPage() {
-  return <ProductReturns />;
+  return redirect("/inventory?section=adjustments-returns");
 }

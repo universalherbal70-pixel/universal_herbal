@@ -22,8 +22,9 @@ import {
 } from "lucide-react";
 import { isChemicalCategory, type Product } from "@herbal/types";
 import { currency, stockHealthOf } from "@herbal/shared";
-import { productCategories } from "@herbal/config";
+import { productCategories, productManagementNavigation } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
+import { useProductCategorySettings } from "@/lib/use-product-category-settings";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { Pagination, usePagination } from "@/components/ui/pagination";
@@ -32,13 +33,20 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AddProductModal } from "@/components/products/add-product-modal";
 import { ProductArt } from "@/components/products/product-art";
+import { ProductManagement } from "@/components/products/product-management";
+import { NavGlyph } from "@/components/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn, downloadCsv } from "@/lib/utils";
 
 type SortKey = "bestselling" | "price" | "stock" | "name";
 
+const productSections = productManagementNavigation.items.map((item) => ({
+  ...item,
+  id: item.href === "/products" ? "all" : item.href.slice("/product-management/".length),
+}));
+
 export default function ProductsPage() {
-  return <Suspense fallback={<PageHeader eyebrow="Catalogue" title="Chemical Samples" />}><ProductCatalogue /></Suspense>;
+  return <Suspense fallback={<PageHeader eyebrow="ERP" title="Product Dashboard" />}><ProductCatalogue /></Suspense>;
 }
 
 function ProductCatalogue() {
@@ -46,7 +54,31 @@ function ProductCatalogue() {
   const initialSearch = params.get("search") ?? "";
   const initialAdd = params.get("new") === "1";
   const initialCategory = params.get("category") ?? undefined;
-  return <ProductsContent key={`${initialSearch}:${initialAdd}:${initialCategory}`} initialSearch={initialSearch} initialAdd={initialAdd} initialCategory={initialCategory} orderMode={params.get("orderDraft") === "1"} />;
+  const orderMode = params.get("orderDraft") === "1";
+  const active = productSections.find(({ id }) => id === params.get("section")) ?? productSections[0];
+  const catalogue = <ProductsContent key={JSON.stringify([initialSearch, initialAdd, initialCategory])}
+    initialSearch={initialSearch} initialAdd={initialAdd} initialCategory={initialCategory} orderMode={orderMode} />;
+  if (orderMode) return catalogue;
+
+  return <div className="space-y-5">
+    <section className="chemical-catalogue-hero space-y-5 rounded-[26px] border border-line px-4 py-5 shadow-card sm:px-6">
+      <PageHeader eyebrow="ERP" title="Product Dashboard" />
+      <nav aria-label="Product dashboard sections" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {productSections.map(({ id, icon, label }) => (
+          <Link key={id} href={id === "all" ? "/products" : `/products?section=${id}`} scroll={false}
+            aria-current={id === active.id ? "page" : undefined}
+            className={cn("flex min-h-14 items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition sm:px-3",
+              id === active.id ? "border-forest bg-forest text-white shadow-sm" : "border-line bg-surface/90 text-ink-soft hover:border-emerald/40 hover:bg-mint/60")}>
+            <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", id === active.id ? "bg-white/15" : "bg-mint text-forest")}>
+              <NavGlyph name={icon} className="size-4" />
+            </span>
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </section>
+    {active.id === "all" ? catalogue : <ProductManagement key={active.id} section={active.id} title={active.label} />}
+  </div>;
 }
 
 function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode }: { initialSearch: string; initialAdd: boolean; initialCategory?: string; orderMode: boolean }) {
@@ -82,21 +114,21 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
   for (const product of catalogueProducts) {
     categoryCounts.set(product.category, (categoryCounts.get(product.category) ?? 0) + 1);
   }
-  const chemicalCount = productCategories.reduce((total, { id }) => total + (categoryCounts.get(id) ?? 0), 0);
-  const legacyCount = catalogueProducts.length - chemicalCount;
-  const firstCategory = productCategories.find(({ id }) => categoryCounts.has(id))?.id;
-  const allItemsMode = Boolean(initialSearch || orderMode);
-  const category = selectedCategory ?? (allItemsMode ? "all" : firstCategory ?? "chemical");
+  const { settings: categorySettings, availableCategories } = useProductCategorySettings();
+  const activeCategory = availableCategories.find(({ id }) => id === selectedCategory);
+  const legacyCategory = selectedCategory && categoryCounts.has(selectedCategory) && !isChemicalCategory(selectedCategory)
+    ? selectedCategory : undefined;
+  const category = activeCategory?.id ?? legacyCategory ?? "all";
 
   const handleProductCreated = () => {
     // Make sure a product created from the order picker is visible even if the
     // current search or category filter would otherwise hide it.
     setSearch("");
-    setCategory(allItemsMode ? "all" : "chemical");
+    setCategory("all");
   };
 
   const stats = useMemo(() => {
-    const active = state.products.filter((product) => product.status === "active" && isChemicalCategory(product.category));
+    const active = state.products.filter((product) => product.status === "active");
     const retailValue = active.reduce((sum, product) => sum + product.price * product.stock, 0);
     const priced = active.filter(({ price }) => price > 0);
     const margin = priced.length
@@ -104,10 +136,9 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
         priced.length
       : null;
     const low = active.filter((product) => product.stock <= product.reorderLevel).length;
-    const categories = new Set(active.map((product) => product.category).filter(Boolean)).size;
-    const maxSold = active.reduce((max, product) => Math.max(max, product.soldThisMonth), 0);
-    return { total: active.length, retailValue, margin, low, categories, maxSold };
-  }, [state.products]);
+    const maxSold = catalogueProducts.reduce((max, product) => Math.max(max, product.soldThisMonth), 0);
+    return { total: active.length, retailValue, margin, low, maxSold };
+  }, [catalogueProducts, state.products]);
 
   const categoryMix = useMemo(() => {
     const sorted = state.insights.categories.filter(({ category }) => category !== "Legacy Catalogue").sort((a, b) => b.revenue - a.revenue);
@@ -129,7 +160,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
           [product.name, product.chemicalName, product.casNumber, product.grade, product.lotNumber, product.botanicalName, product.sku, ...product.benefits].filter(Boolean).join(" ")
             .toLowerCase()
             .includes(term);
-        const matchesCategory = category === "all" || (category === "chemical" ? isChemicalCategory(product.category) : category === "legacy" ? !isChemicalCategory(product.category) : product.category === category);
+        const matchesCategory = category === "all" || product.category === category;
         return matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
@@ -142,8 +173,9 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
   const pagination = usePagination(products, JSON.stringify([category, search.trim().toLowerCase(), sort]));
 
   const selectedLive = selected ? state.products.find((product) => product.id === selected.id) : null;
-  const activeCategory = productCategories.find((item) => item.id === category);
-  const categoryTitle = activeCategory?.label ?? (category === "chemical" ? "Chemical samples" : category === "legacy" ? "Legacy catalogue" : "All products");
+  const categoryTitle = activeCategory?.label ?? (legacyCategory
+    ? categorySettings.find(({ id }) => id === legacyCategory)?.label ?? legacyCategory.replaceAll("-", " ")
+    : "All products");
 
   const closeDetails = () => {
     if (deleting) return;
@@ -225,10 +257,11 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
 
   return (
     <div className="space-y-5">
-      <section className="chemical-catalogue-hero rounded-[26px] border border-line px-5 py-5 shadow-card sm:px-7 sm:py-6">
+      <section className={orderMode ? "chemical-catalogue-hero rounded-[26px] border border-line px-5 py-5 shadow-card sm:px-7 sm:py-6" : "card px-4 py-4 sm:px-5"}>
         <PageHeader
           eyebrow="Catalogue"
-          title={picking ? "Choose order items" : "Chemical Samples"}
+          title={picking ? "Choose order items" : "All Products"}
+          titleAs={orderMode ? "h1" : "h2"}
           description={picking ? "Add items to your order, then return to review it." : "Manage chemical samples, CAS numbers, lot details, safety data sheets, and stock."}
           actions={
             picking ? <>
@@ -252,7 +285,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
                 <Download className="size-3.5" /> Export
               </button>
               {canAddSamples ? <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
-                <Plus className="size-3.5" /> Add sample
+                <Plus className="size-3.5" /> Add Product
               </button> : null}
             </>
           }
@@ -261,7 +294,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
 
       {!picking ? <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {[
-          { label: "Active SKUs", value: String(stats.total), hint: `Across ${stats.categories} ${stats.categories === 1 ? "category" : "categories"}`, icon: <Package className="size-4" />, accent: "#155ca8" },
+          { label: "Catalogue SKUs", value: String(catalogueProducts.length), hint: `${stats.total} active`, icon: <Package className="size-4" />, accent: "#155ca8" },
           { label: "Catalogue value", value: stats.total > 0 ? currency(stats.retailValue, true) : "—", hint: "Retail value of stock on hand", icon: <Boxes className="size-4" />, accent: "#3978a6" },
           { label: "Average margin", value: stats.margin === null ? "—" : `${Math.round(stats.margin * 100)}%`, hint: "Across active products", icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
           { label: "Need restocking", value: String(stats.low), hint: "At or below reorder level", icon: <FlaskConical className="size-4" />, accent: "#b06a7a" },
@@ -324,13 +357,12 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
         <div className="mt-3">
           <Tabs
             items={[
-              { id: allItemsMode ? "all" : "chemical", label: "All", count: allItemsMode ? catalogueProducts.length : chemicalCount },
-              ...productCategories.map((item) => ({
+              { id: "all", label: "All", count: catalogueProducts.length },
+              ...availableCategories.map((item) => ({
                 id: item.id,
                 label: item.label,
                 count: categoryCounts.get(item.id) ?? 0,
               })),
-              ...(legacyCount > 0 ? [{ id: "legacy", label: "Legacy catalogue", count: legacyCount }] : []),
             ]}
             value={category}
             onChange={setCategory}
@@ -350,7 +382,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
           description="Try a different search or add a chemical sample to the catalogue."
           action={canAddSamples ? (
             <button type="button" onClick={() => setAddOpen(true)} className="btn-primary">
-              <Plus className="size-3.5" /> {picking ? "Add sample" : "Add sample"}
+              <Plus className="size-3.5" /> {picking ? "Add sample" : "Add Product"}
             </button>
           ) : undefined}
         />
@@ -359,7 +391,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
           <AnimatePresence initial={false}>
             {pagination.items.map((product, index) => {
               const health = stockHealthOf(product.stock, product.reorderLevel);
-              const margin = Math.round(((product.price - product.cost) / product.price) * 100);
+              const margin = product.price > 0 ? Math.round(((product.price - product.cost) / product.price) * 100) : null;
               const quantity = picking?.items.find((item) => item.productId === product.id)?.quantity ?? 0;
               return (
                 <motion.article
@@ -403,7 +435,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
                         </div>
                         <div className="min-w-0 border-l border-line/60 pl-1.5">
                           <p className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted">Margin</p>
-                          <p className="mt-0.5 truncate text-[12px] font-bold text-ink tabular">{margin}%</p>
+                          <p className="mt-0.5 truncate text-[12px] font-bold text-ink tabular">{margin === null ? "—" : `${margin}%`}</p>
                         </div>
                       </div>
 

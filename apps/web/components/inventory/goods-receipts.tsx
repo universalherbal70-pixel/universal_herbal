@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Camera, Pencil, Trash2, Upload } from "lucide-react";
 import { formatDate } from "@herbal/shared";
-import type { PurchaseOrder } from "@herbal/types";
+import type { GoodsReceipt, PurchaseOrder } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
-import { listPurchaseOrders, recordFinanceReceipt } from "@/lib/api";
+import { createGoodsReceipt, deleteGoodsReceipt, editGoodsReceipt, goodsReceiptPhotoUrl, listGoodsReceipts, listPurchaseOrders } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 
 const totalOrdered = (order: PurchaseOrder) => order.items.reduce((total, line) => total + line.quantity, 0);
@@ -28,47 +29,61 @@ export function GoodsReceipts() {
   useEffect(() => {
     const controller = new AbortController();
     listPurchaseOrders(controller.signal).then(
-      (items) => { if (!controller.signal.aborted) setOrders(items.filter((item) => item.approvedAt)); },
+      (items) => { if (!controller.signal.aborted) setOrders(items.filter((item) => item.status === "ordered" || item.approvedAt)); },
       (cause) => { if (!controller.signal.aborted) setError(errorText(cause)); },
     );
     return () => controller.abort();
   }, [attempt]);
 
+  if (selected) return <ReceiptForm order={selected} canEdit={user?.role === "admin" && Boolean(selected.approvedAt)} onClose={() => setSelected(undefined)} onSaved={() => {
+    setSelected(undefined);
+    retry((value) => value + 1);
+    toast({ title: "Goods receipt saved" });
+  }} />;
+
   return <div className="space-y-5">
-    <PageHeader eyebrow="ERP / Purchasing" title="Goods Receipt Note"
-      description="Record and review the quantities received against approved purchase orders." />
+    <PageHeader eyebrow="ERP / Purchasing" title="Goods Receipt Note" titleAs="h2"
+      description="Track purchase orders awaiting approval, record deliveries, and view transporter receipts."
+      actions={user?.role === "admin" && <Link className="btn-secondary" href="/purchasing?section=approvals" scroll={false}>Purchase Approvals</Link>} />
     <section className="card overflow-hidden" aria-label="Goods receipts">
       {error ? <div className="flex flex-wrap items-center gap-3 p-4">
         <p role="alert" className="text-sm text-clay">{error}</p>
         <button type="button" className="btn-secondary" onClick={() => { setError(""); retry((value) => value + 1); }}>Retry</button>
-      </div> : !orders ? <p role="status" className="p-4 text-sm text-muted">Loading approved purchase orders...</p>
-        : !orders.length ? <div className="p-4"><EmptyState title="No approved purchase orders" /></div>
+      </div> : !orders ? <p role="status" className="p-4 text-sm text-muted">Loading purchase orders...</p>
+        : !orders.length ? <div className="p-4"><EmptyState title="No purchase orders ready for tracking"
+          description="Orders appear here once they are marked Ordered."
+          action={<Link href="/purchasing?section=purchase-orders" className="btn-secondary" scroll={false}>View Purchase Orders</Link>} /></div>
         : <>
           <div className="overflow-x-auto">
             <table className="data-table min-w-[700px]">
-              <thead><tr>{["Purchase order", "Supplier", "Expected date", "Ordered", "Received", "Status", "Action"]
+              <thead><tr>{["Purchase order", "Supplier", "Items", "Carrier", "Expected date", "Ordered", "Received", "Status", "Action"]
                 .map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
               <tbody>{pagination.items.map((order) => {
                 const received = totalReceived(order);
                 const ordered = totalOrdered(order);
                 return <tr key={order.id}>
-                  <td className="whitespace-nowrap font-semibold">{order.number}</td><td>{order.supplier}</td>
+                  <td><span className="whitespace-nowrap font-semibold">{order.number}</span>
+                    {order.details?.subject && <p className="mt-1 text-xs text-muted">{order.details.subject}</p>}
+                  </td>
+                  <td>{order.supplier}</td>
+                  <td><span title={order.items.map((item) => item.name).join(", ")}>{order.items[0]?.name ?? "—"}{order.items.length > 1 && ` +${order.items.length - 1}`}</span>
+                    {order.items[0]?.sku && <p className="text-xs text-muted">{order.items[0].sku}</p>}
+                  </td>
+                  <td>{order.details?.carrier || "—"}</td>
                   <td className="whitespace-nowrap">{order.expectedOn ? formatDate(`${order.expectedOn}T00:00:00`) : "-"}</td>
                   <td className="tabular">{ordered}</td><td className="tabular">{received}</td>
-                  <td><span className="chip bg-paper text-ink">{!received ? "Awaiting receipt" : received === ordered ? "Received" : "Partially received"}</span></td>
-                  <td><button type="button" className="btn-secondary" onClick={() => setSelected(order)}>View <ArrowRight className="size-3.5" /></button></td>
+                  <td><span className="chip bg-paper text-ink">{!order.approvedAt ? "Awaiting approval" : !received ? "Awaiting receipt" : received === ordered ? "Received" : "Partially received"}</span></td>
+                  <td><button type="button" className="btn-secondary" onClick={() => setSelected(order)}>
+                    {!order.approvedAt ? "View order" : user?.role === "admin" && received < ordered ? "Record receipt" : "View receipts"} <ArrowRight className="size-3.5" />
+                  </button></td>
                 </tr>;
               })}</tbody>
             </table>
           </div>
-          <Pagination label="Goods receipt pages" {...pagination} />
+          <Pagination label="Goods receipt pages" {...pagination}
+            summary={`Showing ${pagination.start}\u2013${pagination.end} of ${pagination.total} purchase orders`} />
         </>}
     </section>
-    {selected && <ReceiptForm order={selected} canEdit={user?.role === "admin"} onClose={() => setSelected(undefined)} onSaved={() => {
-      setSelected(undefined);
-      retry((value) => value + 1);
-      toast({ title: "Received quantities saved" });
-    }} />}
   </div>;
 }
 
@@ -80,25 +95,94 @@ function ReceiptForm({ order, canEdit, onClose, onSaved }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [photo, setPhoto] = useState<File>();
+  const [receipts, setReceipts] = useState<GoodsReceipt[]>();
+  const [historyError, setHistoryError] = useState("");
+  const [historyAction, setHistoryAction] = useState<{ receipt: GoodsReceipt; remove: boolean }>();
+  const { toast } = useToast();
   const saving = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listGoodsReceipts(order.id, controller.signal).then(
+      (items) => { if (!controller.signal.aborted) setReceipts(items); },
+      (cause) => { if (!controller.signal.aborted) setHistoryError(errorText(cause)); },
+    );
+    return () => controller.abort();
+  }, [order.id]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canEdit || saving.current) return;
     const form = new FormData(event.currentTarget);
+    const read = (name: string) => String(form.get(name) ?? "").trim();
+    const transporter = read("transporter");
+    const receiptNumber = read("receiptNumber");
+    if (!transporter || !receiptNumber || !photo) {
+      setError("Enter the transporter and receipt number, and attach a receipt photo.");
+      return;
+    }
+    if (photo.size > 5 * 1024 * 1024) {
+      setError("Choose a receipt photo up to 5 MB.");
+      return;
+    }
     const lines = order.items.map((line) => ({ itemId: line.id, quantity: Number(form.get(line.id)) }));
     setError("");
     saving.current = true;
     setBusy(true);
-    try { await recordFinanceReceipt(order.id, lines); onSaved(); }
+    try {
+      await createGoodsReceipt(order.id, {
+        transporter, receiptNumber, receivedOn: read("receivedOn"), vehicleNumber: read("vehicleNumber"),
+        notes: read("notes"), lines,
+      }, photo);
+      onSaved();
+    }
     catch (cause) { setError(errorText(cause)); }
     finally { saving.current = false; setBusy(false); }
   }
 
-  return <Modal open size="lg" title={order.number} description={order.supplier} onClose={() => { if (!saving.current) onClose(); }}>
+  return <div className="space-y-5">
+    <div className="flex items-start gap-3">
+      <button type="button" className="icon-btn mt-0.5 shrink-0" aria-label="Back to Goods Receipt Notes" onClick={onClose} disabled={busy}>
+        <ArrowLeft aria-hidden="true" className="size-4" />
+      </button>
+      <PageHeader eyebrow="ERP / Purchasing" title={canEdit ? "Record Goods Receipt" : "Goods Receipt Details"} titleAs="h2" description={`${order.number} · ${order.supplier}`} />
+    </div>
+    {!order.approvedAt && <p className="card p-4 text-sm text-ink-soft">This purchase order is awaiting approval. Receiving opens after approval.</p>}
     <form className="space-y-4" onSubmit={submit}>
-      {canEdit && <p className="text-sm text-muted">Enter the total quantity received to date for each product.</p>}
-      <fieldset disabled={busy || !canEdit} className="divide-y divide-line">
+      {canEdit && <fieldset disabled={busy} className="card space-y-4 p-5 sm:p-6">
+        <h2 className="section-title">Transporter receipt</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-semibold">Transporter <input className="input" name="transporter" required maxLength={160} defaultValue={order.details?.carrier} /></label>
+          <label className="grid gap-1 text-sm font-semibold">Receipt or LR number <input className="input" name="receiptNumber" required maxLength={100} /></label>
+          <label className="grid gap-1 text-sm font-semibold">Received date <input className="input" type="date" name="receivedOn" required max="9999-12-31" /></label>
+          <label className="grid gap-1 text-sm font-semibold">Vehicle number <input className="input" name="vehicleNumber" maxLength={40} /></label>
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">Receipt photo</p>
+          <div className="flex flex-wrap gap-2">
+            <label className="btn-secondary cursor-pointer focus-within:ring-2 focus-within:ring-emerald">
+              <Camera aria-hidden="true" className="size-4" /> Take photo
+              <input type="file" aria-label="Take receipt photo" className="sr-only" accept="image/jpeg,image/png,image/webp" capture="environment"
+                onChange={(event) => { setPhoto(event.target.files?.[0] ?? photo); event.target.value = ""; }} />
+            </label>
+            <label className="btn-secondary cursor-pointer focus-within:ring-2 focus-within:ring-emerald">
+              <Upload aria-hidden="true" className="size-4" /> Upload photo
+              <input type="file" aria-label="Upload receipt photo" className="sr-only" accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => { setPhoto(event.target.files?.[0] ?? photo); event.target.value = ""; }} />
+            </label>
+          </div>
+          <p className="break-all text-xs text-muted" aria-live="polite">{photo?.name ?? "JPG, PNG or WebP up to 5 MB."}</p>
+        </div>
+        <label className="grid gap-1 text-sm font-semibold">Delivery notes
+          <textarea className="input" name="notes" rows={3} maxLength={2000} placeholder="Condition, shortages or other delivery details" />
+        </label>
+      </fieldset>}
+      <fieldset disabled={busy || !canEdit} className="card divide-y divide-line p-5 sm:p-6">
+        <div className="pb-3">
+          <h2 className="section-title">Received items</h2>
+          {canEdit && <p className="mt-1 text-sm text-muted">Enter the total received to date, including earlier deliveries.</p>}
+        </div>
         {order.items.map((line) => <label key={line.id} className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-4 py-3 text-sm">
           <span><span className="block font-semibold">{line.name}</span><span className="text-xs text-muted">{line.sku} | Ordered {line.quantity}</span></span>
           <input type="number" name={line.id} aria-label={`Received quantity for ${line.name}`}
@@ -107,8 +191,91 @@ function ReceiptForm({ order, canEdit, onClose, onSaved }: {
       </fieldset>
       {error && <p role="alert" className="text-sm text-clay">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>{canEdit ? "Cancel" : "Close"}</button>
-        {canEdit && <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Save received quantities"}</button>}
+        {canEdit && <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Save Goods Receipt"}</button>}
+      </div>
+    </form>
+    <section className="card space-y-3 p-5 sm:p-6" aria-label="Receipt history">
+      <h2 className="section-title">Receipt history</h2>
+      {historyError ? <p role="alert" className="text-sm text-clay">{historyError}</p>
+        : !receipts ? <p role="status" className="text-sm text-muted">Loading receipts...</p>
+        : !receipts.length ? <p className="text-sm text-muted">No receipt photos have been saved for this order.</p>
+        : receipts.map((receipt) => <details key={receipt.id} className="rounded-xl border border-line p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">{receipt.receiptNumber} · {receipt.transporter} · {formatDate(`${receipt.receivedOn}T00:00:00`)}</summary>
+          <div className="mt-3 space-y-2">
+            <p>Recorded by {receipt.recordedBy} on {formatDate(receipt.createdAt)}</p>
+            {receipt.vehicleNumber && <p>Vehicle {receipt.vehicleNumber}</p>}
+            {receipt.notes && <p className="whitespace-pre-wrap break-words">{receipt.notes}</p>}
+            <ul className="space-y-1 text-muted">{receipt.lines.map((line) => <li key={line.itemId}>{line.name} ({line.sku}) · {line.quantity} received to date</li>)}</ul>
+            <div className="flex flex-wrap items-center gap-2">
+              <a className="btn-secondary" href={goodsReceiptPhotoUrl(order.id, receipt.id)} target="_blank" rel="noreferrer">Open receipt photo</a>
+              {canEdit && <>
+                <button type="button" className="icon-btn size-8" title="Edit receipt details" aria-label={`Edit ${receipt.receiptNumber}`}
+                  onClick={() => setHistoryAction({ receipt, remove: false })}><Pencil aria-hidden="true" className="size-3.5" /></button>
+                <button type="button" className="icon-btn size-8 text-clay" title="Delete receipt document" aria-label={`Delete ${receipt.receiptNumber}`}
+                  onClick={() => setHistoryAction({ receipt, remove: true })}><Trash2 aria-hidden="true" className="size-3.5" /></button>
+              </>}
+            </div>
+          </div>
+        </details>)}
+    </section>
+    {canEdit && historyAction && <ReceiptHistoryAction orderId={order.id} {...historyAction} onClose={() => setHistoryAction(undefined)}
+      onSaved={(id, updated) => {
+        setReceipts((items) => updated ? items?.map((item) => item.id === id ? updated : item) : items?.filter((item) => item.id !== id));
+        setHistoryAction(undefined);
+        toast({ title: updated ? "Receipt details updated" : "Receipt document deleted" });
+      }} />}
+  </div>;
+}
+
+function ReceiptHistoryAction({ orderId, receipt, remove, onClose, onSaved }: {
+  orderId: string; receipt: GoodsReceipt; remove: boolean; onClose: () => void; onSaved: (id: string, receipt?: GoodsReceipt) => void;
+}) {
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current) return;
+    const data = new FormData(event.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? "").trim();
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      if (remove) {
+        await deleteGoodsReceipt(orderId, receipt.id);
+        onSaved(receipt.id);
+      } else {
+        const updated = await editGoodsReceipt(orderId, receipt.id, {
+          transporter: text("transporter"), receiptNumber: text("receiptNumber"), receivedOn: text("receivedOn"),
+          vehicleNumber: text("vehicleNumber"), notes: text("notes"),
+        });
+        onSaved(receipt.id, updated);
+      }
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Modal open size="sm" title={remove ? "Delete receipt document?" : "Edit receipt details"} description={receipt.receiptNumber}
+    onClose={() => { if (!pending.current) onClose(); }}>
+    <form onSubmit={submit} className="space-y-4">
+      {remove ? <p className="text-sm text-muted">This permanently removes the receipt photo and delivery details. The order retains the received quantities.</p>
+        : <fieldset disabled={busy} className="space-y-3">
+          <label className="grid gap-1 text-sm">Transporter<input className="input" name="transporter" required maxLength={160} defaultValue={receipt.transporter} /></label>
+          <label className="grid gap-1 text-sm">Receipt or LR number<input className="input" name="receiptNumber" required maxLength={100} defaultValue={receipt.receiptNumber} /></label>
+          <label className="grid gap-1 text-sm">Received date<input className="input" type="date" name="receivedOn" required max="9999-12-31" defaultValue={receipt.receivedOn} /></label>
+          <label className="grid gap-1 text-sm">Vehicle number<input className="input" name="vehicleNumber" maxLength={40} defaultValue={receipt.vehicleNumber ?? ""} /></label>
+          <label className="grid gap-1 text-sm">Delivery notes<textarea className="input" name="notes" rows={3} maxLength={2000} defaultValue={receipt.notes ?? ""} /></label>
+        </fieldset>}
+      {error && <p role="alert" className="text-sm text-clay">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : remove ? "Delete receipt" : "Save details"}</button>
       </div>
     </form>
   </Modal>;

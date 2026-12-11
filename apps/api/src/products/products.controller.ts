@@ -1,9 +1,17 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
+import { IsString, Matches, MaxLength } from "class-validator";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
 import { CreateProductDto, UpdateProductDto } from "./dto/product.dto";
 import { ProductsService, type ProductQuery } from "./products.service";
+
+class RenameCategoryDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(80)
+  label!: string;
+}
 
 @Controller("products")
 export class ProductsController {
@@ -23,6 +31,29 @@ export class ProductsController {
   async create(@Body() dto: CreateProductDto, @CurrentUser() user: SessionUser) {
     if (user.role !== "sales") await this.users.requireAdmin(user.id);
     return this.products.create(user.role === "sales" ? { ...dto, sku: dto.sku.trim().toUpperCase() } : dto);
+  }
+
+  @Get("categories/settings")
+  categorySettings() {
+    return this.products.categorySettings();
+  }
+
+  @Post("categories")
+  async createCategory(@Body() dto: RenameCategoryDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.products.createCategory(dto.label.trim());
+  }
+
+  @Patch("categories/:id")
+  async renameCategory(@Param("id") id: string, @Body() dto: RenameCategoryDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.products.renameCategory(id, dto.label.trim());
+  }
+
+  @Delete("categories/:id")
+  async archiveCategory(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.products.archiveCategory(id);
   }
 
   @Patch(":id")

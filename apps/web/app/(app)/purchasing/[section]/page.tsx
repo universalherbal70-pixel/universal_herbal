@@ -1,9 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { purchasingNavigation } from "@herbal/config";
 import { purchasingRecordKinds } from "@herbal/types";
-import { GoodsReceipts } from "@/components/inventory/goods-receipts";
-import { PurchasingRecords } from "@/components/inventory/purchasing-records";
 
 export function generateStaticParams() {
   return [...purchasingRecordKinds, "goods-receipts"].map((section) => ({ section }));
@@ -21,9 +19,7 @@ export default function PurchasingPage({ params }: PurchasingPageProps) {
 
 async function PurchasingSection({ params }: PurchasingPageProps) {
   const { section } = await params;
-  if (section === "goods-receipts") return <GoodsReceipts />;
-  const kind = purchasingRecordKinds.find((item) => item === section);
   const item = purchasingNavigation.items.find(({ href }) => href === `/purchasing/${section}`);
-  if (!kind || !item) notFound();
-  return <PurchasingRecords key={kind} kind={kind} title={item.label} />;
+  if (!item) notFound();
+  return redirect(section === "requests" ? "/purchasing" : `/purchasing?section=${encodeURIComponent(section)}`);
 }

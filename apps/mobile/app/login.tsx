@@ -101,7 +101,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <LinearGradient colors={[colors.forestDeep, colors.forest, "#174633"]} style={styles.gradient}>
+    <LinearGradient colors={[colors.forestDeep, colors.forest, colors.forestSoft]} style={styles.gradient}>
       <StatusBar style="light" />
       <Animated.View pointerEvents="none" style={[styles.blobGold, blobStyle]} />
       <Animated.View pointerEvents="none" style={[styles.blobMint, secondBlob]} />
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     borderRadius: 150,
     top: -110,
     right: -90,
-    backgroundColor: "rgba(197,138,44,0.22)",
+    backgroundColor: "rgba(130,189,255,0.22)",
   },
   blobMint: {
     position: "absolute",
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     borderRadius: 130,
     bottom: 80,
     left: -150,
-    backgroundColor: "rgba(143,199,168,0.16)",
+    backgroundColor: "rgba(184,219,255,0.16)",
   },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   logoMark: {

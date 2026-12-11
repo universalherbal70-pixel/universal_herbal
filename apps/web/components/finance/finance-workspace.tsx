@@ -130,20 +130,23 @@ function FinanceTable({ title, headers, rows, actions }: {
   title: string; headers: string[]; rows: { id: string; cells: ReactNode[] }[]; actions?: ReactNode;
 }) {
   const pagination = usePagination(rows, title);
-  return <section className="card overflow-hidden" aria-label={title}>
-    <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-      <h2 className="section-title">{title}</h2>{actions}
-    </div>
-    {rows.length ? <>
-      <div className="overflow-x-auto">
-        <table className="data-table">
-          <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{pagination.items.map(({ id, cells }) => <tr key={id}>{cells.map((cell, index) => <td key={headers[index]}>{cell || "—"}</td>)}</tr>)}</tbody>
-        </table>
+  return <>
+    <section className="card overflow-hidden" aria-label={title}>
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <h2 className="section-title">{title}</h2>{actions}
       </div>
-      <Pagination label={`${title} pages`} {...pagination} />
-    </> : <div className="p-4 pt-0"><EmptyState title="No records to show" /></div>}
-  </section>;
+      {rows.length ? (
+        <div className="overflow-x-auto">
+          <table className="data-table">
+            <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+            <tbody>{pagination.items.map(({ id, cells }) => <tr key={id}>{cells.map((cell, index) => <td key={headers[index]}>{cell || "—"}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      ) : <div className="p-4 pt-0"><EmptyState title="No records to show" /></div>}
+    </section>
+    {pagination.total > 0 && <Pagination label={`${title} pages`} {...pagination}
+      summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} records`} />}
+  </>;
 }
 
 function PaymentHistory({ history, exportable, documents, onOpenDocument }: {

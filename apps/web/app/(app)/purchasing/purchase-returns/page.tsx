@@ -1,5 +1,5 @@
-import { ProductReturns } from "@/components/inventory/product-returns";
+import { redirect } from "next/navigation";
 
 export default function PurchaseReturnsPage() {
-  return <ProductReturns supplierOnly />;
+  return redirect("/purchasing?section=purchase-returns");
 }

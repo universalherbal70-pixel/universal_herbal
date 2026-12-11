@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 import { productManagementNavigation } from "@herbal/config";
-import { ProductManagement } from "@/components/products/product-management";
 
 export function generateStaticParams() {
   return productManagementNavigation.items
@@ -8,9 +8,19 @@ export function generateStaticParams() {
     .map(({ href }) => ({ section: href.slice("/product-management/".length) }));
 }
 
-export default async function ProductManagementPage({ params }: { params: Promise<{ section: string }> }) {
+type ProductManagementPageProps = { params: Promise<{ section: string }> };
+
+export default function ProductManagementPage({ params }: ProductManagementPageProps) {
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading product management...</p>}>
+      <ProductManagementSection params={params} />
+    </Suspense>
+  );
+}
+
+async function ProductManagementSection({ params }: ProductManagementPageProps) {
   const { section } = await params;
   const item = productManagementNavigation.items.find(({ href }) => href === `/product-management/${section}`);
   if (!item) notFound();
-  return <ProductManagement key={section} section={section} title={item.label} />;
+  return redirect(`/products?section=${encodeURIComponent(section)}`);
 }

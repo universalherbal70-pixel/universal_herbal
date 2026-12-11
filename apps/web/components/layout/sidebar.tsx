@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, BarChart3, ChevronDown, Cog, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, TrendingUp, Wallet, Warehouse, X } from "lucide-react";
-import { automationNavigation, brand, financeNavigation, inventoryNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, supportNavigation, warehouseNavigation } from "@herbal/config";
+import { Activity, BarChart3, CalendarDays, ChevronDown, Cog, FlaskConical, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, TrendingUp, Truck, Wallet, Warehouse, X } from "lucide-react";
+import { automationNavigation, batchExpiryNavigation, brand, financeNavigation, inventoryNavigation, logisticsNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, qualityControlNavigation, sampleNavigation, suppliersNavigation, supportNavigation, warehouseNavigation } from "@herbal/config";
 import { businessReportNavigation } from "@/lib/report-navigation";
 import { administrationNavigation } from "@/lib/administration-navigation";
 import { marketingMenu } from "@/lib/marketing-navigation";
@@ -28,12 +28,17 @@ const moduleIcons: Record<string, typeof TrendingUp> = {
   Activity,
   Inventory: Warehouse,
   Purchasing: Package,
+  Suppliers: Truck,
+  "Quality Control": ShieldCheck,
+  "Batch & Expiry": CalendarDays,
+  Logistics: Truck,
   Warehouse,
   Finance: Wallet,
   Automation: Cog,
   "Reports & Analytics": BarChart3,
   Administration: ShieldCheck,
   Product: Package,
+  Sample: FlaskConical,
   Marketing: Megaphone,
 };
 
@@ -75,7 +80,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     const activePanel = selectedPanel === "administration" && !isAdmin ? null : selectedPanel;
     const panelSections = activePanel === "finance"
       ? [financeNavigation]
-      : activePanel === "erp" ? [productManagementNavigation, inventoryNavigation, warehouseNavigation, purchasingNavigation]
+      : activePanel === "erp" ? [productManagementNavigation, sampleNavigation, inventoryNavigation, warehouseNavigation, purchasingNavigation, suppliersNavigation, qualityControlNavigation, batchExpiryNavigation, logisticsNavigation]
         : activePanel === "marketing" ? [marketingMenu]
           : activePanel === "automation" ? [automationNavigation]
             : activePanel === "reports" ? [businessReportNavigation]
@@ -85,7 +90,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     const dashboardMenuId = mobile ? "dashboard-menu-mobile" : "dashboard-menu-desktop";
     const dashboardLinks = [
       { label: "Sales", href: `${dashboard}#dashboard-sales`, icon: BarChart3 },
-      { label: "Inventory Overview", href: "/dashboard/inventory", icon: Warehouse },
+      { label: "Inventory", href: "/dashboard/inventory", icon: Warehouse },
       { label: "Activity", href: "/dashboard/activity", icon: Activity },
     ];
     const togglePanel = (next: NonNullable<SidebarPanel>) => {
@@ -93,7 +98,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
       if (mobile) setMobilePanel(selection);
       else onPanelChange(selection);
     };
-    const railItem = "flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs font-semibold text-mint-deep transition enabled:hover:bg-white/10 focus-visible:outline-gold";
+    const railItem = "flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs font-semibold text-mint-deep transition enabled:hover:bg-forest-soft focus-visible:outline-gold";
 
     return (
       <div className="flex h-full">
@@ -109,7 +114,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             aria-expanded={activePanel === "home"}
             aria-controls={panelId}
             onClick={() => togglePanel("home")}
-            className={cn(railItem, activePanel === "home" && "bg-white/10 text-gold")}
+            className={cn(railItem, activePanel === "home" && "bg-forest text-white")}
           >
             <House aria-hidden="true" className="size-5" />
             Home
@@ -119,7 +124,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             aria-expanded={activePanel === "crm"}
             aria-controls={panelId}
             onClick={() => togglePanel("crm")}
-            className={cn(railItem, activePanel === "crm" && "bg-white/10 text-gold")}
+            className={cn(railItem, activePanel === "crm" && "bg-forest text-white")}
           >
             <PanelsTopLeft aria-hidden="true" className="size-5" />
             CRM
@@ -129,7 +134,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             aria-expanded={activePanel === "erp"}
             aria-controls={panelId}
             onClick={() => togglePanel("erp")}
-            className={cn(railItem, activePanel === "erp" && "bg-white/10 text-gold")}
+            className={cn(railItem, activePanel === "erp" && "bg-forest text-white")}
           >
             <Package aria-hidden="true" className="size-5" />
             ERP
@@ -139,7 +144,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             aria-expanded={activePanel === "marketing"}
             aria-controls={panelId}
             onClick={() => togglePanel("marketing")}
-            className={cn(railItem, activePanel === "marketing" && "bg-white/10 text-gold")}
+            className={cn(railItem, activePanel === "marketing" && "bg-forest text-white")}
           >
             <Megaphone aria-hidden="true" className="size-5" />
             Marketing
@@ -149,33 +154,33 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             aria-expanded={activePanel === "finance"}
             aria-controls={panelId}
             onClick={() => togglePanel("finance")}
-            className={cn(railItem, activePanel === "finance" && "bg-white/10 text-gold")}
+            className={cn(railItem, activePanel === "finance" && "bg-forest text-white")}
           >
             <Wallet aria-hidden="true" className="size-5" />
             Finance
           </button>
           <button type="button" aria-expanded={activePanel === "automation"} aria-controls={panelId}
             onClick={() => togglePanel("automation")}
-            className={cn(railItem, "text-center", activePanel === "automation" && "bg-white/10 text-gold")}>
+            className={cn(railItem, "text-center", activePanel === "automation" && "bg-forest text-white")}>
             <Cog aria-hidden="true" className="size-5" />
             <span className="text-[10px]">Automation</span>
           </button>
           <button type="button" aria-expanded={activePanel === "reports"} aria-controls={panelId}
             onClick={() => togglePanel("reports")}
-            className={cn(railItem, "text-center leading-tight", activePanel === "reports" && "bg-white/10 text-gold")}>
+            className={cn(railItem, "text-center leading-tight", activePanel === "reports" && "bg-forest text-white")}>
             <BarChart3 aria-hidden="true" className="size-5" />
             <span className="text-[10px]">Reports &amp; Analytics</span>
           </button>
           <Link href="/ai-agents" onClick={mobile ? closeDrawer : () => onPanelChange(null)}
             aria-current={pathname === "/ai-agents" ? "page" : undefined}
-            className={cn(railItem, "hover:bg-white/10", pathname === "/ai-agents" && "bg-white/10 text-gold")}>
+            className={cn(railItem, "hover:bg-white/10", pathname === "/ai-agents" && "bg-forest text-white")}>
             <Sparkles aria-hidden="true" className="size-5" />
             <span className="text-[10px]">AI Agents</span>
           </Link>
           {isAdmin && (
             <button type="button" aria-expanded={activePanel === "administration"} aria-controls={panelId}
               onClick={() => togglePanel("administration")}
-              className={cn(railItem, "text-center", activePanel === "administration" && "bg-white/10 text-gold")}>
+              className={cn(railItem, "text-center", activePanel === "administration" && "bg-forest text-white")}>
               <ShieldCheck aria-hidden="true" className="size-5" />
               <span className="text-[10px]">Administration</span>
             </button>
@@ -227,7 +232,27 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
               <nav aria-label={activePanel === "administration" ? "Administration menu" : activePanel === "finance" ? "Finance menu" : activePanel === "erp" ? "ERP menu" : activePanel === "marketing" ? "Marketing menu" : activePanel === "automation" ? "Automation menu" : activePanel === "reports" ? "Reports & Analytics menu" : "CRM modules"} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pt-3">
                 {panelSections.map((section, index) => {
                   const GroupIcon = moduleIcons[section.label] ?? PanelsTopLeft;
-                  const sectionActive = section.items.some(({ href }) => navigationPath === href || (href !== "/inventory" && navigationPath.startsWith(`${href}/`)));
+                  const sectionActive = (section === purchasingNavigation && navigationPath === "/purchasing") ||
+                    (section === suppliersNavigation && navigationPath === "/suppliers") ||
+                    (section === qualityControlNavigation && navigationPath === "/quality-control") ||
+                    (section === batchExpiryNavigation && navigationPath === "/batch-expiry") ||
+                    section.items.some(({ href }) => navigationPath === href || (href !== "/inventory" && navigationPath.startsWith(`${href}/`)));
+                  if (section === productManagementNavigation || section === sampleNavigation || section === inventoryNavigation ||
+                    section === warehouseNavigation || section === purchasingNavigation || section === suppliersNavigation ||
+                    section === qualityControlNavigation || section === batchExpiryNavigation) {
+                    return <Link
+                      key={section.label}
+                      href={section === purchasingNavigation ? "/purchasing" : section === suppliersNavigation ? "/suppliers"
+                        : section === qualityControlNavigation ? "/quality-control" : section === batchExpiryNavigation ? "/batch-expiry" : section.items[0].href}
+                      onClick={mobile ? closeDrawer : undefined}
+                      aria-current={sectionActive ? "page" : undefined}
+                      className={cn("mb-3 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-mint-deep transition hover:bg-white/10 focus-visible:outline-gold",
+                        sectionActive && "bg-forest text-white")}
+                    >
+                      <GroupIcon aria-hidden="true" className="size-4 shrink-0 text-gold" />
+                      {section.label}
+                    </Link>;
+                  }
                   const closedOn = closedSections[section.label];
                   const expanded = closedOn === undefined || (sectionActive && closedOn !== pathname);
                   const sectionId = `crm-modules-${mobile ? "mobile" : "desktop"}-${index}`;
@@ -244,7 +269,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                         }))}
                         className={cn(
                           "mb-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold text-mint-deep transition hover:bg-white/10 focus-visible:outline-gold",
-                          sectionActive && "bg-white/10 text-cream",
+                          sectionActive && "bg-forest text-white",
                         )}
                       >
                         <GroupIcon aria-hidden="true" className="size-4 shrink-0 text-gold" />
@@ -255,7 +280,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                         {expanded && section.items.map((item) => {
                           const { href, label } = item;
                           const active = navigationPath === href ||
-                            (href !== "/inventory" && navigationPath.startsWith(`${href}/`));
+                            (href !== "/inventory" && href !== "/inventory/warehouses" && navigationPath.startsWith(`${href}/`));
                           const badge = item.badge ? badges[item.badge] : 0;
                           return (
                             <li key={item.href}>

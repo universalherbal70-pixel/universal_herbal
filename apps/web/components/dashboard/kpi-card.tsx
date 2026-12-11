@@ -48,7 +48,7 @@ export function KpiCard({ kpi, index }: { kpi: Kpi; index: number }) {
             )}
           </p>
         </div>
-        <span
+        {kpi.delta !== 0 && <span
           className={cn(
             "chip shrink-0",
             negative ? "bg-rose/10 text-rose ring-rose/15" : "bg-emerald/10 text-emerald ring-emerald/15",
@@ -56,12 +56,12 @@ export function KpiCard({ kpi, index }: { kpi: Kpi; index: number }) {
         >
           {negative ? <ArrowDownRight className="size-3" /> : <ArrowUpRight className="size-3" />}
           {Math.abs(kpi.delta)}%
-        </span>
+        </span>}
       </div>
 
       <div className="mt-3 flex items-end justify-between gap-2">
         <p className="text-[10.5px] leading-snug text-muted">{kpi.hint}</p>
-        <Sparkline data={kpi.spark} color={accent} width={84} height={30} className="h-[30px] w-[84px]" />
+        {kpi.spark.length > 0 && <Sparkline data={kpi.spark} color={accent} width={84} height={30} className="h-[30px] w-[84px]" />}
       </div>
     </motion.div>
   );

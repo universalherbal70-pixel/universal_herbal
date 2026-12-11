@@ -200,6 +200,14 @@ model SalesForecastTarget {
   @@map("sales_forecast_targets")
 }
 
+model ProductCategorySetting {
+  id       String  @id
+  label    String?
+  archived Boolean @default(false)
+
+  @@map("product_category_settings")
+}
+
 model Product {
   id            String   @id @default(cuid())
   sku           String   @unique
@@ -337,6 +345,11 @@ model Vendor {
   email       String?
   phone       String?
   address     String?
+  gstin       String?
+  paymentTerms String?
+  leadTimeDays Int?
+  active      Boolean  @default(true)
+  notes       String?
   createdAt   DateTime @default(now())
 
   @@index([name])
@@ -349,6 +362,7 @@ model PurchaseOrder {
   supplier    String
   status      String              @default("draft")
   expectedOn  String?
+  details     Json?
   notes       String?
   total       Int
   createdAt   DateTime            @default(now())
@@ -356,9 +370,32 @@ model PurchaseOrder {
   approvedAt  DateTime?
   approvedBy  String?
   financeDocument FinanceDocument?
+  goodsReceipts GoodsReceipt[]
+  sourceQuotationId String? @unique
+  sourceQuotation   PurchasingRecord? @relation(fields: [sourceQuotationId], references: [id], onDelete: Restrict)
+  quotedAmountCents Int?
 
   @@index([createdAt])
   @@map("purchase_orders")
+}
+
+model GoodsReceipt {
+  id             String        @id @default(cuid())
+  orderId        String
+  order          PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  transporter    String
+  receiptNumber  String
+  receivedOn     String
+  vehicleNumber  String?
+  notes          String?
+  recordedBy     String
+  lines          Json
+  photo          Bytes
+  photoMime      String
+  createdAt      DateTime      @default(now())
+
+  @@index([orderId, createdAt])
+  @@map("goods_receipts")
 }
 
 model PurchaseOrderItem {
@@ -370,10 +407,48 @@ model PurchaseOrderItem {
   quantity   Int
   unitCost   Int
   receivedQuantity Int @default(0)
+  description String?
   order      PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
   @@map("purchase_order_items")
+}
+
+model WarehouseTransfer {
+  id           String   @id @default(cuid())
+  productId    String
+  productName  String
+  sku          String
+  origin       String
+  destination  String
+  quantity     Int
+  reference    String
+  createdBy    String
+  createdAt    DateTime @default(now())
+  voidedAt     DateTime?
+
+  @@index([createdAt])
+  @@map("warehouse_transfers")
+}
+
+model WarehouseDirectorySetting {
+  scope    String
+  name     String
+  label    String
+  archived Boolean @default(false)
+
+  @@id([scope, name])
+  @@map("warehouse_directory_settings")
+}
+
+model WarehouseCondition {
+  location    String   @id
+  requirement String
+  notes       String?
+  updatedBy   String
+  updatedAt   DateTime @updatedAt
+
+  @@map("warehouse_conditions")
 }
 
 model InventoryMovement {
@@ -386,6 +461,7 @@ model InventoryMovement {
   createdById String?
   createdBy  String
   createdAt  DateTime @default(now())
+  voidedAt   DateTime?
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   user    User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
@@ -897,6 +973,9 @@ model PurchasingRecord {
   subject       String
   supplier      String?
   sourceId      String?
+  source        PurchasingRecord? @relation("PurchasingRecordSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  followUps     PurchasingRecord[] @relation("PurchasingRecordSource")
+  purchaseOrder PurchaseOrder?
   sourceNumber  Int?
   reference     String?
   dueOn         String?
@@ -908,7 +987,44 @@ model PurchasingRecord {
   createdAt     DateTime @default(now())
 
   @@index([kind, createdAt])
+  @@index([sourceId])
   @@map("purchasing_records")
+}
+
+model QualityRecord {
+  id               String   @id @default(cuid())
+  number           Int      @unique @default(autoincrement())
+  kind             String
+  productId        String
+  productName      String
+  sku              String
+  subject          String
+  status           String
+  checkedOn        String
+  batch            String?
+  reference        String?
+  notes            String?
+  correctiveAction String?
+  recordedBy       String
+  updatedAt        DateTime @updatedAt
+
+  @@index([kind, checkedOn])
+  @@map("quality_records")
+}
+
+model BatchLot {
+  id          String    @id @default(cuid())
+  productId   String
+  productName String
+  sku         String
+  batchNumber String
+  expiresOn   String?
+  retestOn    String?
+  notes       String?
+  archivedAt  DateTime?
+
+  @@unique([productId, batchNumber])
+  @@map("batch_lots")
 }
 
 model AutomationWorkflow {

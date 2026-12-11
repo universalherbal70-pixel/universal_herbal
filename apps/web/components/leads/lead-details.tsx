@@ -1,20 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { currency, formatDate, leadStageLabels } from "@herbal/shared";
 import type { Lead } from "@herbal/types";
 import { RecordDocumentTabs } from "@/components/documents/record-document-tabs";
 import { PageHeader } from "@/components/ui/page-header";
-import { getDeal, getLead } from "@/lib/api";
+import { getDeal, getLead, updateDealValue } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { leadSourceLabels } from "@/lib/lead-sources";
 import { dealTypeLabels } from "@/lib/deals";
+import { LeadStockDetails } from "@/components/leads/lead-stock-details";
 
 export function LeadDetails({ id, dealView = false }: { id: string; dealView?: boolean }) {
-  const { state, user } = useCrm();
+  const { state, user, reloadWorkspace } = useCrm();
   const [lead, setLead] = useState<Lead>();
   const [error, setError] = useState("");
+  const [editingValue, setEditingValue] = useState(false);
+  const [savingValue, setSavingValue] = useState(false);
+  const [valueError, setValueError] = useState("");
+  const saving = useRef(false);
+
+  async function saveValue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving.current) return;
+    const fields = new FormData(event.currentTarget);
+    const probability = String(fields.get("probability") ?? "");
+    saving.current = true;
+    setSavingValue(true);
+    setValueError("");
+    try {
+      const updated = await updateDealValue(id, Number(fields.get("value")), probability === "" ? null : Number(probability));
+      setLead(updated);
+      setEditingValue(false);
+      void reloadWorkspace();
+    } catch (caught) {
+      setValueError(caught instanceof Error ? caught.message : "Could not save the deal value.");
+    } finally {
+      saving.current = false;
+      setSavingValue(false);
+    }
+  }
 
   useEffect(() => {
     let current = true;
@@ -60,13 +86,13 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
   ] as const;
   const dealFields = [
     ["Deal owner", owner ?? (lead.ownerId ? "Owner unavailable" : "Unassigned")],
-    ["Amount", currency(lead.value)],
+    [lead.stage === "won" || lead.stage === "lost" ? "Deal value" : "Open pipeline value", currency(lead.value)],
     ["Account name", lead.company],
     ["Closing date", formatDate(lead.expectedCloseAt)],
     ["Stage", leadStageLabels[lead.stage]],
     ["Probability", lead.probability == null ? "Probability missing" : `${lead.probability}%`],
     ["Type", deal?.type ? dealTypeLabels[deal.type] : undefined],
-    ["Expected revenue", lead.probability == null ? "?" : currency(lead.value * lead.probability / 100)],
+    ["Weighted forecast value", lead.stage === "won" ? currency(lead.value) : lead.stage === "lost" ? currency(0) : lead.probability == null ? "Probability missing" : currency(lead.value * lead.probability / 100)],
     ["Next step", deal?.nextStep],
     ["Campaign source", deal?.campaignSource],
     ["Lead source", leadSourceLabels[lead.source]],
@@ -82,7 +108,27 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
       />
       <RecordDocumentTabs activityKind={dealView ? "deal" : "lead"} record={{ kind: "deal", id: lead.id, name: showDeal ? lead.name : lead.company?.trim() || lead.name }}>
         <section className="card p-5 sm:p-6">
-          <h2 className="section-title">{showDeal ? "Deal information" : "Lead information"}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="section-title">{showDeal ? "Deal information" : "Lead information"}</h2>
+            {dealView && !editingValue && <button type="button" className="btn-secondary" onClick={() => setEditingValue(true)}>Edit deal value</button>}
+          </div>
+          {dealView && editingValue && (
+            <form onSubmit={saveValue} className="mt-3 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm text-muted">Deal value (INR)
+                  <input className="input mt-1 w-full" name="value" type="number" min={0} max={2147483647} step={1} required defaultValue={lead.value} disabled={savingValue} />
+                </label>
+                <label className="text-sm text-muted">Win probability (%)
+                  <input className="input mt-1 w-full" name="probability" type="number" min={0} max={100} step={1} defaultValue={lead.probability ?? ""} disabled={savingValue} />
+                </label>
+              </div>
+              {valueError && <p role="alert" className="text-sm text-clay">{valueError}</p>}
+              <div className="flex gap-2">
+                <button type="submit" className="btn-primary" disabled={savingValue}>{savingValue ? "Saving…" : "Save deal value"}</button>
+                <button type="button" className="btn-secondary" disabled={savingValue} onClick={() => { setValueError(""); setEditingValue(false); }}>Cancel</button>
+              </div>
+            </form>
+          )}
           <dl className="mt-3 grid gap-x-6 md:grid-cols-2">
             {(showDeal ? dealFields : fields).map(([label, value]) => (
               <div key={label} className="grid grid-cols-2 gap-3 border-b border-line/70 py-3 text-sm">
@@ -92,6 +138,7 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
             ))}
           </dl>
         </section>
+        {!showDeal && details?.requestedItem && <LeadStockDetails leadId={lead.id} requestedItem={details.requestedItem} quantity={details.requestedQuantity} />}
         {!showDeal ? <section className="card p-5">
           <h2 className="section-title">Address information</h2>
           <p className="mt-3 break-words text-sm text-ink-soft">{addressLine || "No address entered."}</p>

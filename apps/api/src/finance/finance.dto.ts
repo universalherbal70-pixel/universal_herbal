@@ -77,6 +77,40 @@ export class RecordFinanceReceiptDto {
   lines!: ReceivedLineDto[];
 }
 
+export class GoodsReceiptDetailsDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(160)
+  transporter!: string;
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(100)
+  receiptNumber!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  receivedOn!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  vehicleNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+export class GoodsReceiptDto extends GoodsReceiptDetailsDto implements RecordFinanceReceiptDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => ReceivedLineDto)
+  lines!: ReceivedLineDto[];
+}
+
 export class RecordFinanceCreditDto {
   @IsInt()
   @Min(1)

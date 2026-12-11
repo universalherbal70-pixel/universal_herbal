@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, Patch, Post, Res, StreamableFile, UploadedFiles, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Res, StreamableFile, UploadedFiles, UseInterceptors } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
 import { Prisma } from "@prisma/client";
 import { plainToInstance } from "class-transformer";
@@ -37,7 +37,7 @@ export class ProductReturnsController {
       this.prisma.financeDocument.findMany({
         where: { status: "open" }, select: { id: true, number: true, party: true, kind: true }, orderBy: { createdAt: "desc" },
       }),
-      this.prisma.vendor.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+      this.prisma.vendor.findMany({ where: { active: true }, select: { name: true }, orderBy: { name: "asc" } }),
     ]);
     return {
       documents: [
@@ -107,7 +107,8 @@ export class ProductReturnsController {
   }
 
   @Patch(":id/status")
-  async updateStatus(@Param("id") id: string, @Body() dto: ProductReturnStatusDto) {
+  async updateStatus(@Param("id") id: string, @Body() dto: ProductReturnStatusDto, @CurrentUser() user: SessionUser) {
+    if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
     const record = await this.prisma.productReturn.findUnique({ where: { id }, select: { kind: true } });
     if (!record) throw new NotFoundException("Return not found.");
     const kind = record.kind as ProductReturnKind;
@@ -116,6 +117,14 @@ export class ProductReturnsController {
       throw new BadRequestException("Choose stock and credit statuses for this return type.");
     }
     return this.prisma.productReturn.update({ where: { id }, data: dto, include: details });
+  }
+
+  @Delete(":id")
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+    const result = await this.prisma.productReturn.deleteMany({ where: { id, creditStatus: "Pending" } });
+    if (!result.count) throw new ConflictException("Only returns with pending credit can be deleted.");
+    return { id };
   }
 
   @Get(":id/attachments/:attachmentId")

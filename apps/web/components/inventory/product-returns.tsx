@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Download, Plus, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, ArrowRight, Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { warehouseLocations } from "@herbal/config";
 import { formatDate } from "@herbal/shared";
 import {
@@ -18,7 +19,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { createProductReturn, getProductReturnOptions, listProductReturns, productReturnAttachmentUrl, updateProductReturnStatus } from "@/lib/api";
+import { createProductReturn, deleteProductReturn, getProductReturnOptions, listProductReturns, productReturnAttachmentUrl, updateProductReturnStatus } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 
 const tabs = [{ id: "customer", label: "Customer Returns" }, { id: "supplier", label: "Supplier Returns" }];
@@ -27,7 +28,7 @@ const date = (value: string) => formatDate(`${value}T00:00:00`);
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "The request could not be completed.";
 const maxUploadBytes = 10 * 1024 * 1024;
 
-export function ProductReturns({ supplierOnly = false }: { supplierOnly?: boolean }) {
+export function ProductReturns({ supplierOnly = false, embedded = false }: { supplierOnly?: boolean; embedded?: boolean }) {
   const { state } = useCrm();
   const { toast } = useToast();
   const [kind, setKind] = useState<ProductReturnKind>(supplierOnly ? "supplier" : "customer");
@@ -49,9 +50,32 @@ export function ProductReturns({ supplierOnly = false }: { supplierOnly?: boolea
     return () => controller.abort();
   }, [attempt]);
 
+  const returnForm = creating && <ReturnForm initialKind={kind} supplierOnly={supplierOnly} embedded={embedded} products={state.products} customers={state.customers.map((customer) => customer.company || customer.name)}
+    onClose={() => setCreating(false)} onSaved={(record) => {
+      const updated = [record, ...(records ?? []).filter((item) => item.id !== record.id)]
+        .sort((a, b) => b.returnedOn.localeCompare(a.returnedOn) || b.number - a.number);
+      setRecords(updated);
+      setKind(record.kind);
+      setCreating(false);
+      if (supplierOnly) {
+        const index = updated.filter((item) => item.kind === "supplier").findIndex(({ id }) => id === record.id);
+        const pageSize = pagination.pageSize;
+        pagination.onPageChange(Math.floor(index / pageSize) + 1);
+      } else {
+        setViewing(record.id);
+      }
+      toast({ title: `${number(record)} created` });
+    }} />;
+
+  if (supplierOnly && returnForm) return returnForm;
+
   return <div className="space-y-5">
     <PageHeader eyebrow={supplierOnly ? "ERP / Purchasing" : "Inventory / Adjustments & Returns"} title={supplierOnly ? "Purchase Returns" : "Product Returns"}
-      actions={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus className="size-4" /> New return</button>} />
+      titleAs={embedded ? "h2" : "h1"}
+      description={supplierOnly ? "Record goods sent back to suppliers and track stock and credit statuses." : undefined}
+      actions={<button type="button" className="btn-primary" disabled={supplierOnly && !records} onClick={() => setCreating(true)}>
+        <Plus className="size-4" /> {supplierOnly ? "Create Purchase Return" : "New return"}
+      </button>} />
     {!supplierOnly && <Tabs items={tabs.map((tab) => ({ ...tab, count: records?.filter((record) => record.kind === tab.id).length }))}
       value={kind} onChange={(value) => setKind(value as ProductReturnKind)} layoutId="product-return-type" className="w-fit max-w-full" />}
     <section className="card overflow-hidden" aria-label={kind === "customer" ? "Customer returns" : "Supplier returns"}>
@@ -61,47 +85,54 @@ export function ProductReturns({ supplierOnly = false }: { supplierOnly?: boolea
       </div> : !records ? <p className="p-4 text-sm text-muted" role="status">Loading returns...</p> : matching.length ? <>
         <div className="overflow-x-auto">
           <table className="data-table min-w-[860px]">
-            <thead><tr>{["Return No.", "Date", "Customer / Vendor", "Linked Document", "Stock Status", "Credit Status", "Action"].map((title) =>
+            <thead><tr>{["Return No.", "Date", supplierOnly ? "Supplier" : "Customer / Vendor", "Linked Document", ...(supplierOnly ? ["Returned items", "Warehouse"] : []), "Stock Status", "Credit Status", "Action"].map((title) =>
               <th scope="col" key={title}>{title}</th>)}</tr></thead>
             <tbody>{pagination.items.map((record) => <tr className="hover:bg-paper" key={record.id}>
-              <td className="whitespace-nowrap font-semibold text-ink">{number(record)}</td>
+              <td className="whitespace-nowrap font-semibold text-ink">{supplierOnly
+                ? <button type="button" className="text-forest hover:underline" onClick={() => setViewing(record.id)}>{number(record)}</button>
+                : number(record)}</td>
               <td className="whitespace-nowrap">{date(record.returnedOn)}</td>
               <td>{record.party}</td>
               <td>
                 <span className="block font-medium text-ink">{record.originalDocument}</span>
                 {record.linkedDocumentLabel && <span className="block text-xs text-muted">{record.linkedDocumentLabel}</span>}
               </td>
+              {supplierOnly && <>
+                <td>
+                  <span className="block max-w-52 truncate" title={record.lines.map((line) => line.productName).join(", ")}>
+                    {record.lines[0]?.productName ?? "—"}{record.lines.length > 1 && ` +${record.lines.length - 1}`}
+                  </span>
+                  <span className="text-xs text-muted">{record.lines.reduce((total, line) => total + line.quantity, 0)} units</span>
+                </td>
+                <td>{record.warehouse}</td>
+              </>}
               <td><span className="chip bg-paper text-ink">{record.stockStatus}</span></td>
               <td><span className={`chip ${record.creditStatus === "Pending" ? "bg-amber-50 text-amber-800" : "bg-mint text-forest"}`}>{record.creditStatus}</span></td>
-              <td><button type="button" className="btn-secondary" aria-label={`View ${number(record)}`} onClick={() => setViewing(record.id)}>View <ArrowRight className="size-3.5" /></button></td>
+              <td><div className="flex items-center gap-2">
+                <button type="button" className="btn-secondary" aria-label={`View ${number(record)}`} onClick={() => setViewing(record.id)}>View <ArrowRight className="size-3.5" /></button>
+                <ReturnAdminActions record={record}
+                  onSaved={(updated) => setRecords((items) => items?.map((item) => item.id === updated.id ? updated : item))}
+                  onDeleted={() => setRecords((items) => items?.filter(({ id }) => id !== record.id))} />
+              </div></td>
             </tr>)}</tbody>
           </table>
         </div>
-        <Pagination label="Product return pages" {...pagination} />
+        <Pagination label={supplierOnly ? "Purchase return pages" : "Product return pages"} {...pagination}
+          summary={supplierOnly ? `Showing ${pagination.start}–${pagination.end} of ${pagination.total} purchase returns` : undefined} />
       </> : <div className="p-5"><EmptyState title={kind === "customer" ? "No customer returns yet" : "No supplier returns yet"} /></div>}
     </section>
-    {creating && <ReturnForm initialKind={kind} supplierOnly={supplierOnly} products={state.products} customers={state.customers.map((customer) => customer.company || customer.name)}
-      onClose={() => setCreating(false)} onSaved={(record) => {
-        setRecords((items) => [record, ...(items ?? []).filter((item) => item.id !== record.id)]
-          .sort((a, b) => b.returnedOn.localeCompare(a.returnedOn) || b.number - a.number));
-        setKind(record.kind);
-        setCreating(false);
-        setViewing(record.id);
-        toast({ title: `${number(record)} created` });
-      }} />}
-    {selected && <ReturnDetails key={selected.id} record={selected} onClose={() => setViewing(undefined)} onSaved={(record) => {
-      setRecords((items) => items?.map((item) => item.id === record.id ? record : item));
-      toast({ title: "Return statuses updated" });
-    }} />}
+    {returnForm}
+    {selected && <ReturnDetails key={selected.id} record={selected} onClose={() => setViewing(undefined)} />}
   </div>;
 }
 
 type DraftLine = { id: number; productId: string; batch: string; quantity: string };
 const blankLine = (id: number): DraftLine => ({ id, productId: "", batch: "", quantity: "1" });
 
-function ReturnForm({ initialKind, supplierOnly, products, customers, onClose, onSaved }: {
+function ReturnForm({ initialKind, supplierOnly, embedded, products, customers, onClose, onSaved }: {
   initialKind: ProductReturnKind;
   supplierOnly: boolean;
+  embedded: boolean;
   products: Product[];
   customers: string[];
   onClose: () => void;
@@ -161,14 +192,13 @@ function ReturnForm({ initialKind, supplierOnly, products, customers, onClose, o
     }
   }
 
-  return <Modal open title="New product return" size="lg" onClose={() => { if (!busy) onClose(); }}>
-    <form onSubmit={submit} className="space-y-5">
+  const form = <form onSubmit={submit} className="space-y-5">
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs font-semibold">Return type
-          <select className="select" value={kind} disabled={supplierOnly} onChange={(event) => setKind(event.target.value as ProductReturnKind)}>
+        {!supplierOnly && <label className="grid gap-1 text-xs font-semibold">Return type
+          <select className="select" value={kind} onChange={(event) => setKind(event.target.value as ProductReturnKind)}>
             <option value="customer">Customer return</option><option value="supplier">Supplier return</option>
           </select>
-        </label>
+        </label>}
         <label className="grid gap-1 text-xs font-semibold">Return date
           <input className="input" name="returnedOn" type="date" required
             defaultValue={new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Kolkata" }).format(new Date())} />
@@ -232,14 +262,75 @@ function ReturnForm({ initialKind, supplierOnly, products, customers, onClose, o
       </fieldset>
       {error && <p role="alert" className="text-sm text-clay">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Save return"}</button>
+        {!supplierOnly && <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>}
+        <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : supplierOnly ? "Create Purchase Return" : "Save return"}</button>
       </div>
-    </form>
+    </form>;
+
+  if (supplierOnly) return <div className="space-y-4">
+    <div className="flex items-start gap-3">
+      <button type="button" className="icon-btn mt-0.5 shrink-0" aria-label="Back to Purchase Returns" onClick={onClose} disabled={busy}>
+        <ArrowLeft aria-hidden="true" className="size-4" />
+      </button>
+      <PageHeader eyebrow="ERP / Purchasing" title="Create Purchase Return" titleAs={embedded ? "h2" : "h1"} />
+    </div>
+    <section className="card p-5 sm:p-6" aria-label="Purchase return details">{form}</section>
+  </div>;
+
+  return <Modal open title="New product return" size="lg" onClose={() => { if (!busy) onClose(); }}>
+    {form}
   </Modal>;
 }
 
-function ReturnDetails({ record, onClose, onSaved }: { record: ProductReturn; onClose: () => void; onSaved: (record: ProductReturn) => void }) {
+export function ReturnAdminActions({ record, onSaved, onDeleted }: {
+  record: ProductReturn; onSaved: (record: ProductReturn) => void; onDeleted: () => void;
+}) {
+  const { user } = useCrm();
+  const { toast } = useToast();
+  const [action, setAction] = useState<"edit" | "delete">();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const deleting = useRef(false);
+  if (user?.role !== "admin") return null;
+
+  async function remove() {
+    if (deleting.current) return;
+    deleting.current = true;
+    setPending(true);
+    setError("");
+    try {
+      await deleteProductReturn(record.id);
+      setAction(undefined);
+      onDeleted();
+      toast({ title: `${number(record)} deleted` });
+    } catch (cause) { setError(errorText(cause)); }
+    finally { deleting.current = false; setPending(false); }
+  }
+
+  return <div className="flex items-center gap-1">
+    <button type="button" className="icon-btn size-8" aria-label={`Edit ${number(record)}`} title="Edit return statuses" onClick={() => setAction("edit")}>
+      <Pencil aria-hidden="true" className="size-3.5" />
+    </button>
+    <button type="button" className="icon-btn size-8 text-clay" aria-label={`Delete ${number(record)}`}
+      title={record.creditStatus === "Pending" ? "Delete return" : "Only returns with pending credit can be deleted"}
+      disabled={record.creditStatus !== "Pending"} onClick={() => { setError(""); setAction("delete"); }}>
+      <Trash2 aria-hidden="true" className="size-3.5" />
+    </button>
+    {action === "edit" && createPortal(<ReturnDetails record={record} onClose={() => setAction(undefined)} onSaved={(updated) => {
+      setAction(undefined);
+      onSaved(updated);
+      toast({ title: "Return statuses updated" });
+    }} />, document.body)}
+    {action === "delete" && createPortal(<Modal open size="sm" title={`Delete ${number(record)}?`} onClose={() => { if (!pending) setAction(undefined); }}
+      footer={<><button type="button" className="btn-secondary" disabled={pending} onClick={() => setAction(undefined)}>Cancel</button>
+        <button type="button" className="btn-secondary text-clay" disabled={pending} onClick={() => void remove()}>{pending ? "Deleting..." : "Delete return"}</button></>}>
+      <p className="text-sm text-muted">This removes the return record and its attachments.</p>
+      {error && <p role="alert" className="mt-2 text-sm text-clay">{error}</p>}
+    </Modal>, document.body)}
+  </div>;
+}
+
+function ReturnDetails({ record, onClose, onSaved }: { record: ProductReturn; onClose: () => void; onSaved?: (record: ProductReturn) => void }) {
   const [stockStatus, setStock] = useState(record.stockStatus);
   const [creditStatus, setCredit] = useState(record.creditStatus);
   const [busy, setBusy] = useState(false);
@@ -247,7 +338,7 @@ function ReturnDetails({ record, onClose, onSaved }: { record: ProductReturn; on
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !onSaved) return;
     setBusy(true);
     setError("");
     try { onSaved(await updateProductReturnStatus(record.id, { stockStatus, creditStatus })); }
@@ -278,7 +369,7 @@ function ReturnDetails({ record, onClose, onSaved }: { record: ProductReturn; on
           <Download className="size-4 shrink-0" /> {file.name}
         </a>)}
       </section>}
-      <form onSubmit={submit} className="space-y-3 border-t border-line pt-4">
+      {onSaved ? <form onSubmit={submit} className="space-y-3 border-t border-line pt-4">
         <fieldset className="grid gap-3 sm:grid-cols-2" disabled={busy}>
           <label className="grid gap-1 text-xs font-semibold">Stock status
             <select className="select" value={stockStatus} onChange={(event) => setStock(event.target.value)}>
@@ -294,7 +385,7 @@ function ReturnDetails({ record, onClose, onSaved }: { record: ProductReturn; on
         {error && <p role="alert" className="text-sm text-clay">{error}</p>}
         <div className="flex justify-end"><button className="btn-primary" type="submit"
           disabled={busy || (stockStatus === record.stockStatus && creditStatus === record.creditStatus)}>Save statuses</button></div>
-      </form>
+      </form> : <p className="text-sm text-muted">{record.stockStatus} · Credit {record.creditStatus}</p>}
     </div>
   </Modal>;
 }

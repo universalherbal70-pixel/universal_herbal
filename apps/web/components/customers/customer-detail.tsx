@@ -321,7 +321,7 @@ export function CustomerDetail({ id }: { id: string }) {
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="section-title">All orders</h2>
-            <Link href={{ pathname: "/orders", query: { new: "1", customerId: customer.id } }} className="btn-secondary text-[11px]">
+            <Link href={{ pathname: "/orders", query: { new: "1", customerId: customer.id } }} className="btn-primary text-[11px]">
               <Plus className="size-3.5" /> New order
             </Link>
           </div>

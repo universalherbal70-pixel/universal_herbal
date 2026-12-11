@@ -1,8 +1,11 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
-import { purchasingRecordKinds, purchasingStatuses, type PurchasingRecordKind, type SessionUser } from "@herbal/types";
+import { nextPurchaseRequestStatus, purchasingRecordKinds, purchasingStatuses, type PurchasingRecordKind, type SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
+
+const includePurchaseOrder = { purchaseOrder: { select: { id: true, number: true } } };
 
 class PurchasingRecordDto {
   @IsIn(purchasingRecordKinds)
@@ -54,14 +57,33 @@ export class PurchasingRecordsController {
 
   @Get()
   list() {
-    return this.prisma.purchasingRecord.findMany({ orderBy: { number: "desc" } });
+    return this.prisma.purchasingRecord.findMany({ include: includePurchaseOrder, orderBy: { number: "desc" } });
   }
 
   @Post()
   async create(@Body() dto: PurchasingRecordDto, @CurrentUser() user: SessionUser) {
     this.authorize(user, dto.kind);
+    if (dto.kind === "requests" && dto.status !== "Draft") {
+      throw new BadRequestException("New purchase requests must start as Draft.");
+    }
+    const data = await this.recordData(dto);
+    if (dto.kind === "rfq" && data.sourceId) {
+      const sourceId = data.sourceId;
+      return this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.purchasingRecord.updateMany({
+          where: { id: sourceId, kind: "requests", status: "Approved" },
+          data: { status: "Converted to RFQ / PO" },
+        });
+        if (!count) throw new ConflictException("Only approved purchase requests can be converted to an RFQ.");
+        return tx.purchasingRecord.create({
+          data: { ...data, createdBy: user.id, createdByName: user.name },
+          include: includePurchaseOrder,
+        });
+      });
+    }
     return this.prisma.purchasingRecord.create({
-      data: { ...await this.recordData(dto), createdBy: user.id, createdByName: user.name },
+      data: { ...data, createdBy: user.id, createdByName: user.name },
+      include: includePurchaseOrder,
     });
   }
 
@@ -71,7 +93,44 @@ export class PurchasingRecordsController {
     if (!existing) throw new NotFoundException("Purchasing record not found.");
     if (dto.kind !== existing.kind) throw new BadRequestException("The purchasing record type cannot change.");
     this.authorize(user, dto.kind, existing.createdBy);
-    return this.prisma.purchasingRecord.update({ where: { id }, data: await this.recordData(dto) });
+    if (dto.kind === "requests" && dto.status !== existing.status &&
+      dto.status !== nextPurchaseRequestStatus(existing.status, user.role === "admin")) {
+      throw new BadRequestException("Choose the next allowed purchase request status.");
+    }
+    if (dto.kind === "rfq" && (dto.sourceId || null) !== existing.sourceId) {
+      throw new BadRequestException("The source purchase request is set when the RFQ is created.");
+    }
+    const data = await this.recordData(dto, existing.status);
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.purchasingRecord.updateMany({ where: { id, status: existing.status }, data });
+      if (!count) throw new ConflictException("This record changed. Refresh and try again.");
+      return tx.purchasingRecord.findUniqueOrThrow({ where: { id }, include: includePurchaseOrder });
+    });
+  }
+
+  @Delete(":id")
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const record = await tx.purchasingRecord.findUnique({ where: { id } });
+        if (!record) throw new NotFoundException("Purchasing record not found.");
+        await tx.purchasingRecord.delete({ where: { id } });
+        if (record.kind === "rfq" && record.sourceId) {
+          const remaining = await tx.purchasingRecord.count({ where: { kind: "rfq", sourceId: record.sourceId } });
+          if (!remaining) await tx.purchasingRecord.updateMany({
+            where: { id: record.sourceId, status: "Converted to RFQ / PO" },
+            data: { status: "Approved" },
+          });
+        }
+        return { id };
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new ConflictException("Remove the linked purchase order, RFQ, or supplier quotation before deleting this record.");
+      }
+      throw error;
+    }
   }
 
   private authorize(user: SessionUser, kind: PurchasingRecordKind, owner = user.id) {
@@ -79,8 +138,9 @@ export class PurchasingRecordsController {
     throw new ForbiddenException("Administrator access is required.");
   }
 
-  private async recordData(dto: PurchasingRecordDto) {
-    if (!purchasingStatuses[dto.kind].some((status) => status === dto.status)) {
+  private async recordData(dto: PurchasingRecordDto, previousStatus?: string) {
+    const legacyClosed = dto.kind === "requests" && dto.status === "Closed" && previousStatus === "Closed";
+    if (!legacyClosed && !purchasingStatuses[dto.kind].some((status) => status === dto.status)) {
       throw new BadRequestException("Choose a status for this purchasing record.");
     }
     const sourceKind = dto.kind === "rfq" ? "requests" : dto.kind === "supplier-quotations" ? "rfq" : null;

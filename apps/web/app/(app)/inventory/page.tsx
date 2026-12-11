@@ -8,14 +8,22 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ArrowLeftRight,
   Boxes,
+  CircleDollarSign,
+  ClipboardList,
+  LockKeyhole,
   PackagePlus,
   Search,
+  ShieldAlert,
+  SlidersHorizontal,
   Warehouse as WarehouseIcon,
 } from "lucide-react";
 import { isChemicalCategory, type StockHealth, type StockItem } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
-import { warehouseLocations } from "@herbal/config";
+import { inventoryStockSections, warehouseLocations } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import { listStockLevels } from "@/lib/api";
 import { PageHeader } from "@/components/ui/page-header";
@@ -24,20 +32,70 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RestockModal } from "@/components/inventory/restock-modal";
 import { StockActions } from "@/components/inventory/stock-actions";
+import { MovementActions } from "@/components/inventory/movement-actions";
+import { LeadStockNotifications } from "@/components/inventory/lead-stock-notifications";
+import { InventoryStockSection, type StockSection } from "@/components/inventory/inventory-stock-section";
+import { ProductReturns } from "@/components/inventory/product-returns";
 import { cn } from "@/lib/utils";
 import { warehouseLocation } from "@/lib/warehouses";
 
 export default function InventoryPage() {
-  return <Suspense fallback={<PageHeader eyebrow="Stockroom" title="Inventory" />}><InventoryFilters /></Suspense>;
+  return <Suspense fallback={<PageHeader eyebrow="ERP" title="Inventory" />}><InventoryDashboard /></Suspense>;
 }
 
-function InventoryFilters() {
+const stockSectionIcons = {
+  "stock-in": ArrowDownToLine,
+  "stock-out": ArrowUpFromLine,
+  "reserved-stock": LockKeyhole,
+  "quarantine-stock": ShieldAlert,
+  "stock-adjustments": SlidersHorizontal,
+  "low-stock-alerts": AlertTriangle,
+  "stock-valuation": CircleDollarSign,
+  "stock-movements": ArrowLeftRight,
+} satisfies Record<StockSection, typeof Boxes>;
+
+const inventorySections = [
+  { id: "overview", label: "Stock Overview", icon: Boxes },
+  ...(Object.keys(inventoryStockSections) as StockSection[]).map((id) => ({
+    id, label: inventoryStockSections[id], icon: stockSectionIcons[id],
+  })),
+  { id: "adjustments-returns", label: "Adjustments & Returns", icon: ClipboardList },
+] as const;
+
+function InventoryDashboard() {
   const params = useSearchParams();
+  const active = inventorySections.find(({ id }) => id === params.get("section")) ?? inventorySections[0];
   const initialFilter = params.get("stock") === "attention" ? "attention" : "all";
   const initialSearch = params.get("search") ?? "";
   const initialWarehouse = params.get("warehouse") || "all";
-  return <InventoryContent key={`${initialFilter}:${initialSearch}:${initialWarehouse}`}
-    initialFilter={initialFilter} initialSearch={initialSearch} initialWarehouse={initialWarehouse} />;
+
+  return <div className="min-w-0 space-y-5">
+    <section className="chemical-catalogue-hero space-y-5 rounded-[26px] border border-line px-4 py-5 shadow-card sm:px-6">
+      <PageHeader eyebrow="ERP" title="Inventory" />
+      <nav aria-label="Inventory dashboard sections" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+        {inventorySections.map(({ id, label, icon: Icon }) => {
+          const selected = id === active.id;
+          const query = new URLSearchParams(params.toString());
+          if (id === "overview") query.delete("section");
+          else query.set("section", id);
+          const search = query.toString();
+          return <Link key={id} href={search ? `/inventory?${search}` : "/inventory"} scroll={false}
+            aria-current={selected ? "page" : undefined}
+            className={cn("flex min-h-14 min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition sm:px-3",
+              selected ? "border-forest bg-forest text-white shadow-sm" : "border-line bg-surface/90 text-ink-soft hover:border-emerald/40 hover:bg-mint/60")}>
+            <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", selected ? "bg-white/15" : "bg-mint text-forest")}>
+              <Icon aria-hidden="true" className="size-4" />
+            </span>
+            {label}
+          </Link>;
+        })}
+      </nav>
+    </section>
+    {active.id === "overview" ? <InventoryContent key={JSON.stringify([initialFilter, initialSearch, initialWarehouse])}
+      initialFilter={initialFilter} initialSearch={initialSearch} initialWarehouse={initialWarehouse} />
+      : active.id === "adjustments-returns" ? <ProductReturns embedded />
+      : <InventoryStockSection key={active.id} section={active.id} />}
+  </div>;
 }
 
 function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
@@ -82,7 +140,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
     const productsById = new Map(products.map((product) => [product.id, product]));
     return (stockItems ?? []).flatMap((item) => {
       const product = productsById.get(item.productId);
-      return product
+      return product && product.status !== "archived"
         ? [{
           ...product,
           stock: item.onHand,
@@ -96,11 +154,11 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
   }, [products, stockItems]);
 
   const assignedLocations = new Set(rows.map((row) => warehouseLocation(row.warehouse)).filter(Boolean));
-  const warehouses = [...new Set([...warehouseLocations, ...assignedLocations])];
+  const warehouses = [...new Set([...warehouseLocations, ...assignedLocations, ...(initialWarehouse === "all" ? [] : [initialWarehouse])])];
   const scopedRows = useMemo(
     () => rows.filter((row) =>
       (warehouse === "all" || warehouseLocation(row.warehouse) === warehouse) &&
-      (catalogue === "all" || (catalogue === "chemical") === isChemicalCategory(row.category)),
+      (catalogue === "all" || isChemicalCategory(row.category)),
     ),
     [rows, warehouse, catalogue],
   );
@@ -143,7 +201,8 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Stockroom"
-        title="Inventory"
+        title="Stock Overview"
+        titleAs="h2"
         description="Track inventory and replenish low stock."
         actions={isAdmin ? (
             <button type="button" disabled={scopedRows.length === 0} onClick={() => openRestock(undefined)} className="btn-primary">
@@ -152,6 +211,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
         ) : null}
       />
 
+      <LeadStockNotifications />
       <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {[
           { label: "Available units", value: units(stats.units), hint: `${scopedRows.length} SKUs`, icon: <Boxes className="size-4" />, accent: "#2f7a54" },
@@ -222,7 +282,6 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
           <select aria-label="Catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select h-10 min-w-0 py-0 text-xs">
             <option value="all">All items</option>
             <option value="chemical">Chemical samples</option>
-            <option value="legacy">Legacy catalogue</option>
           </select>
           <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select h-10 min-w-0 py-0 text-xs">
             <option value="all">All warehouses</option>
@@ -247,8 +306,28 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
               />
             ) : <EmptyState title="Nothing matches that view" description="Try another warehouse, stock filter, or search term." />}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
+        ) : <>
+          <ul className="grid gap-3 p-3 sm:grid-cols-2 lg:hidden">
+            {pagination.items.map((row) => <li key={row.id} className="min-w-0 space-y-3 rounded-xl border border-line bg-surface p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link href={{ pathname: "/products", query: { search: row.sku } }} className="break-words text-sm font-bold text-forest hover:underline">{row.name}</Link>
+                  <p className="break-words text-xs text-muted">{row.sku} · {row.warehouse}</p>
+                </div>
+                <StatusBadge kind="stock" value={row.health} />
+              </div>
+              <dl className="grid grid-cols-3 gap-2 text-xs">
+                <div><dt className="text-muted">Available</dt><dd className="font-semibold tabular-nums">{units(row.stock)}</dd></div>
+                <div><dt className="text-muted">Reserved</dt><dd className="font-semibold tabular-nums">{units(row.reserved)}</dd></div>
+                <div><dt className="text-muted">Reorder at</dt><dd className="font-semibold tabular-nums">{units(row.reorderLevel)}</dd></div>
+              </dl>
+              {isAdmin && <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => openRestock(row.id)} className="btn-secondary"><PackagePlus className="size-3.5" /> Restock</button>
+                <StockActions product={row} />
+              </div>}
+            </li>)}
+          </ul>
+          <div className="hidden overflow-x-auto lg:block">
             <table className="data-table min-w-[860px]">
               <thead>
                 <tr>
@@ -322,7 +401,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
               </tbody>
             </table>
           </div>
-        )}
+        </>}
         {hydrated && pagination.total > 0 && (
           <Pagination label="Stock level pages" {...pagination} summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} products`} />
         )}
@@ -347,11 +426,12 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
                   <th>Reference</th>
                   <th>By</th>
                   <th className="text-right">Date</th>
+                  {isAdmin && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {recentMovements.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center text-muted">No recent movements for this view.</td></tr>
+                  <tr><td colSpan={isAdmin ? 7 : 6} className="text-center text-muted">No recent movements for this view.</td></tr>
                 ) : null}
                 {recentMovements.map((movement) => {
                   const product = state.products.find((item) => item.id === movement.productId);
@@ -363,6 +443,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
                           {movement.type === "in" ? <ArrowDownLeft className="size-3" /> : <ArrowUpRight className="size-3" />}
                           {movement.type === "in" ? "Stock in" : movement.type === "out" ? "Stock out" : "Adjust"}
                         </span>
+                        {movement.voidedAt && <span className="block text-xs text-clay">Voided</span>}
                       </td>
                       <td className="text-[11.5px] font-semibold text-ink">{product?.name ?? "—"}</td>
                       <td className={cn("font-bold tabular", quantity > 0 ? "text-emerald" : "text-rose")}>
@@ -371,6 +452,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
                       <td className="text-[11px] text-muted">{movement.reference}</td>
                       <td className="text-[11px]">{movement.createdBy}</td>
                       <td className="text-right text-[10.5px] text-muted">{formatDate(movement.createdAt)}</td>
+                      {isAdmin && <td><MovementActions item={movement} /></td>}
                     </tr>
                   );
                 })}

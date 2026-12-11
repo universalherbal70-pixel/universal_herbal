@@ -78,10 +78,11 @@ export default function VendorsPage() {
                 ))}</tbody>
               </table>
             </div>
-            <Pagination label="Vendor pages" {...pagination} />
           </>
         )}
       </section>
+      {!error && vendors && pagination.total > 0 && <Pagination label="Vendor pages" {...pagination}
+        summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} vendors`} />}
       {canAdd && adding && <VendorForm onClose={() => setAdding(false)} onCreated={(vendor) => {
         setVendors((current) => [...(current ?? []), vendor].sort((a, b) => a.name.localeCompare(b.name)));
         setSearch("");

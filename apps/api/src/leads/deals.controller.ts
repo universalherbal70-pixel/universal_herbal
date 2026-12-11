@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
-import { IsIn, IsString, Matches, MaxLength } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
 import { ForecastQueryDto } from "./dto/forecast-target.dto";
@@ -18,6 +18,19 @@ class AddDealNoteDto {
   @Matches(/\S/)
   @MaxLength(2000)
   note!: string;
+}
+
+class UpdateDealValueDto {
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  value!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  probability?: number | null;
 }
 
 @Controller("deals")
@@ -57,6 +70,11 @@ export class DealsController {
   @Patch(":id/stage")
   async move(@Param("id") id: string, @Body() dto: MoveDealDto) {
     return this.leads.update(id, { stage: dto.stage }, true);
+  }
+
+  @Patch(":id/value")
+  updateValue(@Param("id") id: string, @Body() dto: UpdateDealValueDto) {
+    return this.leads.update(id, dto, true);
   }
 
   @Post(":id/notes")

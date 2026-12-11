@@ -125,7 +125,7 @@ export function CreateDealForm() {
               )) : null}
             </select>
           </Field>
-          <Field label="Amount (INR)" error={errors.amount}>
+          <Field label="Deal value (INR)" error={errors.amount}>
             <input name="amount" className="input" type="number" min={0} max={2147483647} step={1} value={value} onChange={(event) => setValue(event.target.value)} />
           </Field>
           <Field label="Deal name *" error={errors.name}><input name="name" className="input" maxLength={160} required /></Field>

@@ -13,6 +13,12 @@ export const brand = {
 
 export const warehouseLocations = ["Mumbai", "Bengaluru", "Delhi", "Pune", "Hyderabad"] as const;
 
+export function warehouseLocation(name: string): string {
+  const city = name.split(/\s*[-\u2013\u2014]\s*/, 1)[0].trim().toLowerCase();
+  if (city === "bangalore") return "Bengaluru";
+  return warehouseLocations.find((location) => location.toLowerCase() === city) ?? name;
+}
+
 export type NavIcon =
   | "layout-dashboard"
   | "users"
@@ -124,13 +130,32 @@ export const activityNavigation: NavItem[] = [
   { label: "Email", href: "/activity/email", icon: "mail" },
 ];
 
+export const sampleNavigation: NavSection = {
+  label: "Sample",
+  items: [{ label: "Chemical Samples", href: "/samples", icon: "flask-conical" }],
+};
+
+export const inventoryStockSections = {
+  "stock-in": "Stock In",
+  "stock-out": "Stock Out",
+  "reserved-stock": "Reserved Stock",
+  "quarantine-stock": "Quarantine Stock",
+  "stock-adjustments": "Stock Adjustments",
+  "low-stock-alerts": "Low Stock Alerts",
+  "stock-valuation": "Stock Valuation",
+  "stock-movements": "Stock Movements",
+} as const;
+
 export const inventoryNavigation: NavSection = {
   label: "Inventory",
   items: [
-    { label: "Chemical Samples", href: "/products", icon: "package" },
-    { label: "Stock levels", href: "/inventory", icon: "warehouse", badge: "stock" },
-    { label: "Quotes", href: "/inventory/quotes", icon: "file-text" },
-    { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },
+    { label: "Stock Overview", href: "/inventory", icon: "warehouse" },
+    ...Object.entries(inventoryStockSections).map(([section, label]): NavItem => ({
+      label,
+      href: `/inventory/${section}`,
+      icon: "warehouse",
+      ...(section === "low-stock-alerts" ? { badge: "stock" } : {}),
+    })),
     { label: "Adjustments & Returns", href: "/inventory/adjustments-returns", icon: "clipboard-check" },
   ],
 };
@@ -148,9 +173,96 @@ export const purchasingNavigation: NavSection = {
   ],
 };
 
+export const suppliersSections = {
+  list: "Directory",
+  products: "Products & Pricing",
+  documents: "Documents",
+} as const;
+
+export const suppliersTitles: Record<keyof typeof suppliersSections, string> = {
+  list: "Supplier List",
+  products: "Supplier Products & Pricing",
+  documents: "Supplier Documents",
+};
+
+export const suppliersNavigation: NavSection = {
+  label: "Suppliers",
+  items: [
+    { label: suppliersSections.list, href: "/suppliers/list", icon: "users" },
+    { label: suppliersSections.products, href: "/suppliers/products", icon: "package" },
+    { label: suppliersSections.documents, href: "/suppliers/documents", icon: "file-text" },
+  ],
+};
+
+export const qualityControlSections = {
+  "incoming-inspection": "Inspections",
+  "lab-records": "Lab Tests",
+  issues: "Issues & Actions",
+  specifications: "Specifications",
+} as const;
+
+export const qualityControlNavigation: NavSection = {
+  label: "Quality Control",
+  items: [
+    { label: qualityControlSections["incoming-inspection"], href: "/quality-control/incoming-inspection", icon: "clipboard-check" },
+    { label: qualityControlSections["lab-records"], href: "/quality-control/lab-records", icon: "flask-conical" },
+    { label: qualityControlSections.issues, href: "/quality-control/issues", icon: "settings" },
+    { label: qualityControlSections.specifications, href: "/quality-control/specifications", icon: "file-text" },
+  ],
+};
+
+export const batchExpirySections = {
+  "batch-list": "Batches",
+  "expiry-alerts": "Expiry & Retest",
+  tracking: "Traceability",
+} as const;
+
+export const batchExpiryNavigation: NavSection = {
+  label: "Batch & Expiry",
+  items: [
+    { label: batchExpirySections["batch-list"], href: "/batch-expiry/batch-list", icon: "package" },
+    { label: batchExpirySections.tracking, href: "/batch-expiry/tracking", icon: "chart" },
+    { label: batchExpirySections["expiry-alerts"], href: "/batch-expiry/expiry-alerts", icon: "calendar-days" },
+  ],
+};
+
+export const logisticsSections = {
+  dispatch: "Dispatch Orders",
+  challans: "Delivery Challans",
+  shipments: "Shipments",
+  transporters: "Transporters",
+  tracking: "Delivery Tracking",
+  pod: "Proof of Delivery",
+  "sales-returns": "Sales Returns",
+} as const;
+
+export const logisticsNavigation: NavSection = {
+  label: "Logistics",
+  items: [
+    { label: logisticsSections.dispatch, href: "/logistics/dispatch", icon: "package" },
+    { label: logisticsSections.challans, href: "/logistics/challans", icon: "file-text" },
+    { label: logisticsSections.shipments, href: "/logistics/shipments", icon: "warehouse" },
+    { label: logisticsSections.transporters, href: "/logistics/transporters", icon: "users" },
+    { label: logisticsSections.tracking, href: "/logistics/tracking", icon: "target" },
+    { label: logisticsSections.pod, href: "/logistics/pod", icon: "clipboard-check" },
+    { label: logisticsSections["sales-returns"], href: "/logistics/sales-returns", icon: "receipt" },
+  ],
+};
+
+export const warehouseSections = {
+  locations: "Storage Locations",
+  transfers: "Stock Transfers",
+  conditions: "Storage Conditions",
+} as const;
+
 export const warehouseNavigation: NavSection = {
   label: "Warehouse",
-  items: [{ label: "Warehouse Stock", href: "/inventory/warehouses", icon: "warehouse" }],
+  items: [
+    { label: "All Warehouses", href: "/inventory/warehouses", icon: "warehouse" },
+    ...Object.entries(warehouseSections).map(([section, label]): NavItem => ({
+      label, href: `/inventory/warehouses/${section}`, icon: "warehouse",
+    })),
+  ],
 };
 
 export const navigation: NavSection[] = [
@@ -167,6 +279,8 @@ export const navigation: NavSection[] = [
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Accounts", href: "/accounts", icon: "building" },
       { label: "Deals", href: "/deals", icon: "briefcase" },
+      { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
+      { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },
       { label: "Forecast", href: "/forecasts", icon: "trending-up" },
       { label: "Documents", href: "/documents", icon: "file-text" },
     ],

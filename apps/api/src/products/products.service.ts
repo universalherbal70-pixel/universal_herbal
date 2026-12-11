@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, type Product } from "@herbal/types";
+import { randomUUID } from "node:crypto";
+import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, legacyProductCategories, type Product } from "@herbal/types";
 import { Prisma } from "@prisma/client";
 import { mapProduct } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
@@ -15,10 +16,42 @@ const CATEGORY_ACCENTS = new Map(chemicalProductCategories.map(({ id, accent, ti
 const defaultAccent = ["#28586e", "#acd6e2"];
 
 const SORTS = new Set(["name", "price", "stock", "soldThisMonth", "rating", "createdAt"]);
+const CATEGORY_IDS = new Set<string>([...CATEGORY_ACCENTS.keys(), ...legacyProductCategories]);
+
+export async function requireAvailableProductCategory(tx: Prisma.TransactionClient, id: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`product-category:${id}`}))`;
+  const setting = await tx.productCategorySetting.findUnique({ where: { id } });
+  if (!CATEGORY_IDS.has(id) && !setting) throw new NotFoundException("Product category not found.");
+  if (setting?.archived) throw new ConflictException("This category has been removed. Choose another category.");
+}
 
 @Injectable()
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  categorySettings() {
+    return this.prisma.productCategorySetting.findMany();
+  }
+
+  createCategory(label: string) {
+    return this.prisma.productCategorySetting.create({ data: { id: `custom-${randomUUID()}`, label } });
+  }
+
+  async renameCategory(id: string, label: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await requireAvailableProductCategory(tx, id);
+      return tx.productCategorySetting.upsert({ where: { id }, create: { id, label }, update: { label } });
+    });
+  }
+
+  async archiveCategory(id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await requireAvailableProductCategory(tx, id);
+      const inUse = await tx.product.count({ where: { category: id, status: { not: "archived" } } });
+      if (inUse) throw new ConflictException("Move products to another category before deleting this category.");
+      return tx.productCategorySetting.upsert({ where: { id }, create: { id, archived: true }, update: { archived: true } });
+    });
+  }
 
   private where(query: ProductQuery): Prisma.ProductWhereInput {
     return {
@@ -68,6 +101,7 @@ export class ProductsService {
     }
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        await requireAvailableProductCategory(tx, dto.category);
         const product = await tx.product.create({
           data: {
             ...dto,
@@ -112,12 +146,17 @@ export class ProductsService {
       throw new BadRequestException("Choose a chemical sample form.");
     }
     try {
-      const row = await this.prisma.product.update({
-        where: { id },
-        data: {
-          ...dto,
-          ...(dto.category ? { accent: CATEGORY_ACCENTS.get(dto.category) } : {}),
-        },
+      const row = await this.prisma.$transaction(async (tx) => {
+        if (dto.category || dto.status === "active" || dto.status === "draft") {
+          await requireAvailableProductCategory(tx, dto.category ?? current.category);
+        }
+        return tx.product.update({
+          where: { id },
+          data: {
+            ...dto,
+            ...(dto.category ? { accent: CATEGORY_ACCENTS.get(dto.category) } : {}),
+          },
+        });
       });
       return mapProduct(row);
     } catch (error) {

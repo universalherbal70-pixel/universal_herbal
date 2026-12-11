@@ -64,6 +64,22 @@ class DealDetailsDto {
 
 class LeadDetailsDto {
   @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  requestedItem?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  requestedProductId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  requestedQuantity?: number;
+
+  @IsOptional()
   @IsObject()
   @ValidateNested()
   @Type(() => DealDetailsDto)

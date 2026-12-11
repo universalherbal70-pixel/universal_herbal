@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { SessionUser } from "@herbal/types";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import type { CreateFinanceDraftDto, FinanceDraftDto, RecordFinanceCreditDto, RecordFinancePaymentDto, RecordFinanceReceiptDto } from "./finance.dto";
+import type { CreateFinanceDraftDto, FinanceDraftDto, GoodsReceiptDetailsDto, GoodsReceiptDto, RecordFinanceCreditDto, RecordFinancePaymentDto, RecordFinanceReceiptDto } from "./finance.dto";
 
 const invoiceable = ["confirmed", "packed", "shipped", "delivered"];
 
@@ -15,6 +15,17 @@ const salesFields = {
 const purchaseFields = { id: true, number: true, supplier: true, total: true, approvedAt: true,
   items: { select: { id: true, name: true, sku: true, quantity: true, unitCost: true, receivedQuantity: true } },
 } satisfies Prisma.PurchaseOrderSelect;
+const receiptFields = {
+  id: true, transporter: true, receiptNumber: true, receivedOn: true, vehicleNumber: true,
+  notes: true, recordedBy: true, lines: true, createdAt: true,
+} satisfies Prisma.GoodsReceiptSelect;
+
+function receiptDetails(input: GoodsReceiptDetailsDto) {
+  return {
+    transporter: input.transporter.trim(), receiptNumber: input.receiptNumber.trim(), receivedOn: input.receivedOn,
+    vehicleNumber: input.vehicleNumber?.trim() || null, notes: input.notes?.trim() || null,
+  };
+}
 
 function log(tx: Prisma.TransactionClient, documentId: string, actor: SessionUser, action: string, detail: Prisma.InputJsonValue) {
   return tx.financeAudit.create({ data: { documentId, actorId: actor.id, actorName: actor.name, action, detail } });
@@ -31,7 +42,7 @@ export class FinanceService {
       this.prisma.financeDocument.findMany({ orderBy: { createdAt: "desc" } }),
       this.prisma.financePayment.findMany({ include: { document: { select: { kind: true, number: true, party: true } } }, orderBy: [{ paidOn: "desc" }, { createdAt: "desc" }] }),
       this.prisma.financeCreditNote.findMany({ include: { document: { select: { kind: true, number: true, party: true } } }, orderBy: { createdAt: "desc" } }),
-      this.prisma.vendor.findMany({ select: { id: true, name: true, contactName: true, email: true, phone: true, address: true }, orderBy: { name: "asc" } }),
+      this.prisma.vendor.findMany({ where: { active: true }, select: { id: true, name: true, contactName: true, email: true, phone: true, address: true }, orderBy: { name: "asc" } }),
       this.prisma.customer.findMany({ select: { id: true, ...salesFields.customer.select }, orderBy: { name: "asc" } }),
       this.prisma.financeAudit.findMany({ select: { id: true, documentId: true, action: true, actorName: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 100 }),
     ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
@@ -56,7 +67,64 @@ export class FinanceService {
     return { id, approvedAt: approvedAt.toISOString() };
   }
 
-  async receive(id: string, input: RecordFinanceReceiptDto) {
+  async revokePurchaseApproval(id: string) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const result = await tx.purchaseOrder.updateMany({
+          where: {
+            id, approvedAt: { not: null }, financeDocument: { is: null },
+            goodsReceipts: { none: {} }, items: { none: { receivedQuantity: { gt: 0 } } },
+          },
+          data: { approvedAt: null, approvedBy: null },
+        });
+        if (!result.count) throw new ConflictException("Approval can only be removed before any receipt or supplier bill is recorded.");
+        return { id, approvedAt: null };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        throw new ConflictException("The purchase order changed concurrently. Refresh and try again.");
+      }
+      throw error;
+    }
+  }
+
+  goodsReceipts(orderId: string) {
+    return this.prisma.goodsReceipt.findMany({
+      where: { orderId },
+      select: receiptFields,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+  }
+
+  async goodsReceiptPhoto(orderId: string, id: string) {
+    const receipt = await this.prisma.goodsReceipt.findFirst({ where: { orderId, id }, select: { photo: true, photoMime: true } });
+    if (!receipt) throw new NotFoundException("Receipt photo not found.");
+    return receipt;
+  }
+
+  async editGoodsReceipt(orderId: string, id: string, input: GoodsReceiptDetailsDto) {
+    const result = await this.prisma.goodsReceipt.updateManyAndReturn({
+      where: { orderId, id, order: { financeDocument: { is: null } } },
+      data: receiptDetails(input), select: receiptFields,
+    });
+    if (!result.length) throw new ConflictException("Receipt details can only be edited before a supplier bill is recorded.");
+    return result[0];
+  }
+
+  async removeGoodsReceipt(orderId: string, id: string) {
+    const result = await this.prisma.goodsReceipt.deleteMany({
+      where: { orderId, id, order: { financeDocument: { is: null } } },
+    });
+    if (!result.count) throw new ConflictException("The receipt can only be deleted before a supplier bill is recorded.");
+    return { id };
+  }
+
+  async receive(id: string, input: RecordFinanceReceiptDto, evidence?: {
+    input: GoodsReceiptDto;
+    actor: SessionUser;
+    photo: Buffer;
+    mime: string;
+  }) {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const order = await tx.purchaseOrder.findFirst({
@@ -71,14 +139,31 @@ export class FinanceService {
         if (quantities.size !== order.items.length || quantities.size !== input.lines.length) {
           throw new BadRequestException("Enter one received quantity per purchase order line.");
         }
+        const receiptLines = [];
         for (const item of order.items) {
           const quantity = quantities.get(item.id);
-          if (quantity === undefined || quantity > item.quantity) {
+          if (quantity === undefined || !Number.isInteger(quantity) || quantity < 0 || quantity > item.quantity) {
             throw new BadRequestException("Each received quantity must be within the ordered quantity.");
           }
           if (item.receivedQuantity !== quantity) {
             await tx.purchaseOrderItem.update({ where: { id: item.id }, data: { receivedQuantity: quantity } });
           }
+          receiptLines.push({ itemId: item.id, name: item.name, sku: item.sku, quantity });
+        }
+        if (evidence) {
+          const { input: details, actor, photo, mime } = evidence;
+          const receipt = await tx.goodsReceipt.create({
+            data: {
+              orderId: id,
+              ...receiptDetails(details),
+              recordedBy: actor.name,
+              lines: receiptLines,
+              photo: new Uint8Array(photo),
+              photoMime: mime,
+            },
+            select: { id: true },
+          });
+          return { id, receiptId: receipt.id };
         }
         return { id };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

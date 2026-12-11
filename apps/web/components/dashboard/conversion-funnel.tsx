@@ -1,28 +1,70 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { currency, leadStageLabels } from "@herbal/shared";
+import { leadStages, type DealForecast } from "@herbal/types";
 import { Modal } from "@/components/ui/modal";
-import stages from "@/lib/conversion-funnel.json";
+import { getDealForecast } from "@/lib/api";
+import { useCrm } from "@/lib/crm-store";
+import { forecastPeriod } from "@/lib/sales-forecast";
 import { cn } from "@/lib/utils";
 
 const percent = new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 1 });
 
 export function ConversionFunnel() {
   const [reportOpen, setReportOpen] = useState(false);
+  const { state: { leads, deals, metrics }, user, hydrated, error } = useCrm();
+  const { start, label: month } = forecastPeriod("month", new Date());
+  const periodStart = start.slice(0, 7);
+  const [forecast, setForecast] = useState<{ periodStart: string; userId: string; data?: DealForecast }>();
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    const userId = user.id;
+    getDealForecast("month", periodStart, "", "").then(
+      (data) => { if (active) setForecast({ periodStart, userId, data }); },
+      () => { if (active) setForecast({ periodStart, userId }); },
+    );
+    return () => { active = false; };
+  }, [deals, metrics.monthlyTargets, periodStart, user?.id]);
+
+  const records = [...leads, ...deals];
+  const stageCounts = new Map<string, number>();
+  for (const { stage } of records) stageCounts.set(stage, (stageCounts.get(stage) ?? 0) + 1);
+  let count = 0;
+  const stages = [...leadStages].reverse().map(({ id, label }) => {
+    const currentCount = stageCounts.get(id) ?? 0;
+    count += currentCount;
+    return { label, count, currentCount };
+  }).reverse();
+  const total = records.length;
+  const funnel = [{ label: "All leads and deals", count: total, currentCount: undefined }, ...stages.slice(1)]
+    .map((stage, index, steps) => {
+      const prior = steps[index - 1]?.count;
+      return { ...stage, prior, width: total ? (stage.count / total) * 100 : 0 };
+    });
+  const result = forecast?.periodStart === periodStart && forecast.userId === user?.id ? forecast : undefined;
+  const sales = result?.data;
 
   return (
     <section aria-labelledby="conversion-funnel" className="card flex min-w-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 px-5 py-4">
         <div>
           <h3 id="conversion-funnel" className="section-title">Conversion Funnel</h3>
-          <p className="mt-1 text-xs text-muted">Lead-to-close conversion across the journey</p>
+          <p className="mt-1 text-xs text-muted">Current CRM stages across leads and deals</p>
         </div>
-        <button type="button" onClick={() => setReportOpen(true)} className="btn-secondary text-xs">Detailed report</button>
+        <button type="button" onClick={() => setReportOpen(true)} disabled={!hydrated || Boolean(error)} className="btn-secondary text-xs">Detailed report</button>
       </header>
 
-      <div aria-hidden="true" className="flex w-full flex-1 flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
-        {stages.map((stage, index) => {
-          const next = stages[index + 1];
+      {!hydrated || error || total === 0 ? (
+        <p role="status" className="px-5 py-8 text-sm text-muted">
+          {!hydrated ? "Loading conversion funnel…" : error ? "Could not load pipeline records." : "No leads or deals yet."}
+        </p>
+      ) : <div aria-hidden="true" className="flex w-full flex-1 flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
+        {funnel.filter((stage) => stage.count > 0).map((stage, index, visible) => {
+          const next = visible[index + 1];
           const edge = (100 - stage.width) / 2;
           const nextEdge = next ? (100 - next.width) / 2 : edge;
           return (
@@ -36,7 +78,7 @@ export function ConversionFunnel() {
                 style={{ width: `${stage.width}%` }}
               >
                 <span className="whitespace-nowrap text-[10px] font-bold text-white tabular-nums @min-[8rem]:text-xs">
-                  <span className="hidden @min-[8rem]:inline">{stage.label}: </span>{stage.count}
+                  <span className="hidden @min-[8rem]:inline">{stage.label}: {stage.count}</span>
                 </span>
               </div>
               {next ? (
@@ -48,40 +90,49 @@ export function ConversionFunnel() {
             </div>
           );
         })}
-      </div>
+      </div>}
 
       <footer className="border-t border-line/70 px-5 py-4">
-        <ol aria-label="Stage conversion rates" className="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
-          {stages.slice(1).map((stage, index) => (
-            <li key={stage.label}>
-              <p className="text-[11px] leading-snug text-muted">{stages[index].label} → {stage.label}</p>
-              <p className="mt-1 font-semibold text-forest tabular-nums">{stage.conversionRate === null ? "—" : percent.format(stage.conversionRate)}</p>
-              <p className="text-[10px] text-muted">{stage.count} of {stages[index].count} leads</p>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-3 text-center text-[11px] text-muted">Example cohort of {stages[0].count} leads</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-ink">{month} sales target</h4>
+          <Link href="/forecasts" className="text-xs font-semibold text-forest hover:underline">Sales Forecast</Link>
+        </div>
+        {sales ? (
+          <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div><dt className="text-xs text-muted">Target</dt><dd className="font-semibold">{sales.target === undefined ? "Not set" : currency(sales.target)}</dd></div>
+            <div><dt className="text-xs text-muted">Projected revenue</dt><dd className="font-semibold">{currency(sales.projected)}</dd></div>
+            <div><dt className="text-xs text-muted">Remaining to target</dt><dd className="font-semibold">{sales.remaining === undefined ? "No target set" : currency(sales.remaining)}</dd></div>
+          </dl>
+        ) : (
+          <p role="status" className="mt-2 text-xs text-muted">{result ? "Could not load the sales forecast." : "Loading sales forecast..."}</p>
+        )}
       </footer>
 
-      <Modal open={reportOpen} onClose={() => setReportOpen(false)} title="Conversion funnel report" description="Example cohort">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Stage</th>
-              <th scope="col">Leads</th>
-              <th scope="col" className="whitespace-normal">From prior stage</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stages.map((stage) => (
-              <tr key={stage.label}>
-                <td>{stage.label}</td>
-                <td>{stage.count}</td>
-                <td>{stage.conversionRate === null ? "—" : percent.format(stage.conversionRate)}</td>
+      <Modal open={reportOpen} onClose={() => setReportOpen(false)} title="Conversion funnel report" description="The first step includes every record. Each later step counts records currently at that stage or further along through Won.">
+        <div className="overflow-x-auto">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Stage</th>
+                <th scope="col">Current stage</th>
+                <th scope="col">At stage or later</th>
+                <th scope="col" className="whitespace-normal">Share of prior step</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {funnel.map((stage) => (
+                <tr key={stage.label}>
+                  <td>{stage.label}</td>
+                  <td>{stage.currentCount ?? "–"}</td>
+                  <td>{stage.count}</td>
+                  <td>{stage.prior ? percent.format(stage.count / stage.prior) : "–"}</td>
+                </tr>
+              ))}
+              <tr><td>{leadStageLabels.new}</td><td>{stageCounts.get("new") ?? 0}</td><td colSpan={2}>–</td></tr>
+              <tr><td>{leadStageLabels.lost}</td><td>{stageCounts.get("lost") ?? 0}</td><td colSpan={2}>–</td></tr>
+            </tbody>
+          </table>
+        </div>
       </Modal>
     </section>
   );

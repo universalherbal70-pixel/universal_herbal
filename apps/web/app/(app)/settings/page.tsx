@@ -112,7 +112,8 @@ export default function SettingsPage() {
 function SettingsContent() {
   const params = useSearchParams();
   const requestedTab = params.get("tab");
-  const sampleImport = params.get("import") === "products";
+  const requestedImport = params.get("import");
+  const importResource = requestedImport === "leads" || requestedImport === "products" ? requestedImport : undefined;
   const {
     state,
     hydrated,
@@ -711,7 +712,7 @@ function SettingsContent() {
                 className="space-y-4 p-5"
               >
                 <SectionHeading icon={<Database className="size-4" />} title="Data & metrics" description="Records, chart metrics and sign-ins are managed by the CRM APIs." />
-                <DataJobPanel key={sampleImport ? "samples" : "data"} initialImportResource={sampleImport ? "products" : undefined} />
+                <DataJobPanel key={importResource ?? "data"} initialImportResource={importResource} />
                 <div className="grid gap-3 sm:grid-cols-4">
                   {[
                     { label: "Customers", value: state.customers.length },

@@ -128,6 +128,7 @@ export const mapMovement = (row: MovementRow): InventoryMovement => ({
   warehouse: row.warehouse,
   createdAt: row.createdAt.toISOString(),
   createdBy: row.createdBy,
+  voidedAt: row.voidedAt?.toISOString() ?? null,
 });
 
 export type OrderWithRelations = OrderRow & {

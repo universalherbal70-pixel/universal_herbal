@@ -77,6 +77,10 @@ export function useQuotes() {
   return {
     data, error,
     retry: () => { setError(""); setAttempt((current) => current + 1); },
+    removeFromList: (id: string) => setData((current) => current && {
+      ...current,
+      rows: current.rows.filter((row) => row.id !== id),
+    }),
   };
 }
 

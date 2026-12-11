@@ -176,6 +176,9 @@ export interface DealDetails {
 
 export interface LeadDetails {
   deal?: DealDetails;
+  requestedItem?: string;
+  requestedProductId?: string;
+  requestedQuantity?: number;
   salutation?: string;
   firstName?: string;
   lastName?: string;
@@ -192,6 +195,21 @@ export interface LeadDetails {
   secondaryEmail?: string;
   address?: BusinessAddress;
 }
+
+export type LeadStockStatus =
+  | { match: "unmatched" | "ambiguous"; item: string; quantity?: number }
+  | {
+    match: "matched";
+    item: string;
+    quantity?: number;
+    sku: string;
+    warehouse: string;
+    onHand: number;
+    reorderLevel: number;
+    health: StockHealth;
+    shortfall: number;
+    needsRestock: boolean;
+  };
 
 export interface Lead {
   id: string;
@@ -232,11 +250,15 @@ export const legacyProductCategories = ["adaptogens", "immunity", "digestive", "
 export const chemicalProductForms = ["solid", "liquid", "powder", "solution", "granules", "pellets", "gas", "other"] as const;
 export const legacyProductForms = ["capsules", "tincture", "tea", "oil", "syrup"] as const;
 
-export type ProductCategory = (typeof chemicalProductCategories)[number]["id"] | (typeof legacyProductCategories)[number];
+export type ProductCategory = (typeof chemicalProductCategories)[number]["id"] | (typeof legacyProductCategories)[number] | `custom-${string}`;
 export type ProductForm = (typeof chemicalProductForms)[number] | (typeof legacyProductForms)[number];
 
 export function isChemicalCategory(category: string) {
-  return chemicalProductCategories.some(({ id }) => id === category);
+  return chemicalProductCategories.some(({ id }) => id === category) || /^custom-[a-f0-9-]{36}$/.test(category);
+}
+
+export function isProductCategory(category: unknown): category is ProductCategory {
+  return typeof category === "string" && (isChemicalCategory(category) || legacyProductCategories.some((id) => id === category));
 }
 
 export function productCategoryLabel(category: string) {
@@ -286,6 +308,7 @@ export interface InventoryMovement {
   warehouse: string;
   createdAt: ISODate;
   createdBy: string;
+  voidedAt?: ISODate | null;
 }
 
 export interface StockItem {
@@ -450,6 +473,7 @@ export type ForecastPeriod = "month" | "quarter";
 export interface DealForecast {
   target?: number;
   closedWon: number;
+  openValue: number;
   weightedOpen: number;
   projected: number;
   remaining?: number;
@@ -718,6 +742,7 @@ export interface QuoteDraft {
   id: string;
   number: string;
   title: string;
+  customerId?: string;
   customer: string;
   contact: string;
   issuedOn: string;
@@ -978,6 +1003,11 @@ export interface VendorInput {
   email?: string;
   phone?: string;
   address?: string;
+  gstin?: string;
+  paymentTerms?: string;
+  leadTimeDays?: number;
+  active?: boolean;
+  notes?: string;
 }
 
 export interface Vendor {
@@ -987,6 +1017,130 @@ export interface Vendor {
   email: string | null;
   phone: string | null;
   address: string | null;
+  gstin?: string | null;
+  paymentTerms?: string | null;
+  leadTimeDays?: number | null;
+  active?: boolean;
+  notes?: string | null;
+}
+
+export interface SupplierDirectoryEntry {
+  name: string;
+  vendor: Vendor | null;
+  purchaseOrders: number;
+  purchasingRecords: number;
+  returns: number;
+  bills: number;
+  demo: boolean;
+}
+
+export const qualityRecordKinds = ["inspection", "lab-test", "issue"] as const;
+export type QualityRecordKind = (typeof qualityRecordKinds)[number];
+export const qualityRecordStatuses = {
+  inspection: ["Pending", "Passed", "Failed"],
+  "lab-test": ["Pending", "Passed", "Failed"],
+  issue: ["Open", "In progress", "Resolved"],
+} as const;
+
+export interface QualityRecordInput {
+  kind: QualityRecordKind;
+  productId: string;
+  subject: string;
+  status: string;
+  checkedOn: string;
+  batch?: string | null;
+  reference?: string | null;
+  notes?: string | null;
+  correctiveAction?: string | null;
+}
+
+export interface QualityRecord extends QualityRecordInput {
+  id: string;
+  number: number;
+  productName: string;
+  sku: string;
+  recordedBy: string;
+  updatedAt: string;
+}
+
+export interface BatchIdentity {
+  productId: string;
+  batchNumber: string;
+}
+
+export interface BatchDetailsInput {
+  expiresOn?: string | null;
+  retestOn?: string | null;
+  notes?: string | null;
+}
+
+export interface BatchEntry extends BatchIdentity, BatchDetailsInput {
+  id: string | null;
+  productName: string;
+  sku: string;
+  warehouse: string | null;
+  sources: string[];
+  expiryStatus: "no-date" | "expired" | "due-soon" | "current";
+  retestDue: boolean;
+}
+
+export interface BatchActivity extends BatchIdentity {
+  id: string;
+  productName: string;
+  sku: string;
+  source: string;
+  reference: string | null;
+  occurredOn: string | null;
+  status: string | null;
+}
+
+export interface BatchOverview {
+  batches: BatchEntry[];
+  activity: BatchActivity[];
+}
+
+export interface PurchaseOrderAddress {
+  country?: string;
+  building?: string;
+  street?: string;
+  city?: string;
+  region?: string;
+  postalCode?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface GoodsReceiptInput {
+  transporter: string;
+  receiptNumber: string;
+  receivedOn: string;
+  vehicleNumber?: string;
+  notes?: string;
+  lines: { itemId: string; quantity: number }[];
+}
+
+export interface GoodsReceipt extends Omit<GoodsReceiptInput, "lines" | "vehicleNumber" | "notes"> {
+  id: string;
+  recordedBy: string;
+  createdAt: string;
+  vehicleNumber: string | null;
+  notes: string | null;
+  lines: (GoodsReceiptInput["lines"][number] & { name: string; sku: string })[];
+}
+
+export interface PurchaseOrderDetails {
+  owner?: string;
+  subject?: string;
+  requisitionNumber?: string;
+  trackingNumber?: string;
+  contact?: string;
+  orderDate?: string;
+  carrier?: string;
+  exciseDuty?: number;
+  salesCommission?: number;
+  adjustment?: number;
+  billingAddress?: PurchaseOrderAddress;
+  shippingAddress?: PurchaseOrderAddress;
 }
 
 export interface PurchaseOrderDraft {
@@ -994,7 +1148,8 @@ export interface PurchaseOrderDraft {
   status: PurchaseOrderStatus;
   expectedOn?: string;
   notes?: string;
-  items: { productId: string; quantity: number; unitCost: number }[];
+  details?: PurchaseOrderDetails;
+  items: { productId: string; quantity: number; unitCost: number; description?: string | null }[];
 }
 
 export interface PurchaseOrder extends Omit<PurchaseOrderDraft, "items" | "expectedOn" | "notes"> {
@@ -1004,6 +1159,8 @@ export interface PurchaseOrder extends Omit<PurchaseOrderDraft, "items" | "expec
   expectedOn: string | null;
   notes: string | null;
   total: number;
+  sourceQuotation?: { id: string; number: number; sourceNumber: number | null } | null;
+  quotedAmountCents?: number | null;
   createdAt: string;
   items: (PurchaseOrderDraft["items"][number] & { id: string; name: string; sku: string; receivedQuantity?: number })[];
 }
@@ -1139,10 +1296,19 @@ export const purchasingRecordKinds = ["requests", "rfq", "supplier-quotations"] 
 export type PurchasingRecordKind = (typeof purchasingRecordKinds)[number];
 
 export const purchasingStatuses = {
-  requests: ["Draft", "Submitted", "Closed"],
+  requests: ["Draft", "Submitted", "Pending Approval", "Approved", "Converted to RFQ / PO"],
   rfq: ["Draft", "Issued", "Closed"],
   "supplier-quotations": ["Received", "Shortlisted", "Declined"],
 } as const;
+
+export function nextPurchaseRequestStatus(status: string, isAdmin: boolean) {
+  switch (status) {
+    case "Draft": return "Submitted";
+    case "Submitted": return "Pending Approval";
+    case "Pending Approval": return isAdmin ? "Approved" : undefined;
+    default: return undefined;
+  }
+}
 
 export interface PurchasingRecordInput {
   kind: PurchasingRecordKind;
@@ -1163,6 +1329,7 @@ export interface PurchasingRecord extends PurchasingRecordInput {
   createdBy: string;
   createdByName: string;
   createdAt: string;
+  purchaseOrder?: { id: string; number: string } | null;
 }
 
 export const automationLeadSources = ["any", "unknown", "website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"] as const;

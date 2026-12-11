@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     paddingBottom: 9,
     overflow: "hidden",
     elevation: 14,
-    shadowColor: "#0E3527",
+    shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.16,
     shadowRadius: 22,

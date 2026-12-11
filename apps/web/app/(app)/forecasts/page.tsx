@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowUpRight, CircleGauge, Sparkles, Target, TrendingUp, X } from "lucide-react";
+import { ArrowUpRight, CircleGauge, Target, TrendingUp, X } from "lucide-react";
 import { currency, leadStageLabels } from "@herbal/shared";
 import type { DealForecast, ForecastPeriod } from "@herbal/types";
 import { SearchFilters } from "@/components/ui/search-filters";
@@ -150,13 +150,12 @@ function TargetForm({ target, onSave }: { target?: number; onSave: (amount: numb
 }
 
 function ForecastResults({ forecast, filterKey, salespeople, targetControl }: ResultsProps) {
-  const { rows, target, closedWon, weightedOpen, projected, remaining, undatedWins } = forecast;
+  const { rows, target, weightedOpen, projected, remaining, undatedWins } = forecast;
   const pagination = usePagination(rows, filterKey);
   return (
     <>
-      <SummaryCards className="lg:grid-cols-3 xl:grid-cols-5" stats={[
+      <SummaryCards className="lg:grid-cols-4" stats={[
         { label: "Sales Target", value: target === undefined ? "Target not set" : currency(target), icon: <Target className="size-4" />, accent: "#2f7a54" },
-        { label: "Closed Won", value: currency(closedWon), icon: <Sparkles className="size-4" />, accent: "#4e7a8a" },
         { label: "Weighted Open Pipeline", value: currency(weightedOpen), icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
         { label: "Projected Revenue", value: currency(projected), icon: <ArrowUpRight className="size-4" />, accent: "#8a6bbe" },
         { label: "Remaining to Target", value: remaining === undefined ? "" : currency(remaining), icon: <CircleGauge className="size-4" />, accent: "#2f7a54" },

@@ -11,6 +11,8 @@ import { AddressFields, Field, readAddress } from "@/components/ui/address-field
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
+import { LeadInventoryLookup } from "@/components/leads/lead-inventory-lookup";
+import { notificationsChanged } from "@/lib/api";
 import { leadSourceLabels } from "@/lib/lead-sources";
 
 const industries = ["Healthcare", "Pharmaceuticals", "Wellness", "Retail", "Wholesale", "Manufacturing", "Distribution", "Other"];
@@ -50,6 +52,7 @@ export function CreateLeadForm() {
     const company = read("company");
     const lastName = read("lastName");
     const invalid = formErrors(form);
+    if (optional("requestedQuantity") && !optional("requestedItem")) invalid.requestedItem = "Enter the requested item.";
     if (!company) invalid.company = "Enter the company name.";
     if (!lastName) invalid.lastName = "Enter the lead’s last name.";
     for (const key of ["phone", "mobile", "fax"]) {
@@ -94,6 +97,9 @@ export function CreateLeadForm() {
       return;
     }
     const details: LeadDetails = {
+      requestedItem: optional("requestedItem"),
+      requestedProductId: optional("requestedProductId"),
+      requestedQuantity: optionalNumber("requestedQuantity"),
       salutation: optional("salutation"),
       firstName: optional("firstName"),
       lastName,
@@ -119,6 +125,7 @@ export function CreateLeadForm() {
         ownerId: optional("ownerId"),
         details,
       });
+      if (details.requestedItem) window.dispatchEvent(new Event(notificationsChanged));
       toast({ title: "Lead created successfully", description: lead.name, tone: "success" });
       router.replace("/leads");
     } catch (caught) {
@@ -200,6 +207,7 @@ export function CreateLeadForm() {
           <Field label="Estimated deal value (INR)" error={errors.value}><input name="value" className="input" type="number" min={0} max={2147483647} step={1} /></Field>
           <Field label="Win probability (%)" error={errors.probability}><input name="probability" className="input" type="number" min={0} max={100} step={1} defaultValue={20} /></Field>
         </div>
+        <LeadInventoryLookup errors={errors} products={state.products} />
         <Field label="Notes" error={errors.notes}><textarea name="notes" className="textarea" maxLength={600} /></Field>
       </section>
       {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">{error}</p> : null}

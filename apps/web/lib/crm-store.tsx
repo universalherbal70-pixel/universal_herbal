@@ -69,7 +69,7 @@ interface CrmContextValue {
   updateOrderStatus: (id: string, status: Order["status"]) => Promise<boolean>;
   markOrderPaid: (id: string) => Promise<boolean>;
   addProduct: (product: api.NewProduct) => Promise<void>;
-  updateProduct: (id: string, patch: Partial<Product>) => Promise<void>;
+  updateProduct: (id: string, patch: api.ProductPatch) => Promise<void>;
   deleteProduct: (id: string) => Promise<Awaited<ReturnType<typeof api.deleteProduct>>>;
   restock: (productId: string, quantity: number, reference: string) => Promise<void>;
   setStock: (productId: string, change: api.StockChange) => Promise<void>;
@@ -337,7 +337,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   );
 
   const updateProduct = useCallback(
-    (id: string, patch: Partial<Product>) =>
+    (id: string, patch: api.ProductPatch) =>
       run(async () => {
         const product = await api.updateProduct(id, patch);
         setState((current) => ({ ...current, products: upsert(current.products, product) }));

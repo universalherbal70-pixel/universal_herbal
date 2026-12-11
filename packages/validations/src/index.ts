@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chemicalProductCategories, chemicalProductForms, customerTypes, legacyProductCategories, legacyProductForms } from "@herbal/types";
+import { chemicalProductForms, customerTypes, isProductCategory, legacyProductForms, type ProductCategory } from "@herbal/types";
 
 export const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -70,7 +70,7 @@ export const productSchema = z.object({
   inciName: z.string().trim().max(180).nullable().optional(),
   packaging: z.string().trim().max(180).nullable().optional(),
   sku: z.string().min(3, "SKU is required"),
-  category: z.enum([...chemicalProductCategories.map(({ id }) => id), ...legacyProductCategories]),
+  category: z.custom<ProductCategory>(isProductCategory, "Choose a product category."),
   form: z.enum([...chemicalProductForms, ...legacyProductForms]),
   price: z.coerce.number().min(0, "Price cannot be negative"),
   cost: z.coerce.number().min(0),

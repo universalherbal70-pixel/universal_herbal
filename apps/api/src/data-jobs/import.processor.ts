@@ -1,5 +1,5 @@
 import { isURL } from "class-validator";
-import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, legacyProductCategories, legacyProductForms, type ProductCategory, type ProductForm } from "@herbal/types";
+import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, isProductCategory, legacyProductForms, type ProductForm } from "@herbal/types";
 import { Injectable, Logger } from "@nestjs/common";
 import type { Job } from "bullmq";
 import type { Prisma } from "@prisma/client";
@@ -14,7 +14,6 @@ type RowOutcome = "created" | "updated";
 const CUSTOMER_STATUSES = ["active", "vip", "at-risk", "new", "inactive"];
 const LEAD_STAGES = ["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"];
 const LEAD_SOURCES = ["unknown", "website", "referral", "instagram", "expo", "whatsapp", "cold-call", "marketplace"];
-const PRODUCT_CATEGORIES = [...chemicalProductCategories.map(({ id }) => id), ...legacyProductCategories];
 const PRODUCT_FORMS = [...chemicalProductForms, ...legacyProductForms];
 
 const pick = (row: CsvRow, ...keys: string[]) => {
@@ -266,7 +265,7 @@ export class ImportProcessor {
     const sku = required(row, "SKU", "sku").toUpperCase();
     const name = required(row, "Name", "name");
     const category = normalizeEnumValue(pick(row, "category"));
-    if (!PRODUCT_CATEGORIES.includes(category as ProductCategory)) {
+    if (!isProductCategory(category)) {
       throw new Error(`Unknown product category "${category}"`);
     }
     const form = normalizeEnumValue(pick(row, "form"));

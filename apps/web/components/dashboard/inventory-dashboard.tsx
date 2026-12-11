@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { listProductReturns, listPurchaseOrders, listQuotes, listStockLevels } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
+import { LeadStockNotifications } from "@/components/inventory/lead-stock-notifications";
 
 interface InventoryOverview {
   stock?: StockItem[];
@@ -63,16 +64,18 @@ export function InventoryDashboard() {
   if (hydrated && !ordersLoaded) unavailable.push("Sales orders");
   const samples = catalogueLoaded ? state.products.filter((item) => item.status === "active" && isChemicalCategory(item.category)) : undefined;
   const orders = ordersLoaded ? state.orders.filter((item) => item.status !== "delivered" && item.status !== "cancelled") : undefined;
-  const stockAttention = overview?.stock?.filter((item) => item.health !== "healthy")
+  const archivedProducts = new Set(state.products.filter(({ status }) => status === "archived").map(({ id }) => id));
+  const stock = overview?.stock?.filter(({ productId }) => !archivedProducts.has(productId));
+  const stockAttention = stock?.filter((item) => item.health !== "healthy")
     .sort((a, b) => stockPriority[a.health] - stockPriority[b.health] || a.onHand - b.onHand);
   const ordered = overview?.purchases?.filter((item) => item.status === "ordered");
   const pendingCredits = overview?.returns?.filter((item) => item.creditStatus === "Pending");
   const cards = [
-    { label: "Chemical Samples", href: "/products", icon: FlaskConical,
+    { label: "Chemical Samples", href: "/samples", icon: FlaskConical,
       value: samples?.length, caption: "Active samples",
       detail: samples ? `${count.format(samples.filter((item) => item.sdsUrl).length)} with a safety data sheet` : undefined },
     { label: "Stock Levels", href: "/inventory", icon: Warehouse,
-      value: overview?.stock?.length, caption: "Stock lines",
+      value: stock?.length, caption: "Stock lines",
       detail: stockAttention ? `${count.format(stockAttention.length)} need attention` : undefined },
     { label: "Quotes", href: "/inventory/quotes", icon: FileText,
       value: overview?.quotes?.length, caption: "Quotes on record",
@@ -89,7 +92,7 @@ export function InventoryDashboard() {
   ];
 
   return <div className="space-y-5">
-    <PageHeader eyebrow="Dashboard" title="Inventory Overview"
+    <PageHeader eyebrow="Workspace" title="Inventory"
       actions={<button type="button" className="btn-secondary" disabled={refreshing} onClick={() => {
         setRefreshing(true);
         setAttempt((value) => value + 1);
@@ -97,7 +100,8 @@ export function InventoryDashboard() {
     {!!unavailable.length && <p role="alert" className="card px-4 py-3 text-sm text-clay">
       Could not load {unavailable.join(", ")}. Refresh to try again.
     </p>}
-    <section aria-label="Inventory overview metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <LeadStockNotifications />
+    <section aria-label="Inventory metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {cards.map(({ label, href, icon: Icon, value, caption, detail }) => <Link key={href} href={href}
         className="card group flex min-w-0 flex-col gap-4 p-4 transition hover:border-forest/40 hover:bg-paper focus-visible:outline-forest sm:p-5">
         <div className="flex items-center gap-3">

@@ -42,6 +42,11 @@ export class LeadsController {
     return this.leads.findOne(id);
   }
 
+  @Get(":id/inventory")
+  inventoryStatus(@Param("id") id: string) {
+    return this.leads.inventoryStatus(id);
+  }
+
   @Post()
   async create(@Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
     const ownerId = dto.ownerId || user.id;

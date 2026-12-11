@@ -19,6 +19,7 @@ import { mapNotification, toJsonValue } from "./notification.mapper";
 
 export interface NotificationQuery extends PageQuery {
   unread?: string | boolean;
+  type?: string;
 }
 
 const WORKSPACE_SETTINGS_ID = "workspace";
@@ -51,6 +52,7 @@ export class NotificationsService {
     const where = {
       userId,
       ...(unread ? { readAt: null } : {}),
+      ...(typeof query.type === "string" && query.type ? { type: query.type } : {}),
     };
 
     const [rows, total] = await this.prisma.$transaction([

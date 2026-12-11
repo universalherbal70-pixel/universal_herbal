@@ -255,6 +255,27 @@ export class InsightsService {
     return result._sum.total ?? 0;
   }
 
+  private async dailyRevenue(now: Date): Promise<ChartPoint[]> {
+    const dayMs = 86_400_000;
+    const offset = 330 * 60_000;
+    const today = Math.floor((now.getTime() + offset) / dayMs);
+    const firstDay = today - 6;
+    const orders = await this.prisma.order.findMany({
+      where: { status: { not: "cancelled" }, createdAt: { gte: new Date(firstDay * dayMs - offset), lte: now } },
+      select: { total: true, createdAt: true },
+    });
+    const totals = new Map<number, number>();
+    for (const order of orders) {
+      const day = Math.floor((order.createdAt.getTime() + offset) / dayMs);
+      totals.set(day, (totals.get(day) ?? 0) + order.total);
+    }
+    const label = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+    return Array.from({ length: 7 }, (_, index) => {
+      const day = firstDay + index;
+      return { label: label.format(new Date(day * dayMs)), value: totals.get(day) ?? 0 };
+    });
+  }
+
   private async monthRevenue(offset: number): Promise<number> {
     return this.periodRevenue(
       startOfMonth(new Date(), offset),
@@ -371,7 +392,7 @@ export class InsightsService {
         delta: 0,
         trend: "up",
         hint: "Retail, clinics and distributors",
-        spark: spark.map((value, index) => value + index * 2),
+        spark: [],
       },
       {
         id: "leads",
@@ -381,7 +402,7 @@ export class InsightsService {
         delta: 0,
         trend: "up",
         hint: `${summary.pipelineCount} active opportunities`,
-        spark: spark.map((value) => Math.round(value * 0.7)),
+        spark: [],
       },
       {
         id: "conversion",
@@ -389,18 +410,22 @@ export class InsightsService {
         value: summary.conversion,
         display: `${summary.conversion}%`,
         delta: 0,
-        trend: summary.conversion >= 25 ? "up" : "down",
-        hint: "Qualified → won, all time",
-        spark: spark.map((value, index) => 20 + (index % 5) + (value > 50 ? 8 : 0)),
+        trend: "up",
+        hint: "Won share of closed deals, all time",
+        spark: [],
       },
     ];
   }
 
   async categories(): Promise<CategorySales[]> {
-    const items = await this.prisma.orderItem.findMany({
-      where: { order: { status: { not: "cancelled" } } },
-      include: { product: { select: { category: true } } },
-    });
+    const [items, settings] = await Promise.all([
+      this.prisma.orderItem.findMany({
+        where: { order: { status: { not: "cancelled" } } },
+        include: { product: { select: { category: true } } },
+      }),
+      this.prisma.productCategorySetting.findMany({ select: { id: true, label: true } }),
+    ]);
+    const labels = new Map(settings.map(({ id, label }) => [id, label]));
 
     const totals = new Map<string, { revenue: number; units: number }>();
     for (const item of items) {
@@ -415,7 +440,7 @@ export class InsightsService {
       .map(([id, total]) => {
         const meta = CATEGORY_META.get(id);
         return {
-          category: meta?.label ?? id,
+          category: labels.get(id) ?? meta?.label ?? id,
           revenue: total.revenue,
           units: total.units,
           accent: meta?.accent ?? NEUTRAL_ACCENT,
@@ -694,6 +719,7 @@ export class InsightsService {
       summary,
       kpis,
       revenue,
+      weeklyRevenue,
       categories,
       regions,
       activity,
@@ -706,7 +732,8 @@ export class InsightsService {
     ] = await Promise.all([
       this.summary(),
       this.kpis(),
-      this.revenueSeries(6),
+      this.revenueSeries(12),
+      this.dailyRevenue(now),
       this.categories(),
       this.regions(),
       this.activity(6),
@@ -727,8 +754,9 @@ export class InsightsService {
         orderBy: { soldThisMonth: "desc" },
         take: 5,
       }),
-      this.prisma.lead.groupBy({
+      this.prisma.deal.groupBy({
         by: ["stage"],
+        where: { stage: { notIn: ["won", "lost"] } },
         _count: { _all: true },
         _sum: { value: true },
       }),
@@ -742,6 +770,7 @@ export class InsightsService {
       regions,
       activity,
       ...charts,
+      weeklyRevenue,
       team,
       now: now.toISOString(),
       topSalesReps: await this.rankSalesReps(team, userId, now),

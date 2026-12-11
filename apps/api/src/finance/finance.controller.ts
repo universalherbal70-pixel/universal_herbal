@@ -1,7 +1,9 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Param, Patch, Post, StreamableFile, UploadedFile, UseInterceptors, ValidationPipe } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
-import { CreateFinanceDraftDto, FinanceDraftDto, RecordFinanceCreditDto, RecordFinancePaymentDto, RecordFinanceReceiptDto } from "./finance.dto";
+import { identifyFile } from "../documents/document-files";
+import { CreateFinanceDraftDto, FinanceDraftDto, GoodsReceiptDetailsDto, GoodsReceiptDto, RecordFinanceCreditDto, RecordFinancePaymentDto, RecordFinanceReceiptDto } from "./finance.dto";
 import { FinanceService } from "./finance.service";
 
 function requireAdmin(user: SessionUser) {
@@ -23,10 +25,68 @@ export class FinanceController {
     return this.finance.approvePurchaseOrder(id, user);
   }
 
+  @Delete("purchase-orders/:id/approve")
+  revokeApproval(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    requireAdmin(user);
+    return this.finance.revokePurchaseApproval(id);
+  }
+
   @Post("purchase-orders/:id/receipt")
   receive(@Param("id") id: string, @Body() input: RecordFinanceReceiptDto, @CurrentUser() user: SessionUser) {
     requireAdmin(user);
     return this.finance.receive(id, input);
+  }
+
+  @Get("purchase-orders/:id/goods-receipts")
+  goodsReceipts(@Param("id") id: string) {
+    return this.finance.goodsReceipts(id);
+  }
+
+  @Patch("purchase-orders/:id/goods-receipts/:receiptId")
+  editGoodsReceipt(@Param("id") id: string, @Param("receiptId") receiptId: string,
+    @Body() input: GoodsReceiptDetailsDto, @CurrentUser() user: SessionUser) {
+    requireAdmin(user);
+    return this.finance.editGoodsReceipt(id, receiptId, input);
+  }
+
+  @Delete("purchase-orders/:id/goods-receipts/:receiptId")
+  deleteGoodsReceipt(@Param("id") id: string, @Param("receiptId") receiptId: string, @CurrentUser() user: SessionUser) {
+    requireAdmin(user);
+    return this.finance.removeGoodsReceipt(id, receiptId);
+  }
+
+  @Get("purchase-orders/:id/goods-receipts/:receiptId/photo")
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Content-Type-Options", "nosniff")
+  async goodsReceiptPhoto(@Param("id") id: string, @Param("receiptId") receiptId: string) {
+    const receipt = await this.finance.goodsReceiptPhoto(id, receiptId);
+    return new StreamableFile(receipt.photo, { type: receipt.photoMime, disposition: "inline" });
+  }
+
+  @Post("purchase-orders/:id/goods-receipts")
+  @UseInterceptors(FileInterceptor("photo", { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1, fieldSize: 16 * 1024 } }))
+  async recordGoodsReceipt(
+    @Param("id") id: string,
+    @Body("payload") payload: string,
+    @UploadedFile() photo: { buffer: Buffer; originalname: string } | undefined,
+    @CurrentUser() user: SessionUser,
+  ) {
+    requireAdmin(user);
+    if (!photo?.buffer.length) throw new BadRequestException("Attach a photo of the receipt.");
+    let mime: string;
+    try { mime = identifyFile(photo.originalname, photo.buffer); }
+    catch { throw new BadRequestException("Choose a JPG, PNG or WebP receipt photo."); }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+      throw new BadRequestException("Choose a JPG, PNG or WebP receipt photo.");
+    }
+    let data: unknown;
+    try { data = JSON.parse(payload); }
+    catch { throw new BadRequestException("Enter valid receipt details."); }
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new BadRequestException("Enter valid receipt details.");
+    const input: GoodsReceiptDto = await new ValidationPipe({ transform: true, whitelist: true }).transform(data, {
+      type: "body", metatype: GoodsReceiptDto,
+    });
+    return this.finance.receive(id, input, { input, actor: user, photo: photo.buffer, mime });
   }
 
   @Post("documents")

@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import type { Lead } from "@herbal/types";
+import type { Lead, LeadDetails, LeadStockStatus } from "@herbal/types";
 import type { Prisma } from "@prisma/client";
 import { mapLead } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
+import { stockHealth } from "../common/stock-health";
 import { PrismaService } from "../prisma/prisma.service";
 import type { ForecastTargetQueryDto, SaveForecastTargetDto } from "./dto/forecast-target.dto";
 import { CreateLeadDto, UpdateLeadDto } from "./dto/lead.dto";
@@ -28,6 +29,62 @@ const initialsOf = (name: string) =>
 @Injectable()
 export class LeadsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async inventoryStatus(id: string): Promise<LeadStockStatus | null> {
+    const lead = await this.findOne(id);
+    return this.resolveRequestedStock(this.prisma, lead.details);
+  }
+
+  private async resolveRequestedStock(db: Prisma.TransactionClient, details?: LeadDetails): Promise<LeadStockStatus | null> {
+    const item = details?.requestedItem?.trim();
+    if (!item) return null;
+    const quantity = details?.requestedQuantity;
+    const exact = { equals: item, mode: "insensitive" as const };
+    const matches = await db.product.findMany({
+      where: {
+        status: { not: "archived" },
+        ...(details?.requestedProductId ? { id: details.requestedProductId } : {
+          OR: [{ sku: exact }, { name: exact }, { chemicalName: exact }, { casNumber: exact }],
+        }),
+      },
+      select: { name: true, sku: true, stock: true, reorderLevel: true, warehouse: true },
+      take: 2,
+    });
+    if (matches.length !== 1) return { match: matches.length === 0 ? "unmatched" : "ambiguous", item, quantity };
+    const product = matches[0];
+    const health = stockHealth(product.stock, product.reorderLevel);
+    const shortfall = Math.max(0, (quantity ?? 0) - product.stock);
+    return {
+      match: "matched", item: product.name, quantity, sku: product.sku, warehouse: product.warehouse,
+      onHand: product.stock, reorderLevel: product.reorderLevel, health, shortfall,
+      needsRestock: health !== "healthy" || shortfall > 0,
+    };
+  }
+
+  private async notifyInventory(tx: Prisma.TransactionClient, lead: { id: string; name: string }, details?: LeadDetails) {
+    const stock = await this.resolveRequestedStock(tx, details);
+    if (!stock) return;
+    const recipients = await tx.user.findMany({
+      where: { role: "admin", notificationPreferences: { none: { inApp: false } } },
+      select: { id: true },
+    });
+    if (!recipients.length) return;
+    const quantity = stock.quantity === undefined ? "" : ` × ${stock.quantity}`;
+    const stockLabels = { healthy: "Healthy stock", low: "Low stock", critical: "Critical stock", out: "Out of stock" };
+    const description = stock.match === "matched"
+      ? `${stockLabels[stock.health]}. ${stock.onHand} on hand at ${stock.warehouse}.${stock.needsRestock ? " Needs restock." : ""}`
+      : stock.match === "ambiguous" ? "Multiple inventory matches. Confirm the SKU." : "No matching item in Inventory.";
+    await tx.notification.createMany({
+      data: recipients.map(({ id }) => ({
+        userId: id,
+        type: "lead-stock-request",
+        title: stock.match === "matched" && stock.needsRestock ? "Lead request needs restock" : "New lead stock request",
+        body: `${lead.name} requested ${stock.item}${quantity}. ${description}`,
+        href: "/inventory#lead-stock-requests",
+        data: { leadId: lead.id, ...(stock.match === "matched" ? { sku: stock.sku } : {}) },
+      })),
+    });
+  }
 
   private where(query: LeadQuery) {
     return {
@@ -163,6 +220,7 @@ export class LeadsService {
       }) : null;
       const row = dealsOnly ? await tx.deal.create(args)
         : await tx.lead.create({ ...args, data: { ...args.data, ownerId: assignee?.id ?? ownerId } });
+      if (!dealsOnly && dto.details?.requestedItem) await this.notifyInventory(tx, row, dto.details);
 
       await tx.activity.create({
         data: {

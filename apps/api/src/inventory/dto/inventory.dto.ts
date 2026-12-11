@@ -60,3 +60,63 @@ export class SetStockDto {
   @MaxLength(200)
   reference!: string;
 }
+
+export class EditStockMovementDto {
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  reference!: string;
+}
+
+export class RenameWarehouseEntryDto {
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  label!: string;
+}
+
+export class TransferWarehouseStockDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  productId!: string;
+
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  origin!: string;
+
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  destination!: string;
+
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  reference!: string;
+}
+
+export class SaveWarehouseConditionDto {
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  location!: string;
+
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  requirement!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}

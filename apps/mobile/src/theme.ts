@@ -1,30 +1,30 @@
 import { Platform } from "react-native";
 
 export const colors = {
-  paper: "#F6F2E8",
-  paperDeep: "#EDE6D5",
-  card: "#FFFDF7",
-  forest: "#0E3527",
-  forestDeep: "#08271D",
-  forestSoft: "#1C4B38",
-  emerald: "#2F7A54",
-  mint: "#8FC7A8",
-  mintSoft: "#DCEBDD",
-  gold: "#C58A2C",
-  goldSoft: "#F4E4C2",
+  paper: "#EDF4FC",
+  paperDeep: "#DEEBFA",
+  card: "#FAFDFF",
+  forest: "#0B3B75",
+  forestDeep: "#07172C",
+  forestSoft: "#104984",
+  emerald: "#155CA8",
+  mint: "#B8DBFF",
+  mintSoft: "#DCEEFF",
+  gold: "#2468AD",
+  goldSoft: "#DCEEFF",
   clay: "#D97757",
   rose: "#B06A6A",
   violet: "#A06B9A",
   sky: "#4E7A8A",
   avatarBlue: "#155CA8",
   avatarBorder: "#B8DBFF",
-  ink: "#15231D",
-  inkSoft: "#55655C",
-  inkFaint: "#8A968E",
-  line: "rgba(14, 53, 39, 0.10)",
-  lineStrong: "rgba(14, 53, 39, 0.18)",
+  ink: "#091B32",
+  inkSoft: "#294567",
+  inkFaint: "#4C6380",
+  line: "rgba(11, 59, 117, 0.10)",
+  lineStrong: "rgba(11, 59, 117, 0.18)",
   white: "#FFFFFF",
-  overlay: "rgba(8, 39, 29, 0.55)",
+  overlay: "rgba(7, 23, 44, 0.55)",
 };
 
 export const fonts = {
@@ -46,7 +46,7 @@ export const radius = {
 
 export const shadow = Platform.select({
   ios: {
-    shadowColor: "#0E3527",
+    shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.12,
     shadowRadius: 24,
@@ -57,7 +57,7 @@ export const shadow = Platform.select({
 
 export const softShadow = Platform.select({
   ios: {
-    shadowColor: "#0E3527",
+    shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.07,
     shadowRadius: 14,

@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import type { QuoteRecord } from "@herbal/types";
-import { useState } from "react";
-import { ArrowRight, CheckCircle2, Clock3, Plus, Send, TrendingUp } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowRight, CheckCircle2, Clock3, Pencil, Plus, Send, Trash2, TrendingUp } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { deleteQuote } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { formatOptionalDate } from "@/lib/utils";
-import { quoteMoney, quoteStatusStyles, quoteTotals, quotesPath, useQuoteDrafts, useQuotes } from "./quotes";
+import { clearLocalQuoteDraft, quoteMoney, quoteStatusStyles, quoteTotals, quotesPath, useQuoteDrafts, useQuotes } from "./quotes";
 
 const day = 86_400_000;
 
@@ -26,7 +28,12 @@ export function QuoteList() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [owner, setOwner] = useState("");
-  const { data, error, retry } = useQuotes();
+  const { data, error, retry, removeFromList } = useQuotes();
+  const [deleteTarget, setDeleteTarget] = useState<QuoteRecord>();
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const pending = useRef(false);
+  const isAdmin = user?.role === "admin";
   const records = data?.rows ?? [];
   const persistedIds = new Set(records.map(({ id }) => id));
   const local = drafts.filter(({ id }) => !persistedIds.has(id));
@@ -55,6 +62,26 @@ export function QuoteList() {
   const query = search.trim().toLowerCase();
   const visible = rows.filter((row) => (!status || row.status === status) && (!owner || row.owner === owner)
     && (!query || [row.number, row.title, row.customer].some((field) => field.toLowerCase().includes(query))));
+
+  async function removeDraft() {
+    if (!isAdmin || !deleteTarget || pending.current) return;
+    pending.current = true;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      if (persistedIds.has(deleteTarget.id)) {
+        await deleteQuote(deleteTarget.id);
+        removeFromList(deleteTarget.id);
+      }
+      clearLocalQuoteDraft(deleteTarget.id);
+      setDeleteTarget(undefined);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : "Could not delete the draft quotation.");
+    } finally {
+      pending.current = false;
+      setDeleting(false);
+    }
+  }
 
   return (
     <div className="space-y-7">
@@ -94,8 +121,8 @@ export function QuoteList() {
         <div role="region" aria-label="Quote records" tabIndex={0} className="overflow-x-auto focus-visible:outline-emerald">
           <table className="w-full min-w-[54rem] text-left text-sm text-ink">
             <thead className="bg-paper/60">
-              <tr>{["Quote #", "Title", "Customer", "Status", "Amount", "Created", "Owner", ""].map((label) => (
-                <th key={label} scope="col" className="eyebrow px-4 py-3">{label || <span className="sr-only">Open quote</span>}</th>
+              <tr>{["Quote #", "Title", "Customer", "Status", "Amount", "Created", "Owner", "Actions"].map((label) => (
+                <th key={label} scope="col" className="eyebrow px-4 py-3">{label}</th>
               ))}</tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -111,7 +138,17 @@ export function QuoteList() {
                     <td className="whitespace-nowrap px-4 py-4 font-semibold">{quoteMoney(quoteTotals(row.lines).total, row.currency)}</td>
                     <td className="whitespace-nowrap px-4 py-4 text-muted">{formatOptionalDate(row.createdAt)}</td>
                     <td className="px-4 py-4"><Avatar name={row.owner} initials={row.owner.split(/\s+/).slice(0, 2).map((name) => name[0]).join("").toUpperCase()} size="xs" /></td>
-                    <td className="px-4 py-4"><Link href={href} aria-label={`Open ${row.number}`} className="icon-btn size-7"><ArrowRight aria-hidden="true" className="size-3.5" /></Link></td>
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-1">
+                        <Link href={href} aria-label={`Open ${row.number}`} className="icon-btn size-8"><ArrowRight aria-hidden="true" className="size-3.5" /></Link>
+                        {isAdmin && row.editable && <Link href={`${quotesPath}/new?draft=${id}`} className="icon-btn size-8" title="Edit quotation"
+                          aria-label={`Edit ${row.number}`}><Pencil aria-hidden="true" className="size-3.5" /></Link>}
+                        {isAdmin && data && row.status === "Draft" && <button type="button" className="icon-btn size-8 text-clay" title="Delete draft quotation"
+                          aria-label={`Delete ${row.number}`} onClick={() => { setDeleteError(""); setDeleteTarget(row); }}>
+                          <Trash2 aria-hidden="true" className="size-3.5" />
+                        </button>}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
@@ -121,6 +158,17 @@ export function QuoteList() {
         </div>
       </section>
       {local.length > 0 && <p className="text-xs text-muted">Open and save a browser draft to copy it to the workspace.</p>}
+      {isAdmin && deleteTarget && <Modal open size="sm" title={`Delete draft ${deleteTarget.number}?`}
+        description={deleteTarget.title} onClose={() => { if (!pending.current) setDeleteTarget(undefined); }}
+        footer={<>
+          <button type="button" className="btn-secondary" disabled={deleting} onClick={() => setDeleteTarget(undefined)}>Cancel</button>
+          <button type="button" className="btn-secondary text-clay" disabled={deleting} onClick={() => void removeDraft()}>
+            {deleting ? "Deleting..." : "Delete draft"}
+          </button>
+        </>}>
+        <p className="text-sm text-muted">This permanently removes the draft quotation and its line items.</p>
+        {deleteError && <p role="alert" className="mt-2 text-sm text-clay">{deleteError}</p>}
+      </Modal>}
     </div>
   );
 }

@@ -98,6 +98,7 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-tap-highlight-color: rgb(21 92 168 / 25%);
 }
 
 body {
@@ -237,7 +238,8 @@ body::before {
   }
 
   .btn-primary {
-    @apply bg-emerald px-4 py-2.5 text-white shadow-[0_10px_24px_-12px_rgba(11,59,117,0.75)] hover:-translate-y-0.5 hover:bg-forest;
+    background-color: var(--forest);
+    @apply px-4 py-2.5 text-white shadow-[0_10px_24px_-12px_rgba(11,59,117,0.75)] hover:-translate-y-0.5 hover:bg-forest-soft;
   }
 
   .btn-gold {

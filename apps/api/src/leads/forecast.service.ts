@@ -10,6 +10,7 @@ const businessOffsetMs = 330 * 60 * 1000;
 export function summarizeForecast(deals: Lead[], target?: number): DealForecast {
   const rows: DealForecast["rows"] = [];
   let closedWon = 0;
+  let openValue = 0;
   let weightedOpen = 0;
   let undatedWins = 0;
 
@@ -26,6 +27,7 @@ export function summarizeForecast(deals: Lead[], target?: number): DealForecast 
       continue;
     }
 
+    openValue += deal.value;
     const stageProbability = leadStages.find(({ id }) => id === deal.stage)?.probability;
     const probability = deal.probability ?? stageProbability;
     const weighted = probability === undefined ? undefined : deal.value * probability / 100;
@@ -35,7 +37,7 @@ export function summarizeForecast(deals: Lead[], target?: number): DealForecast 
 
   const projected = closedWon + weightedOpen;
   return {
-    rows, target, closedWon, weightedOpen, projected, undatedWins,
+    rows, target, closedWon, openValue, weightedOpen, projected, undatedWins,
     remaining: target === undefined ? undefined : Math.max(target - projected, 0),
   };
 }

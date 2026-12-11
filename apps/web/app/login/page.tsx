@@ -142,7 +142,7 @@ function LoginForm() {
   };
 
   return (
-    <div className="relative z-10 min-h-dvh bg-paper p-3 sm:p-5">
+    <div className="relative z-10 min-h-dvh bg-forest p-3 sm:p-5">
       <div className="mx-auto grid min-h-[calc(100dvh-24px)] w-full max-w-[1320px] overflow-hidden rounded-[32px] border border-line/80 bg-surface shadow-lift sm:min-h-[calc(100dvh-40px)] lg:grid-cols-[1.06fr_0.94fr]">
         <Showcase />
         <div

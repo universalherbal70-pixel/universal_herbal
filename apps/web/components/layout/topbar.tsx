@@ -20,9 +20,11 @@ import { useHasHydrated } from "@/lib/use-has-hydrated";
 import {
   listNotifications,
   logoutWithApi,
+  markAllNotificationsRead,
   markNotificationRead,
   notificationsChanged,
 } from "@/lib/api";
+import { notificationDestination } from "@/lib/notification-destination";
 import { useToast } from "@/components/ui/toast";
 import { Avatar } from "@/components/ui/avatar";
 import { SampleMark } from "@/components/icons";
@@ -46,6 +48,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
     count: 0,
   });
   const [notificationStatus, setNotificationStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [markingAll, setMarkingAll] = useState(false);
   const notificationRequest = useRef(0);
   const openingNotification = useRef(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -114,13 +117,25 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
         return items.length === current.items.length ? current : { items, count: Math.max(0, current.count - 1) };
       });
       setNotificationsOpen(false);
-      router.push(item.href ?? "/settings?tab=notifications");
+      router.push(notificationDestination(item) ?? "/settings?tab=notifications");
     } catch {
       toast({ title: "Could not mark notification as read", tone: "error" });
     } finally {
       openingNotification.current = false;
     }
   };
+
+  async function readAllNotifications() {
+    if (markingAll || openingNotification.current) return;
+    setMarkingAll(true);
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      toast({ title: "Could not mark all notifications as read", tone: "error" });
+    } finally {
+      setMarkingAll(false);
+    }
+  }
 
   const current = navigation.flatMap((section) => section.items).find((item) =>
     pathname === item.href || pathname.startsWith(`${item.href}/`),
@@ -215,7 +230,13 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
                     <div>
                       <p className="text-[13px] font-bold text-ink">Notifications</p>
                     </div>
-                    <span className="chip bg-clay/10 text-clay ring-clay/15">{unreadCount} unread</span>
+                    <div className="flex items-center gap-2">
+                      <span className="chip bg-clay/10 text-clay ring-clay/15">{unreadCount} unread</span>
+                      {unreadCount > 0 && <button type="button" className="btn-ghost whitespace-nowrap text-[11px]"
+                        onClick={() => void readAllNotifications()} disabled={markingAll}>
+                        {markingAll ? "Marking..." : "Mark all read"}
+                      </button>}
+                    </div>
                   </div>
                   <div className="scroll-thin max-h-[320px] overflow-y-auto">
                     {notificationStatus === "error" ? (
@@ -234,7 +255,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
                       notifications.map((item) => (
                         <Link
                           key={item.id}
-                          href={item.href ?? "/settings?tab=notifications"}
+                          href={notificationDestination(item) ?? "/settings?tab=notifications"}
                           onNavigate={(event) => {
                             event.preventDefault();
                             void openNotification(item);

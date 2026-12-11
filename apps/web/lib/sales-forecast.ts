@@ -7,7 +7,7 @@ const businessDateFormat = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-function businessDate(date: Date) {
+export function businessDate(date: Date) {
   const parts = businessDateFormat.formatToParts(date);
   return ["year", "month", "day"].map((type) => parts.find((part) => part.type === type)?.value).join("-");
 }

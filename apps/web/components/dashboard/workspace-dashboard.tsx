@@ -21,7 +21,8 @@ import { currency, percent } from "@herbal/shared";
 import { isChemicalCategory } from "@herbal/types";
 import { brand, leadStages } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
-import { OVERVIEW_ORDER_LIMIT, latestOrders } from "@/lib/orders";
+import { OVERVIEW_ORDER_LIMIT } from "@/lib/orders";
+import { businessDate, forecastPeriod } from "@/lib/sales-forecast";
 import { PageHeader } from "@/components/ui/page-header";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { Tabs } from "@/components/ui/tabs";
@@ -38,20 +39,7 @@ import {
   cn,
   formatOptionalDate,
   formatOptionalDateTime,
-  formatOptionalMonth,
 } from "@/lib/utils";
-
-function daysLeftInMonth(month: string, nowIso: string) {
-  const match = /^(\d{4})-(\d{1,2})/.exec(month);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const monthIndex = Number(match[2]);
-  if (!year || monthIndex < 1 || monthIndex > 12) return null;
-  const reference = nowIso ? new Date(nowIso) : null;
-  const lastDay = new Date(year, monthIndex, 0);
-  if (!reference || Number.isNaN(reference.getTime())) return null;
-  return Math.max(0, Math.ceil((lastDay.getTime() - reference.getTime()) / 86_400_000));
-}
 
 export function WorkspaceDashboard() {
   const { state, user } = useCrm();
@@ -71,25 +59,28 @@ export function WorkspaceDashboard() {
     pipeline: insightPipeline,
   } = state.insights;
 
-  const currentTarget = monthlyTargets[monthlyTargets.length - 1] ?? {
-    month: "",
-    target: 0,
-    achieved: 0,
-  };
-  const targetPercent = currentTarget.target === 0 ? 0 : (currentTarget.achieved / currentTarget.target) * 100;
-  const targetDaysLeft = daysLeftInMonth(currentTarget.month, nowIso);
+  const now = new Date(nowIso || Date.now());
+  const today = businessDate(now);
+  const month = forecastPeriod("month", now);
+  const periodStart = month.start.slice(0, 7);
+  const wonByMonth = new Map<string, number>();
+  for (const deal of state.deals) {
+    if (deal.stage !== "won" || !deal.actualCloseAt) continue;
+    const closedMonth = businessDate(new Date(deal.actualCloseAt)).slice(0, 7);
+    wonByMonth.set(closedMonth, (wonByMonth.get(closedMonth) ?? 0) + deal.value);
+  }
+  const targets = new Map(monthlyTargets.map(({ month, target }) => [month, target]));
+  const target = targets.get(periodStart);
+  const achieved = wonByMonth.get(periodStart) ?? 0;
+  const targetPercent = target ? (achieved / target) * 100 : 0;
+  const targetDaysLeft = nowIso ? Math.max(0, (Date.parse(month.end) - Date.parse(today)) / 86_400_000 - 1) : null;
 
   const chartData = period === "7d" ? weeklyRevenue : revenueSeries;
 
   const pipelineStages = [
-    ...leadStages.map((stage) => {
+    ...leadStages.flatMap((stage) => {
       const grouped = insightPipeline.find((item) => item.stage === stage.id);
-      return {
-        label: stage.label,
-        count: grouped?.count ?? 0,
-        value: grouped?.value ?? 0,
-        accent: stage.accent,
-      };
+      return grouped ? [{ label: stage.label, count: grouped.count, value: grouped.value, accent: stage.accent }] : [];
     }),
     ...insightPipeline
       .filter((item) => !leadStages.some((stage) => stage.id === item.stage))
@@ -101,7 +92,6 @@ export function WorkspaceDashboard() {
       })),
   ];
 
-  const overviewOrders = latestOrders(state.orders);
   const recentOrders = insightOrders;
   const samples = state.products.filter(({ category, status }) => isChemicalCategory(category) && status === "active");
   const samplesLow = samples.filter(({ stock, reorderLevel }) => stock <= reorderLevel).sort((a, b) => a.stock - b.stock);
@@ -109,10 +99,10 @@ export function WorkspaceDashboard() {
   const topProducts = [...samples].filter(({ soldThisMonth }) => soldThisMonth > 0).sort((a, b) => b.soldThisMonth - a.soldThisMonth).slice(0, 5);
   const maxSold = Math.max(topProducts[0]?.soldThisMonth ?? 0, 1);
   const lowStock = samplesLow.slice(0, 4);
-  const averageOrder = state.orders.length > 0 ? summary.revenue / state.orders.length : null;
+  const averageOrder = summary.orderCount > 0 ? summary.averageOrderValue : null;
 
-  const followUps = state.leads
-    .filter((lead) => ["negotiation", "proposal", "qualified"].includes(lead.stage))
+  const upcomingDeals = state.deals
+    .filter((deal) => deal.stage !== "won" && deal.stage !== "lost" && deal.expectedCloseAt.slice(0, 10) >= today)
     .sort((a, b) => a.expectedCloseAt.localeCompare(b.expectedCloseAt))
     .slice(0, 4);
 
@@ -143,7 +133,7 @@ export function WorkspaceDashboard() {
         <div className="relative grid gap-7 lg:grid-cols-[1.35fr_0.65fr] lg:items-center">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-mint-deep/25 bg-forest-deep/65 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur">
-              <FlaskConical className="size-3" /> {formatOptionalMonth(currentTarget.month)}
+              <FlaskConical className="size-3" /> {month.label}
             </span>
             <h2 className="display mt-4 max-w-xl text-[30px] leading-[1.06] text-cream sm:text-[38px]">
               Sample operations overview
@@ -204,7 +194,7 @@ export function WorkspaceDashboard() {
                 Monthly target
               </p>
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-mint-deep">
-                {currentTarget.target > 0 ? "In progress" : "No target"}
+                {target === undefined ? "No target" : achieved >= target ? "Target met" : "In progress"}
               </span>
             </div>
             <div className="relative mx-auto mt-3 size-[150px]">
@@ -228,7 +218,7 @@ export function WorkspaceDashboard() {
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="display text-[30px] leading-none text-cream tabular">
-                  {currentTarget.target > 0 ? `${targetPercent.toFixed(0)}%` : "—"}
+                  {target ? `${targetPercent.toFixed(0)}%` : "—"}
                 </span>
                 <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-mint-deep">
                   of target
@@ -237,15 +227,15 @@ export function WorkspaceDashboard() {
             </div>
             <div className="mt-4 space-y-2 border-t border-mint-deep/25 pt-3 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-mint-deep">Achieved</span>
+                <span className="text-mint-deep">Closed won</span>
                 <span className="font-bold text-cream tabular">
-                  {currentTarget.target > 0 ? currency(currentTarget.achieved, true) : "—"}
+                  {nowIso ? currency(achieved, true) : "—"}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-mint-deep">Target</span>
                 <span className="font-semibold text-mint-deep tabular">
-                  {currentTarget.target > 0 ? currency(currentTarget.target, true) : "—"}
+                  {target === undefined ? "—" : currency(target, true)}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -254,7 +244,7 @@ export function WorkspaceDashboard() {
               </div>
             </div>
             <Sparkline
-              data={monthlyTargets.map((target) => target.achieved)}
+              data={[...targets.keys()].sort().map((month) => wonByMonth.get(month) ?? 0)}
               color="#c9a24b"
               className="mt-2 h-8 w-full"
               width={200}
@@ -268,7 +258,7 @@ export function WorkspaceDashboard() {
         { label: "Active samples", value: String(samples.length), icon: <FlaskConical className="size-4" />, accent: "#176b8a" },
         { label: "At reorder level", value: String(samplesLow.length), icon: <AlertTriangle className="size-4" />, accent: "#a56428" },
         { label: "SDS on file", value: `${documentedSamples} of ${samples.length}`, icon: <FileCheck2 className="size-4" />, accent: "#23776d" },
-        { label: "Open opportunities", value: String(state.leads.filter(({ stage }) => stage !== "won" && stage !== "lost").length), icon: <ClipboardCheck className="size-4" />, accent: "#2d5392" },
+        { label: "Open opportunities", value: String(summary.pipelineCount), icon: <ClipboardCheck className="size-4" />, accent: "#2d5392" },
       ]} />
 
       {/* KPIs */}
@@ -348,7 +338,7 @@ export function WorkspaceDashboard() {
               <p className="eyebrow">Sales pipeline</p>
               <h3 className="section-title mt-1">Where the interest lives</h3>
             </div>
-            <Link href="/leads" className="icon-btn" aria-label="Open leads">
+            <Link href="/deals" className="icon-btn" aria-label="Open deals">
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
@@ -358,15 +348,17 @@ export function WorkspaceDashboard() {
             </span>
             <span className="text-[10.5px] font-medium text-muted">open pipeline</span>
           </div>
-          <Funnel stages={pipelineStages} className="mt-4" />
+          {pipelineStages.length ? <Funnel stages={pipelineStages} className="mt-4" /> : (
+            <p className="mt-4 text-xs text-muted">No open deals.</p>
+          )}
           <div className="mt-4 flex items-center justify-between rounded-xl bg-mint/30 px-3 py-2.5">
             <span className="flex items-center gap-1.5 text-[10.5px] font-semibold text-forest">
               <Sparkles className="size-3" />
-              {followUps.length > 0
-                ? `${followUps.length} ${followUps.length === 1 ? "follow-up" : "follow-ups"} coming up`
-                : "No follow-ups scheduled"}
+              {upcomingDeals.length > 0
+                ? "Deals approaching their expected close dates"
+                : "No upcoming deal close dates"}
             </span>
-            <Link href="/leads" className="text-[10.5px] font-bold text-forest hover:underline">
+            <Link href="/deals" className="text-[10.5px] font-bold text-forest hover:underline">
               Review
             </Link>
           </div>
@@ -572,43 +564,33 @@ export function WorkspaceDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="eyebrow">Next steps</p>
-              <h3 className="section-title mt-1">Upcoming follow-ups</h3>
+              <h3 className="section-title mt-1">Upcoming deal closes</h3>
             </div>
             <CalendarDays className="size-4 text-muted" />
           </div>
           <ul className="mt-3 divide-y divide-line/60">
-            {followUps.length === 0 ? (
-              <li className="py-6 text-center text-[12px] text-muted">No follow-ups scheduled.</li>
+            {upcomingDeals.length === 0 ? (
+              <li className="py-6 text-center text-[12px] text-muted">No upcoming deal close dates.</li>
             ) : (
-              followUps.map((lead) => (
-                <li key={lead.id}>
-                  <Link href="/leads" className="flex items-center gap-3 py-3 transition hover:opacity-80">
-                    <Avatar initials={lead.initials} name={lead.name} size="sm" />
+              upcomingDeals.map((deal) => (
+                <li key={deal.id}>
+                  <Link href={`/deals/${deal.id}`} className="flex items-center gap-3 py-3 transition hover:opacity-80">
+                    <Avatar initials={deal.initials} name={deal.name} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] font-semibold text-ink">{lead.name}</p>
+                      <p className="truncate text-[12px] font-semibold text-ink">{deal.name}</p>
                       <p className="truncate text-[10px] text-muted">
-                        {lead.company} · closes {formatOptionalDate(lead.expectedCloseAt)}
+                        {deal.company} · closes {formatOptionalDate(deal.expectedCloseAt)}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] font-bold text-ink tabular">{currency(lead.value, true)}</p>
-                      <p className="text-[9.5px] capitalize text-muted">{lead.stage}</p>
+                      <p className="text-[11px] font-bold text-ink tabular">{currency(deal.value, true)}</p>
+                      <p className="text-[9.5px] capitalize text-muted">{deal.stage}</p>
                     </div>
                   </Link>
                 </li>
               ))
             )}
           </ul>
-          <div className="mt-3 rounded-xl bg-gold-soft/50 p-3">
-            <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-800">
-              <ClipboardCheck className="size-3" /> Next follow-up
-            </p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-amber-900/70">
-              {followUps[0]
-                ? `${followUps[0].name} is in ${followUps[0].stage}. A quick follow-up before ${formatOptionalDate(followUps[0].expectedCloseAt)} could move things along.`
-                : "Add a lead to see your next follow-up here."}
-            </p>
-          </div>
         </div>
       </section>
 

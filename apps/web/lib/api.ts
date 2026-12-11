@@ -36,11 +36,19 @@ import type {
   SampleRequest,
   SampleRequestInput,
   Vendor,
+  SupplierDirectoryEntry,
   VendorInput,
+  GoodsReceipt,
+  GoodsReceiptInput,
   PurchaseOrder,
   PurchaseOrderDraft,
   PurchasingRecord,
   PurchasingRecordInput,
+  QualityRecord,
+  QualityRecordInput,
+  BatchDetailsInput,
+  BatchIdentity,
+  BatchOverview,
   Kpi,
   Lead,
   LeadStage,
@@ -285,11 +293,15 @@ export const listLeads = () => listAll<Lead>("leads");
 export const listDeals = () => listAll<Lead>("deals");
 export const getDeal = (id: string) => get<Lead>(`deals/${encodeURIComponent(id)}`);
 export const createDeal = (input: AddLeadInput) => send<Lead>("POST", "deals", input);
+export const updateDealValue = (id: string, value: number, probability: number | null) =>
+  send<Lead>("PATCH", `deals/${encodeURIComponent(id)}/value`, { value, probability });
 export const moveDeal = (id: string, stage: Lead["stage"]) =>
   send<Lead>("PATCH", `deals/${encodeURIComponent(id)}/stage`, { stage });
 export const addDealNote = (id: string, note: string) =>
   send<Lead>("POST", `deals/${encodeURIComponent(id)}/notes`, { note });
 export const getLead = (id: string) => get<Lead>(`leads/${encodeURIComponent(id)}`);
+export const getLeadInventoryStatus = (id: string, signal?: AbortSignal) =>
+  request<import("@herbal/types").LeadStockStatus | null>(`leads/${encodeURIComponent(id)}/inventory`, { signal });
 export const createLead = (input: AddLeadInput) =>
   send<Lead>("POST", "leads", {
     ...input,
@@ -329,9 +341,30 @@ export const loadFinance = (signal?: AbortSignal) =>
 
 export const approveFinancePurchaseOrder = (id: string) =>
   send<{ id: string; approvedAt: string }>("POST", `finance/purchase-orders/${encodeURIComponent(id)}/approve`);
+export const revokeFinancePurchaseApproval = (id: string) =>
+  send<{ id: string; approvedAt: null }>("DELETE", `finance/purchase-orders/${encodeURIComponent(id)}/approve`);
 
 export const recordFinanceReceipt = (id: string, lines: { itemId: string; quantity: number }[]) =>
   send<{ id: string }>("POST", `finance/purchase-orders/${encodeURIComponent(id)}/receipt`, { lines });
+
+const goodsReceiptPath = (orderId: string) => `finance/purchase-orders/${encodeURIComponent(orderId)}/goods-receipts`;
+
+export const listGoodsReceipts = (orderId: string, signal?: AbortSignal) =>
+  request<GoodsReceipt[]>(goodsReceiptPath(orderId), { signal });
+
+export const goodsReceiptPhotoUrl = (orderId: string, receiptId: string) =>
+  `/api/crm/${goodsReceiptPath(orderId)}/${encodeURIComponent(receiptId)}/photo`;
+export const editGoodsReceipt = (orderId: string, receiptId: string, details: Omit<GoodsReceiptInput, "lines">) =>
+  send<GoodsReceipt>("PATCH", `${goodsReceiptPath(orderId)}/${encodeURIComponent(receiptId)}`, details);
+export const deleteGoodsReceipt = (orderId: string, receiptId: string) =>
+  send<{ id: string }>("DELETE", `${goodsReceiptPath(orderId)}/${encodeURIComponent(receiptId)}`);
+
+export function createGoodsReceipt(orderId: string, input: GoodsReceiptInput, photo: File) {
+  const body = new FormData();
+  body.set("payload", JSON.stringify(input));
+  body.set("photo", photo);
+  return request<{ id: string; receiptId: string }>(goodsReceiptPath(orderId), { method: "POST", body });
+}
 
 export const recordFinanceCredit = (id: string, input: FinanceCreditInput) =>
   send<FinanceCreditInput>("POST", `finance/documents/${encodeURIComponent(id)}/credit-notes`, input);
@@ -353,15 +386,29 @@ export const createInvoice = (input: InvoiceInput) =>
 
 export const listVendors = (signal?: AbortSignal) =>
   request<Vendor[]>("inventory/vendors", { method: "GET", signal });
+export const listSupplierDirectory = (signal?: AbortSignal) =>
+  request<SupplierDirectoryEntry[]>("inventory/supplier-directory", { signal });
 
 export const createVendor = (input: VendorInput) =>
   send<Vendor>("POST", "inventory/vendors", input);
+export const updateVendor = (id: string, input: VendorInput) =>
+  send<Vendor>("PATCH", `inventory/vendors/${encodeURIComponent(id)}`, input);
+export const deleteVendor = (id: string) =>
+  send<{ id: string }>("DELETE", `inventory/vendors/${encodeURIComponent(id)}`);
+export const changeSupplierCatalogueGroup = (group: "brand" | "principal", name: string, replacement?: string) =>
+  send<{ count: number }>("PATCH", `inventory/supplier-catalogue-groups/${group}`, { name, replacement });
 
 export const listPurchaseOrders = (signal?: AbortSignal) =>
   request<PurchaseOrder[]>("inventory/purchase-orders", { method: "GET", signal });
 
 export const createPurchaseOrder = (draft: PurchaseOrderDraft) =>
   send<PurchaseOrder>("POST", "inventory/purchase-orders", draft);
+export const createPurchaseOrderFromQuotation = (quotationId: string) =>
+  send<PurchaseOrder>("POST", `inventory/purchase-orders/from-quotation/${encodeURIComponent(quotationId)}`);
+export const updatePurchaseOrder = (id: string, draft: PurchaseOrderDraft) =>
+  send<PurchaseOrder>("PATCH", `inventory/purchase-orders/${encodeURIComponent(id)}`, draft);
+export const deletePurchaseOrder = (id: string) =>
+  send<{ id: string }>("DELETE", `inventory/purchase-orders/${encodeURIComponent(id)}`);
 export type NewProduct = Pick<Product,
   "name" | "chemicalName" | "casNumber" | "grade" | "lotNumber" | "sdsUrl" | "brand" | "principal" | "inciName" | "packaging" | "sku" | "category" | "form" | "price" | "cost" |
   "stock" | "reorderLevel" | "warehouse" | "status" | "description" | "benefits" | "unit"
@@ -388,7 +435,12 @@ export const createProduct = (product: NewProduct) =>
     benefits: product.benefits,
     unit: product.unit,
   });
-export const updateProduct = (id: string, patch: Partial<Product>) =>
+type ClearableSpecification = "casNumber" | "grade" | "lotNumber" | "sdsUrl" | "inciName";
+export type ProductPatch = Omit<Partial<Product>, ClearableSpecification> & {
+  [Key in ClearableSpecification]?: string | null;
+};
+
+export const updateProduct = (id: string, patch: ProductPatch) =>
   send<Product>("PATCH", `products/${encodeURIComponent(id)}`, patch);
 
 export const deleteProduct = (id: string) =>
@@ -396,7 +448,67 @@ export const deleteProduct = (id: string) =>
 
 export const listStockLevels = (signal?: AbortSignal) =>
   request<{ items: StockItem[] }>("inventory", { method: "GET", signal });
+export interface ProductCategorySetting { id: string; label: string | null; archived: boolean }
+export const listProductCategorySettings = (signal?: AbortSignal) =>
+  request<ProductCategorySetting[]>("products/categories/settings", { signal });
+export const createProductCategory = (label: string) =>
+  send<ProductCategorySetting>("POST", "products/categories", { label });
+export const renameProductCategory = (id: string, label: string) =>
+  send<ProductCategorySetting>("PATCH", `products/categories/${encodeURIComponent(id)}`, { label });
+export const archiveProductCategory = (id: string) =>
+  send<ProductCategorySetting>("DELETE", `products/categories/${encodeURIComponent(id)}`);
+
 export const listMovements = () => get<{ data: InventoryMovement[] }>("inventory/movements?pageSize=100");
+
+export interface WarehouseTransferInput { productId: string; origin: string; destination: string; reference: string }
+export interface WarehouseTransfer extends WarehouseTransferInput {
+  id: string; productName: string; sku: string; quantity: number; createdAt: string; createdBy: string;
+  voidedAt?: string | null;
+}
+export interface WarehouseConditionInput { location: string; requirement: string; notes?: string }
+export interface WarehouseCondition extends Omit<WarehouseConditionInput, "notes"> {
+  notes: string | null; updatedAt: string; updatedBy: string;
+}
+export const listWarehouseTransfers = (signal?: AbortSignal) =>
+  request<WarehouseTransfer[]>("inventory/warehouse-transfers", { method: "GET", signal });
+export const transferWarehouseStock = (input: WarehouseTransferInput) =>
+  send<WarehouseTransfer>("POST", "inventory/warehouse-transfers", input);
+export const listWarehouseConditions = (signal?: AbortSignal) =>
+  request<WarehouseCondition[]>("inventory/warehouse-conditions", { method: "GET", signal });
+export const saveWarehouseCondition = (input: WarehouseConditionInput) =>
+  send<WarehouseCondition>("POST", "inventory/warehouse-conditions", input);
+export const deleteWarehouseCondition = (location: string) =>
+  send<{ location: string }>("DELETE", `inventory/warehouse-conditions/${encodeURIComponent(location)}`);
+export const editWarehouseTransfer = (id: string, reference: string) =>
+  send<WarehouseTransfer>("PATCH", `inventory/warehouse-transfers/${encodeURIComponent(id)}`, { reference });
+export const voidWarehouseTransfer = (id: string) =>
+  send<WarehouseTransfer>("DELETE", `inventory/warehouse-transfers/${encodeURIComponent(id)}`);
+
+export interface WarehouseDirectoryEntry {
+  scope: "warehouse" | "location";
+  name: string;
+  label: string;
+  archived: boolean;
+}
+export const listWarehouseDirectory = (signal?: AbortSignal) =>
+  request<WarehouseDirectoryEntry[]>("inventory/warehouse-directory", { signal });
+export const createWarehouse = (label: string) =>
+  send<WarehouseDirectoryEntry>("POST", "inventory/warehouse-directory", { label });
+const warehouseEntryPath = (scope: WarehouseDirectoryEntry["scope"], name: string) =>
+  `inventory/warehouse-directory/${scope}/${encodeURIComponent(name)}`;
+export const renameWarehouseEntry = (scope: WarehouseDirectoryEntry["scope"], name: string, label: string) =>
+  send<WarehouseDirectoryEntry>("PATCH", warehouseEntryPath(scope, name), { label });
+export const archiveWarehouseEntry = (scope: WarehouseDirectoryEntry["scope"], name: string) =>
+  send<WarehouseDirectoryEntry>("DELETE", warehouseEntryPath(scope, name));
+export const listStockMovements = (page: number, type?: InventoryMovement["type"], signal?: AbortSignal) => {
+  const query = new URLSearchParams({ page: String(page) });
+  if (type) query.set("type", type);
+  return request<Paginated<InventoryMovement>>(`inventory/movements?${query}`, { method: "GET", signal });
+};
+export const editStockMovement = (id: string, reference: string) =>
+  send<{ id: string }>("PATCH", `inventory/movements/${encodeURIComponent(id)}`, { reference });
+export const voidStockMovement = (id: string) =>
+  send<{ id: string }>("DELETE", `inventory/movements/${encodeURIComponent(id)}`);
 export interface StockChange {
   quantity: number;
   expectedQuantity: number;
@@ -532,6 +644,7 @@ type NotificationQuery = {
   page?: number;
   pageSize?: number;
   unread?: boolean;
+  type?: string;
 };
 
 function query(params: Record<string, string | number | boolean | undefined>) {
@@ -543,8 +656,8 @@ function query(params: Record<string, string | number | boolean | undefined>) {
   return text ? `?${text}` : "";
 }
 
-export const listNotifications = (options: NotificationQuery = {}) =>
-  get<Paginated<Notification>>(`notifications${query(options)}`);
+export const listNotifications = (options: NotificationQuery = {}, signal?: AbortSignal) =>
+  request<Paginated<Notification>>(`notifications${query(options)}`, { signal });
 
 export const getUnreadNotificationCount = () =>
   get<{ count: number }>("notifications/unread-count");
@@ -723,8 +836,11 @@ export const getQuote = (id: string, signal?: AbortSignal) =>
   request<QuoteDetails>(`quotes/${encodeURIComponent(id)}`, { method: "GET", signal });
 export const acceptQuote = (id: string) =>
   send<QuoteDetails>("PATCH", `quotes/${encodeURIComponent(id)}/accept`);
-export const saveQuote = (draft: Omit<QuoteDraft, "createdAt">) =>
-  send<{ id: string }>("POST", "quotes", draft);
+export const saveQuote = (draft: Omit<QuoteDraft, "createdAt">, editing = false) =>
+  editing ? send<{ id: string }>("PATCH", `quotes/${encodeURIComponent(draft.id)}`, draft)
+    : send<{ id: string }>("POST", "quotes", draft);
+export const deleteQuote = (id: string) =>
+  send<{ id: string }>("DELETE", `quotes/${encodeURIComponent(id)}`);
 
 export const listCampaigns = (signal?: AbortSignal) =>
   request<CampaignOverviewData>("campaigns", { method: "GET", signal });
@@ -791,6 +907,8 @@ export function createProductReturn(input: ProductReturnInput, files: File[]) {
 
 export const updateProductReturnStatus = (id: string, input: Pick<ProductReturn, "stockStatus" | "creditStatus">) =>
   send<ProductReturn>("PATCH", `inventory/returns/${encodeURIComponent(id)}/status`, input);
+export const deleteProductReturn = (id: string) =>
+  send<{ id: string }>("DELETE", `inventory/returns/${encodeURIComponent(id)}`);
 
 export const productReturnAttachmentUrl = (id: string, attachmentId: string) =>
   `/api/crm/inventory/returns/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
@@ -807,12 +925,35 @@ export const createSampleRequest = (input: SampleRequestInput & { requestId: str
 export const updateSampleRequest = (id: string, input: SampleRequestInput) =>
   send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}`, input);
 
+export const deleteSampleRequest = (id: string) =>
+  send<{ id: string }>("DELETE", `samples/${encodeURIComponent(id)}`);
+
+export const approveSampleRequest = (id: string) =>
+  send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}/approve`, {});
+
 export const listPurchasingRecords = (signal?: AbortSignal) =>
   request<PurchasingRecord[]>("purchasing/records", { method: "GET", signal });
 
 export const savePurchasingRecord = (input: PurchasingRecordInput, id?: string) =>
   id ? send<PurchasingRecord>("PATCH", `purchasing/records/${encodeURIComponent(id)}`, input)
     : send<PurchasingRecord>("POST", "purchasing/records", input);
+export const deletePurchasingRecord = (id: string) =>
+  send<{ id: string }>("DELETE", `purchasing/records/${encodeURIComponent(id)}`);
+export const listQualityRecords = (signal?: AbortSignal) =>
+  request<QualityRecord[]>("quality/records", { signal });
+export const saveQualityRecord = (input: QualityRecordInput, id?: string) =>
+  id ? send<QualityRecord>("PATCH", `quality/records/${encodeURIComponent(id)}`, input)
+    : send<QualityRecord>("POST", "quality/records", input);
+export const deleteQualityRecord = (id: string) =>
+  send<{ id: string }>("DELETE", `quality/records/${encodeURIComponent(id)}`);
+export const listBatchOverview = (signal?: AbortSignal) =>
+  request<BatchOverview>("inventory/batches", { signal });
+export const createBatch = (input: BatchIdentity & BatchDetailsInput) =>
+  send<{ id: string }>("POST", "inventory/batches", input);
+export const updateBatch = (id: string, input: BatchDetailsInput) =>
+  send<{ id: string }>("PATCH", `inventory/batches/${encodeURIComponent(id)}`, input);
+export const archiveBatch = (identity: BatchIdentity) =>
+  send<BatchIdentity>("DELETE", "inventory/batches", identity);
 
 export const listAutomationWorkflows = (signal?: AbortSignal) =>
   request<AutomationWorkflow[]>("automation/workflows", { method: "GET", signal });

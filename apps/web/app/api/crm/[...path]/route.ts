@@ -4,6 +4,7 @@ type RouteContext = { params: Promise<{ path: string[] }> };
 
 const documentUploadLimit = 10 * 1024 * 1024 + 32 * 1024;
 const returnUploadLimit = 10 * 1024 * 1024 + 96 * 1024;
+const receiptUploadLimit = 5 * 1024 * 1024 + 32 * 1024;
 
 async function readDocumentUpload(request: Request, limit: number): Promise<Blob | null> {
   if (Number(request.headers.get("content-length")) > limit) return null;
@@ -34,14 +35,16 @@ async function forward(request: Request, context: RouteContext, method: string) 
   const target = `${segments}${query}`;
 
   const hasBody = !["GET", "HEAD"].includes(method);
+  const receiptUpload = /^finance\/purchase-orders\/[^/]+\/goods-receipts$/.test(segments);
   const uploadLimit = method !== "POST" ? 0
     : segments === "documents" ? documentUploadLimit
-      : segments === "inventory/returns" ? returnUploadLimit : 0;
+      : segments === "inventory/returns" ? returnUploadLimit : receiptUpload ? receiptUploadLimit : 0;
   const rawBody = uploadLimit
     ? await readDocumentUpload(request, uploadLimit)
     : hasBody ? await request.arrayBuffer() : undefined;
   if (rawBody === null) {
-    const message = segments === "documents" ? "Choose a file up to 10 MB." : "Attachments must total 10 MB or less.";
+    const message = receiptUpload ? "Choose a receipt photo up to 5 MB."
+      : segments === "documents" ? "Choose a file up to 10 MB." : "Attachments must total 10 MB or less.";
     return Response.json({ message }, { status: 413 });
   }
   const body = rawBody instanceof Blob
