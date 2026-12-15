@@ -11,7 +11,10 @@ export default function QualityControlPage() {
 }
 
 function QualityDashboard() {
-  const requested = useSearchParams().get("section");
+  const params = useSearchParams();
+  const requested = params.get("section");
+  const initialSearch = params.get("search") ?? "";
+  const productId = params.get("productId") ?? "";
   const section = requested && Object.hasOwn(qualityControlSections, requested) ? requested as QualitySection : "incoming-inspection";
-  return <QualityWorkspace key={section} section={section} />;
+  return <QualityWorkspace key={JSON.stringify([section, initialSearch, productId])} section={section} initialSearch={initialSearch} />;
 }

@@ -6,6 +6,8 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { CreatePurchaseOrderDto } from "./dto/purchase-order.dto";
 
 const include = {
+  _count: { select: { goodsReceipts: true } },
+  shipment: { select: { grn: true, arrangement: true, carrier: true, lr: true, vehicle: true, dispatchedAt: true, transitAt: true, tracking: true } },
   items: { orderBy: { id: "asc" as const } },
   sourceQuotation: { select: { id: true, number: true, sourceNumber: true } },
 };
@@ -17,7 +19,12 @@ const editableOrder = {
 } satisfies Prisma.PurchaseOrderWhereInput;
 
 function serialize(order: Prisma.PurchaseOrderGetPayload<{ include: typeof include }>): PurchaseOrder {
-  return { ...order, details: (order.details as PurchaseOrderDetails | null) ?? undefined, status: order.status as PurchaseOrderStatus, createdAt: order.createdAt.toISOString(), approvedAt: order.approvedAt?.toISOString() ?? null };
+  const { _count, ...fields } = order;
+  const { shipment, items } = fields;
+  return { ...fields, receiptCount: _count.goodsReceipts,
+    shipment: shipment && { ...shipment, dispatchedAt: shipment.dispatchedAt?.toISOString() ?? null, transitAt: shipment.transitAt?.toISOString() ?? null },
+    items,
+    details: (order.details as PurchaseOrderDetails | null) ?? undefined, status: order.status as PurchaseOrderStatus, createdAt: order.createdAt.toISOString(), approvedAt: order.approvedAt?.toISOString() ?? null };
 }
 
 function orderTotal(subtotal: number, adjustment = 0) {

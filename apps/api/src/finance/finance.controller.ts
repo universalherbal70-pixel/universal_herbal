@@ -3,7 +3,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { identifyFile } from "../documents/document-files";
-import { CreateFinanceDraftDto, FinanceDraftDto, GoodsReceiptDetailsDto, GoodsReceiptDto, RecordFinanceCreditDto, RecordFinancePaymentDto, RecordFinanceReceiptDto } from "./finance.dto";
+import { CreateFinanceDraftDto, FinanceDraftDto, GoodsReceiptDetailsDto, GoodsReceiptDto, RecordFinanceCreditDto, RecordFinancePaymentDto } from "./finance.dto";
 import { FinanceService } from "./finance.service";
 
 function requireAdmin(user: SessionUser) {
@@ -31,10 +31,43 @@ export class FinanceController {
     return this.finance.revokePurchaseApproval(id);
   }
 
-  @Post("purchase-orders/:id/receipt")
-  receive(@Param("id") id: string, @Body() input: RecordFinanceReceiptDto, @CurrentUser() user: SessionUser) {
+  @Post("purchase-orders/:id/shipment/:action")
+  @UseInterceptors(FileInterceptor("document", { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 6, fieldSize: 2048 } }))
+  async shipment(@Param("id") id: string, @Param("action") action: string,
+    @Body() body: Record<string, unknown>, @UploadedFile() document: { buffer: Buffer; originalname: string } | undefined,
+    @CurrentUser() user: SessionUser) {
     requireAdmin(user);
-    return this.finance.receive(id, input);
+    function field(key: string, max: number) {
+      const value = body?.[key];
+      if (typeof value !== "string" || !value.trim() || value.trim().length > max) throw new BadRequestException("Enter a valid " + key + ".");
+      return value.trim();
+    }
+    if (action === "assign") {
+      const arrangement = field("arrangement", 10);
+      if (arrangement !== "Supplier" && arrangement !== "Buyer") throw new BadRequestException("Choose Supplier or Buyer.");
+      return this.finance.advanceShipment(id, { arrangement: null }, { arrangement, carrier: field("carrier", 160) });
+    }
+    if (action === "dispatch") {
+      if (!document?.buffer.length) throw new BadRequestException("Attach a shipment document.");
+      let mime: string;
+      try { mime = identifyFile(document.originalname, document.buffer); }
+      catch { throw new BadRequestException("Choose a PDF, JPG, PNG or WebP shipment document."); }
+      if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mime)) throw new BadRequestException("Unsupported shipment document.");
+      return this.finance.advanceShipment(id, { arrangement: { not: null }, dispatchedAt: null }, {
+        lr: field("lr", 100), vehicle: field("vehicle", 40), dispatchedAt: new Date(), mime, document: new Uint8Array(document.buffer),
+      });
+    }
+    if (action === "transit") return this.finance.advanceShipment(id, { dispatchedAt: { not: null }, transitAt: null }, { transitAt: new Date() });
+    if (action === "track") return this.finance.advanceShipment(id, { transitAt: { not: null } }, { tracking: field("tracking", 500) });
+    throw new BadRequestException("Unknown shipment action.");
+  }
+
+  @Get("purchase-orders/:id/shipment/document")
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Content-Type-Options", "nosniff")
+  async shipmentDocument(@Param("id") id: string) {
+    const file = await this.finance.shipmentDocument(id);
+    return new StreamableFile(file.document, { type: file.mime, disposition: "inline" });
   }
 
   @Get("purchase-orders/:id/goods-receipts")

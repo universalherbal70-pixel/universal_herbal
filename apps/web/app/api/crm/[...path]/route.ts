@@ -35,15 +35,16 @@ async function forward(request: Request, context: RouteContext, method: string) 
   const target = `${segments}${query}`;
 
   const hasBody = !["GET", "HEAD"].includes(method);
-  const receiptUpload = /^finance\/purchase-orders\/[^/]+\/goods-receipts$/.test(segments);
+  const receiptUpload = /^finance\/purchase-orders\/[^/]+\/(?:goods-receipts|shipment\/dispatch)$/.test(segments);
   const uploadLimit = method !== "POST" ? 0
+    : segments === "inventory/supplier-profile" ? 10 * 1024 * 1024 + 160 * 1024
     : segments === "documents" ? documentUploadLimit
       : segments === "inventory/returns" ? returnUploadLimit : receiptUpload ? receiptUploadLimit : 0;
   const rawBody = uploadLimit
     ? await readDocumentUpload(request, uploadLimit)
     : hasBody ? await request.arrayBuffer() : undefined;
   if (rawBody === null) {
-    const message = receiptUpload ? "Choose a receipt photo up to 5 MB."
+    const message = receiptUpload ? "Choose a file up to 5 MB."
       : segments === "documents" ? "Choose a file up to 10 MB." : "Attachments must total 10 MB or less.";
     return Response.json({ message }, { status: 413 });
   }

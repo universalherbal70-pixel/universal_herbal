@@ -16,7 +16,7 @@ import { listInvoices } from "@/lib/api";
 const invoiceDate = (value: string) => formatDate(`${value}T00:00:00`);
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
-export default function OrderInvoicesPage() {
+export default function SalesInvoicesPage() {
   const { state, user, hydrated } = useCrm();
   const [saved, setSaved] = useState<SavedInvoice[]>();
   const [selected, setSelected] = useState<SavedInvoice>();
@@ -43,7 +43,7 @@ export default function OrderInvoicesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Finance" title="Order Invoices" description="Create invoices and open printable sales order invoices."
+      <PageHeader eyebrow="Finance" title="Sales Invoices" description="Create and view printable sales invoices."
         actions={<Link href="/finance/invoices/new" className="btn-primary"><Plus className="size-3.5" /> Create Invoice</Link>} />
       {error && <div className="card flex flex-wrap items-center gap-3 p-4">
         <p role="alert" className="text-sm text-rose">{error}</p>

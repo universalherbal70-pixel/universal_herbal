@@ -5,21 +5,22 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Banknote, Check, FileText, FlaskConical, MapPin, Truck } from "lucide-react";
 import { isChemicalCategory } from "@herbal/types";
 import type { Order, OrderStatus, PaymentMethod } from "@herbal/types";
-import { currency, formatDate, formatDateTime } from "@herbal/shared";
+import { currency, formatDate, formatDateTime, orderStatusLabels } from "@herbal/shared";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { getOrder } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { orderCatalogue, orderCatalogues, orderChemicalIdentifiers } from "@/lib/orders";
+import { orderCatalogue, orderCatalogues, orderChemicalIdentifiers, salesOrdersHref } from "@/lib/orders";
 import { cn } from "@/lib/utils";
+import { CourierDrawer } from "./courier-drawer";
 
 const deliverySteps = [
   { status: "pending", label: "Order placed" },
   { status: "confirmed", label: "Confirmed" },
   { status: "packed", label: "Packed" },
-  { status: "shipped", label: "Shipped" },
+  { status: "shipped", label: orderStatusLabels.shipped },
   { status: "delivered", label: "Delivered" },
 ] as const;
 
@@ -32,9 +33,10 @@ const paymentMethods: Record<PaymentMethod, string> = {
 };
 
 export function OrderDetail({ id }: { id: string }) {
-  const { state, hydrated, updateOrderStatus, markOrderPaid } = useCrm();
+  const { state, user, hydrated, updateOrderStatus, markOrderPaid } = useCrm();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"delivery" | "payment" | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const cachedOrder = state.orders.find((item) => item.id === id);
   const [lookup, setLookup] = useState<{ id: string; order: Order } | { id: string; error: string }>();
   const result = lookup?.id === id ? lookup : undefined;
@@ -95,7 +97,10 @@ export function OrderDetail({ id }: { id: string }) {
     if (busy) return;
     setBusy("delivery");
     try {
-      if (await updateOrderStatus(order.id, status)) toast({ title: "Order marked " + label.toLowerCase() });
+      if (await updateOrderStatus(order.id, status)) {
+        toast({ title: "Order marked " + label.toLowerCase() });
+        if (status === "packed" && user?.role === "admin") setAssigning(true);
+      }
     } finally {
       setBusy(null);
     }
@@ -128,6 +133,10 @@ export function OrderDetail({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
+          {(order.status === "shipped" || order.status === "delivered") &&
+            <Link href={`/logistics?section=tracking&search=${encodeURIComponent(order.number)}`} className="btn-secondary">
+              View in Logistics
+            </Link>}
           <Link href={`/orders/${order.id}/invoice`} className="btn-secondary">
             <FileText className="size-4" /> View invoice
           </Link>
@@ -147,7 +156,7 @@ export function OrderDetail({ id }: { id: string }) {
                     {isCancelled ? "Order cancelled" : isDelivered ? "Order delivered" : "Expected " + formatDate(order.expectedAt)}
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    {isCancelled ? "This order will not be shipped." : <><span className="lg:hidden">Delivery status</span><span className="hidden lg:inline">Delivery tracking</span></>}
+                    {isCancelled ? "Dispatch cancelled." : <><span className="lg:hidden">Delivery status</span><span className="hidden lg:inline">Delivery tracking</span></>}
                   </p>
                 </div>
               </div>
@@ -179,9 +188,15 @@ export function OrderDetail({ id }: { id: string }) {
                 </ol>
                 {nextStep ? (
                   <div className="mt-5 border-t border-line/70 pt-4 print:hidden">
-                    <button type="button" onClick={() => void advance(nextStep.status, nextStep.label)} className="btn-secondary" disabled={busy !== null}>
+                    {order.status === "packed" ? <div className="flex flex-wrap items-center gap-2">
+                      {user?.role === "admin" && <button type="button" className="btn-primary" onClick={() => setAssigning(true)}>
+                        {order.courierPartner ? "Change courier" : "Assign courier"}
+                      </button>}
+                      {order.courierPartner ? <Link className="btn-secondary" href={salesOrdersHref("packed")}>Open Packed orders</Link>
+                        : user?.role !== "admin" && <p className="text-sm text-muted">Waiting for courier assignment.</p>}
+                    </div> : <button type="button" onClick={() => void advance(nextStep.status, nextStep.label)} className="btn-secondary" disabled={busy !== null}>
                       {busy === "delivery" ? "Updating…" : "Mark " + nextStep.label.toLowerCase()} <ArrowRight className="size-3.5" />
-                    </button>
+                    </button>}
                   </div>
                 ) : null}
               </div>
@@ -278,6 +293,9 @@ export function OrderDetail({ id }: { id: string }) {
             <dl className="mt-3 space-y-2.5 text-xs">
               <div className="flex justify-between gap-3"><dt className="text-muted">Placed</dt><dd className="text-right font-medium text-ink">{formatDateTime(order.createdAt)}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">Channel</dt><dd className="text-right font-medium capitalize text-ink">{order.channel}</dd></div>
+              {order.courierPartner && <div className="flex justify-between gap-3">
+                <dt className="text-muted">Courier</dt><dd className="text-right font-medium text-ink">{order.courierPartner}</dd>
+              </div>}
               {warehouses.length ? (
                 <div className="flex justify-between gap-3"><dt className="text-muted">Warehouse</dt><dd className="text-right font-medium text-ink">{warehouses.join(", ")}</dd></div>
               ) : null}
@@ -285,6 +303,7 @@ export function OrderDetail({ id }: { id: string }) {
           </section>
         </aside>
       </div>
+      {assigning && <CourierDrawer order={order} onClose={() => setAssigning(false)} />}
     </div>
   );
 }

@@ -3,13 +3,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Plus, Search } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { supportChannels, supportPriorities, supportStatuses, type SupportCase, type SupportCaseInput } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { Tabs } from "@/components/ui/tabs";
 import { createSupportCase, listSupportCases } from "@/lib/api";
 import { caseNumber, errorText, initials, priorityLabels, responseSla, statusLabels, SupportChip } from "./support-ui";
 
@@ -20,6 +22,8 @@ export function SupportCases() {
   const [attempt, retry] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [priority, setPriority] = useState("");
+  const [channel, setChannel] = useState("");
   const [adding, setAdding] = useState(false);
   const [now, setNow] = useState(0);
 
@@ -35,8 +39,9 @@ export function SupportCases() {
 
   const term = query.trim().toLowerCase();
   const filtered = (cases ?? []).filter((item) => (!status || item.status === status) &&
+    (!priority || item.priority === priority) && (!channel || item.channel === channel) &&
     [caseNumber(item.number), item.subject, item.customer].some((value) => value.toLowerCase().includes(term)));
-  const pagination = usePagination(filtered, `${term}:${status}`);
+  const pagination = usePagination(filtered, JSON.stringify([term, status, priority, channel]));
   const responses = (cases ?? []).flatMap((item) => item.firstResponseAt ? [Date.parse(item.firstResponseAt) - Date.parse(item.createdAt)] : []);
   const ratings = (cases ?? []).flatMap((item) => item.satisfaction === null ? [] : [item.satisfaction]);
   const metrics = [
@@ -57,15 +62,26 @@ export function SupportCases() {
       </div>)}
     </dl>
     <section className="card overflow-hidden" aria-label="Support tickets">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
-        <label className="relative min-w-48 flex-1 sm:max-w-xs">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input aria-label="Search tickets" className="input pl-9" placeholder="Search tickets" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <select aria-label="Filter by status" className="select w-auto" value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">All statuses</option>
-          {supportStatuses.map((value) => <option key={value} value={value}>{statusLabels[value]}</option>)}
-        </select>
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters search={query} onSearch={setQuery} label="Search tickets" placeholder="Search ticket number, subject or customer">
+          <select aria-label="Case priority" className="select w-auto py-2 text-[11.5px]" value={priority} onChange={(event) => setPriority(event.target.value)}>
+            <option value="">All priorities</option>
+            {supportPriorities.map((value) => <option key={value} value={value}>{priorityLabels[value]}</option>)}
+          </select>
+          <select aria-label="Support channel" className="select w-auto py-2 text-[11.5px]" value={channel} onChange={(event) => setChannel(event.target.value)}>
+            <option value="">All channels</option>
+            {supportChannels.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          {(query || status || priority || channel) && <button type="button" className="btn-ghost text-xs" onClick={() => {
+            setQuery(""); setStatus(""); setPriority(""); setChannel("");
+          }}>Clear filters</button>}
+        </SearchFilters>
+        <Tabs items={[
+          { id: "", label: "All", count: cases?.length },
+          ...supportStatuses.map((id) => ({
+            id, label: statusLabels[id], count: cases?.filter((item) => item.status === id).length,
+          })),
+        ]} value={status} onChange={setStatus} layoutId="case-status-tabs" />
       </div>
       {error ? <div className="flex flex-wrap items-center gap-3 p-4">
         <p role="alert" className="text-sm text-clay">{error}</p>
@@ -91,8 +107,11 @@ export function SupportCases() {
             })}</tbody>
           </table>
         </div>
-        <Pagination label="Case pages" {...pagination} />
       </> : <div className="p-4"><EmptyState title={cases.length ? "No matching tickets" : "No tickets yet"} /></div>}
+      {cases && !error && <Pagination label="Case pages" {...pagination}
+        summary={pagination.total > 0
+          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching tickets</>
+          : "0 matching tickets"} />}
     </section>
     {adding && <NewTicket onClose={() => setAdding(false)} onCreated={(id) => router.push(`/support/cases/${id}`)} />}
   </div>;

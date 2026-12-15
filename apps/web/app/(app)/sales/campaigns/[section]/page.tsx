@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { CampaignWorkspace } from "@/components/campaigns/campaign-workspace";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
-import { campaignNavigation } from "@/lib/campaign-navigation";
+import { campaignNavigation, campaignSectionMeta, isCampaignSection } from "@/lib/campaign-navigation";
 
 export function generateStaticParams() {
   return campaignNavigation.items
@@ -21,14 +21,11 @@ export default function CampaignSectionPage({ params }: { params: Promise<{ sect
 async function CampaignSection({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
   if (section === "all-campaigns") redirect("/sales/campaigns");
-  const item = campaignNavigation.items.find(([slug]) => slug === section);
-  if (!item) notFound();
+  if (!isCampaignSection(section)) notFound();
 
-  const [, title] = item;
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow={campaignNavigation.label} title={title} />
-      <EmptyState title={`${title} is not set up yet`} />
-    </div>
+    <CampaignWorkspace section={section}>
+      <EmptyState title={`${campaignSectionMeta[section].label} is not set up yet`} />
+    </CampaignWorkspace>
   );
 }

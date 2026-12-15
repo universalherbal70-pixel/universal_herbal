@@ -24,7 +24,7 @@ function localDateTime(value: string) {
   return `${localDay(date)}T${time}`;
 }
 
-export function BulkComposePage({ title = "Bulk Compose" }: { title?: string }) {
+export function BulkComposePage({ title = "Bulk Compose", embedded = false }: { title?: string; embedded?: boolean }) {
   const { user } = useCrm();
   const [records, setRecords] = useState<BulkMailRecipient[]>();
   const [signatures, setSignatures] = useState<MailSignature[]>([]);
@@ -191,12 +191,12 @@ export function BulkComposePage({ title = "Bulk Compose" }: { title?: string }) 
 
   return (
     <div className="@container space-y-5">
-      <PageHeader eyebrow="Email / Compose" title={title} description="Send personalized email to up to 96 CRM recipients."
+      {!embedded && <PageHeader eyebrow="Marketing" title={title} description="Send personalized email to up to 96 CRM recipients."
         actions={<>
           <Link href="/activity/email" className="btn-secondary"><ArrowLeft aria-hidden="true" className="size-4" /> Inbox</Link>
           <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setAiError(""); setAiOpen(true); }}><Sparkles aria-hidden="true" className="size-4" /> AI Draft</button>
-        </>}
-      />
+        </>} />}
+      {embedded && <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-secondary" disabled={busy} onClick={() => { setAiError(""); setAiOpen(true); }}><Sparkles aria-hidden="true" className="size-4" /> AI Draft</button></div>}
       {loadError && <div role="alert" className="card flex items-center justify-between gap-3 p-4 text-sm"><p className="text-clay">{loadError}</p><button type="button" className="btn-secondary" onClick={() => { setLoadError(""); retry(attempt + 1); }}>Retry</button></div>}
       <div className="grid items-start gap-4 @min-[40rem]:grid-cols-[minmax(0,2.05fr)_minmax(16rem,1fr)]">
         <section className="card min-w-0 space-y-4 p-4 sm:p-6" aria-label="Message">

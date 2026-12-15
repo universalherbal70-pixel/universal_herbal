@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { warehouseLocations, warehouseSections } from "@herbal/config";
 import { formatDate } from "@herbal/shared";
 import type { StockItem } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { archiveWarehouseEntry, deleteWarehouseCondition, editWarehouseTransfer, listStockLevels, listWarehouseConditions, listWarehouseDirectory,
   listWarehouseTransfers, renameWarehouseEntry, saveWarehouseCondition, transferWarehouseStock, voidWarehouseTransfer,
   type WarehouseCondition, type WarehouseDirectoryEntry, type WarehouseTransfer } from "@/lib/api";
@@ -19,7 +19,7 @@ export type WarehouseSection = keyof typeof warehouseSections;
 const units = new Intl.NumberFormat("en-IN");
 const problem = (reason: unknown) => reason instanceof Error ? reason.message : "The warehouse operation could not be completed.";
 
-export function WarehouseOperations({ section }: { section: WarehouseSection }) {
+export function WarehouseOperations({ section, sectionTabs }: { section: WarehouseSection; sectionTabs: ReactNode }) {
   const { state, user, reloadWorkspace } = useCrm();
   const [stock, setStock] = useState<StockItem[]>();
   const [transfers, setTransfers] = useState<WarehouseTransfer[]>([]);
@@ -28,6 +28,7 @@ export function WarehouseOperations({ section }: { section: WarehouseSection }) 
   const [productId, setProductId] = useState("");
   const [location, setLocation] = useState("");
   const [search, setSearch] = useState("");
+  const [warehouse, setWarehouse] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -78,17 +79,22 @@ export function WarehouseOperations({ section }: { section: WarehouseSection }) 
   const tableRows = section === "locations" ? locationNames.map((name) => {
     const { skus, onHand, reserved } = locations.get(name) ?? { skus: 0, onHand: 0, reserved: 0 };
     const warehouse = warehouseLocation(name);
-    return { key: name, cells: [label(name), warehouseSettings.get(warehouse)?.label ?? warehouse, units.format(skus), units.format(onHand), units.format(reserved)] };
+    return { key: name, warehouses: [warehouse], cells: [label(name), warehouseSettings.get(warehouse)?.label ?? warehouse, units.format(skus), units.format(onHand), units.format(reserved)] };
   }) : section === "transfers" ? transfers.map((item) => ({
     key: item.id,
+    warehouses: [warehouseLocation(item.origin), warehouseLocation(item.destination)],
     cells: [formatDate(item.createdAt), `${item.productName} (${item.sku})`, item.origin, item.destination, units.format(item.quantity), item.reference, item.createdBy, item.voidedAt ? "Voided" : "Completed"],
   })) : conditions.map((item) => ({
     key: item.location,
+    warehouses: [warehouseLocation(item.location)],
     cells: [label(item.location), item.requirement, item.notes || "—", formatDate(item.updatedAt), item.updatedBy],
   }));
   const query = search.trim().toLowerCase();
-  const matching = tableRows.filter(({ cells }) => cells.some((cell) => cell.toLowerCase().includes(query)));
-  const pagination = usePagination(matching, query);
+  const warehouseOptions = [...new Set(tableRows.flatMap((row) => row.warehouses).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  const matching = tableRows.filter(({ cells, warehouses }) => (!warehouse || warehouses.includes(warehouse))
+    && cells.some((cell) => cell.toLowerCase().includes(query)));
+  const pagination = usePagination(matching, JSON.stringify([query, warehouse]));
   const headers = section === "locations" ? ["Storage location", "Warehouse", "SKUs", "On hand", "Reserved"]
     : section === "transfers" ? ["Date", "Product", "From", "To", "Units", "Reference", "Recorded by", "Status"]
       : ["Location", "Storage requirements", "Notes", "Updated", "Updated by"];
@@ -208,17 +214,21 @@ export function WarehouseOperations({ section }: { section: WarehouseSection }) 
       <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving..." : section === "transfers" ? "Transfer stock" : "Save conditions"}</button>
     </form>}
     <section className="card overflow-hidden" aria-label={warehouseSections[section]}>
-      <div className="border-b border-line p-4">
-        <div className="relative max-w-sm">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input type="search" className="input pl-9" aria-label={`Search ${warehouseSections[section].toLowerCase()}`}
-            placeholder={`Search ${warehouseSections[section].toLowerCase()}`} value={search} onChange={(event) => setSearch(event.target.value)} />
-        </div>
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters search={search} onSearch={setSearch} label={`Search ${warehouseSections[section].toLowerCase()}`}
+          placeholder={`Search ${warehouseSections[section].toLowerCase()}`}>
+          <select aria-label="Warehouse" className="select w-auto max-w-full py-2 text-[11.5px]"
+            value={warehouse} onChange={(event) => setWarehouse(event.target.value)}>
+            <option value="">All warehouses</option>
+            {warehouseOptions.map((name) => <option key={name} value={name}>{warehouseSettings.get(name)?.label ?? name}</option>)}
+          </select>
+        </SearchFilters>
+        {sectionTabs}
       </div>
       {loadError ? <div className="flex items-center gap-3 p-4"><p role="alert" className="text-sm text-clay">{loadError}</p>
         <button type="button" className="btn-secondary" onClick={() => { setLoadError(""); setAttempt((n) => n + 1); }}>Retry</button></div>
         : !stock ? <p role="status" className="p-4 text-sm text-muted">Loading warehouse records...</p>
-          : !matching.length ? <div className="p-4"><EmptyState title={query ? "No matching records"
+          : !matching.length ? <div className="p-4"><EmptyState title={query || warehouse ? "No matching records"
             : section === "transfers" ? "No stock transfers recorded" : section === "conditions" ? "No storage conditions recorded" : "No storage locations"} /></div>
             : <>
               <div className="hidden overflow-x-auto lg:block"><table className="data-table min-w-[42rem]">
@@ -238,9 +248,9 @@ export function WarehouseOperations({ section }: { section: WarehouseSection }) 
                   {isAdmin && <div className="mt-2">{rowActions(key)}</div>}
                 </li>)}
               </ul>
-              <Pagination label="Warehouse record pages" {...pagination}
-                summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} records`} />
             </>}
+      {stock && !loadError && <Pagination label="Warehouse record pages" {...pagination}
+        summary={pagination.total ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching records</> : "0 matching records"} />}
     </section>
   </div>;
 }

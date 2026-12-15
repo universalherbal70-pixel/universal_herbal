@@ -84,3 +84,26 @@ export const marketingNavigation = [
     ],
   },
 ] as const;
+
+export type MarketingSectionId =
+  | "email-marketing"
+  | "whatsapp-marketing"
+  | "website-inquiries"
+  | "trade-shows"
+  | "customer-segments"
+  | "reports";
+
+export const marketingSectionMeta: Record<MarketingSectionId, { label: string; description: string }> = {
+  "email-marketing": { label: "Email Marketing", description: "Compose and send bulk email campaigns to CRM contacts." },
+  "whatsapp-marketing": { label: "WhatsApp Marketing", description: "Review WhatsApp campaigns and plan new drafts." },
+  "website-inquiries": { label: "Website Inquiries", description: "Leads captured from website inquiries." },
+  "trade-shows": { label: "Trade Shows", description: "Leads captured from trade shows and expos." },
+  "customer-segments": { label: "Customer Segments", description: "Customer groups by business type." },
+  reports: { label: "Marketing Reports", description: "Lead source performance and conversion." },
+};
+
+export const marketingSections = Object.keys(marketingSectionMeta) as MarketingSectionId[];
+
+export function isMarketingSection(value: string): value is MarketingSectionId {
+  return Object.hasOwn(marketingSectionMeta, value);
+}

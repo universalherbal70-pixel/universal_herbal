@@ -1,9 +1,9 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, type SampleRequest } from "@prisma/client";
-import type { SessionUser } from "@herbal/types";
+import { sampleTrialStatuses, type SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateSampleRequestDto, SampleRequestDto } from "./sample-requests.dto";
+import { CreateSampleRequestDto, SampleProgressDto, SampleRequestDto } from "./sample-requests.dto";
 
 const sampleRoles = ["admin", "sales"];
 
@@ -25,12 +25,22 @@ export class SampleRequestsController {
     });
   }
 
+  @Get(":id")
+  async findOne(@Param("id") id: string) {
+    const request = await this.prisma.sampleRequest.findUnique({ where: { id } });
+    if (!request) throw new NotFoundException("Sample request not found.");
+    return request;
+  }
+
   @Post()
   async create(@Body() { requestId, ...input }: CreateSampleRequestDto, @CurrentUser() user: SessionUser) {
     const existing = await this.prisma.sampleRequest.findUnique({ where: { requestId } });
     if (existing) {
       if (existing.createdBy !== user.id) throw new ConflictException("This request identifier is already in use.");
       return existing;
+    }
+    if (input.trialStatus !== "Requested" || input.conversionStatus !== "Pending" || input.dispatchedOn) {
+      throw new BadRequestException("New samples must start as a request.");
     }
 
     const data = await this.prepare(input);
@@ -47,23 +57,78 @@ export class SampleRequestsController {
 
   @Patch(":id")
   async update(@Param("id") id: string, @Body() input: SampleRequestDto) {
-    const existing = await this.prisma.sampleRequest.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("Sample request not found.");
-    return this.prisma.sampleRequest.update({ where: { id }, data: await this.prepare(input, existing) });
+    const existing = await this.findOne(id);
+    if ((input.trialStatus && input.trialStatus !== existing.trialStatus) ||
+        (input.conversionStatus && input.conversionStatus !== existing.conversionStatus)) {
+      throw new BadRequestException("Use the progress actions to change the sample status.");
+    }
+    if (input.dispatchedOn && !existing.dispatchedOn &&
+        ["Requested", "Awaiting approval", "Awaiting dispatch"].includes(existing.trialStatus)) {
+      throw new BadRequestException("Mark the sample dispatched before editing the dispatch date.");
+    }
+    const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
+      where: { id, trialStatus: existing.trialStatus, conversionStatus: existing.conversionStatus, dispatchedOn: existing.dispatchedOn },
+      data: await this.prepare({
+        ...input,
+        trialStatus: input.trialStatus ?? existing.trialStatus,
+        conversionStatus: input.conversionStatus ?? existing.conversionStatus,
+        dispatchedOn: input.dispatchedOn === undefined ? existing.dispatchedOn : input.dispatchedOn,
+      }, existing),
+    });
+    if (!updated) throw new ConflictException("This request changed. Refresh and try again.");
+    return updated;
   }
 
   @Patch(":id/approve")
   async approve(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     if (!sampleRoles.includes(user.role)) throw new ForbiddenException("Only sales staff and admins can approve sample requests.");
     const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
-      where: { id, trialStatus: "Requested", dispatchedOn: null },
+      where: { id, trialStatus: "Awaiting approval", dispatchedOn: null },
       data: { trialStatus: "Awaiting dispatch" },
     });
     if (updated) return updated;
     const existing = await this.prisma.sampleRequest.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Sample request not found.");
     if (existing.trialStatus === "Awaiting dispatch" && !existing.dispatchedOn) return existing;
+    if (existing.trialStatus === "Requested") throw new ConflictException("Send the request for approval first.");
     throw new ConflictException("This sample request has already moved past approval.");
+  }
+
+  @Patch(":id/progress")
+  async updateProgress(@Param("id") id: string, @Body() input: SampleProgressDto, @CurrentUser() user: SessionUser) {
+    if (!sampleRoles.includes(user.role)) throw new ForbiddenException("Only sales staff and admins can update sample progress.");
+    if (Boolean(input.trialStatus) === Boolean(input.conversionStatus)) {
+      throw new BadRequestException("Choose one status to update.");
+    }
+    const current = await this.findOne(id);
+    const data: Prisma.SampleRequestUpdateManyMutationInput = {};
+    if (input.trialStatus) {
+      if (input.trialStatus === current.trialStatus) return current;
+      const step = sampleTrialStatuses.findIndex((status) => status === current.trialStatus);
+      if (step < 0 || input.trialStatus === "Awaiting dispatch" || sampleTrialStatuses[step + 1] !== input.trialStatus ||
+          (input.trialStatus === "Awaiting approval" && Boolean(current.dispatchedOn))) {
+        throw new ConflictException("This request has moved. Refresh to see its next action.");
+      }
+      data.trialStatus = input.trialStatus;
+      if (input.trialStatus === "Dispatched" && !current.dispatchedOn) {
+        const today = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+        if (today < current.requestedOn) throw new BadRequestException("Dispatch date must be on or after the request date.");
+        data.dispatchedOn = today;
+      }
+    } else if (input.conversionStatus) {
+      if (input.conversionStatus === current.conversionStatus) return current;
+      if (current.trialStatus !== "Trial complete") throw new ConflictException("Complete the trial before updating conversion.");
+      data.conversionStatus = input.conversionStatus;
+    }
+    const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
+      where: {
+        id, trialStatus: current.trialStatus, conversionStatus: current.conversionStatus,
+        requestedOn: current.requestedOn, dispatchedOn: current.dispatchedOn,
+      },
+      data,
+    });
+    if (!updated) throw new ConflictException("This request changed. Refresh and try again.");
+    return updated;
   }
 
   @Delete(":id")
@@ -74,7 +139,9 @@ export class SampleRequestsController {
     return { id };
   }
 
-  private async prepare(input: SampleRequestDto, existing?: SampleRequest) {
+  private async prepare(input: Omit<CreateSampleRequestDto, "requestId" | "trialStatus" | "conversionStatus"> & {
+    trialStatus: string; conversionStatus: string;
+  }, existing?: SampleRequest) {
     if (input.dispatchedOn && input.dispatchedOn < input.requestedOn) {
       throw new BadRequestException("Dispatch date must be on or after the request date.");
     }

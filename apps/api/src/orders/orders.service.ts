@@ -155,6 +155,9 @@ export class OrdersService {
   }
 
   async create(dto: CreateOrderDto, userId: string): Promise<Order> {
+    if (dto.status === "shipped") {
+      throw new BadRequestException("Pack the order and assign a courier before dispatch.");
+    }
     const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId } });
     if (!customer) throw new NotFoundException("Customer not found");
 
@@ -262,6 +265,16 @@ export class OrdersService {
       }
 
       const nextStatus = dto.status ?? existing.status;
+      const courierPartner = dto.courierPartner?.trim();
+      if (dto.courierPartner !== undefined && (
+        !courierPartner || existing.status !== "packed" || !["packed", "shipped"].includes(nextStatus)
+      )) {
+        throw new BadRequestException("Choose a courier for a packed order.");
+      }
+      if (nextStatus === "shipped" && existing.status !== "shipped" &&
+          (existing.status !== "packed" || !(courierPartner ?? existing.courierPartner))) {
+        throw new BadRequestException("Pack the order and assign a courier before dispatch.");
+      }
       let paymentStatus = dto.paymentStatus ?? existing.paymentStatus;
       let paidAt = existing.payment?.paidAt ?? null;
       const isCancelling = dto.status === "cancelled" && existing.status !== "cancelled";
@@ -285,6 +298,7 @@ export class OrdersService {
         where: { id },
         data: {
           status: nextStatus,
+          courierPartner: ["pending", "confirmed", "cancelled"].includes(nextStatus) ? null : courierPartner,
           paymentStatus,
           paymentMethod: dto.paymentMethod,
           discount,

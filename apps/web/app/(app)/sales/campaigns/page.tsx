@@ -1,5 +1,5 @@
-import { CampaignOverview } from "@/components/campaigns/campaign-overview";
+import { CampaignWorkspace } from "@/components/campaigns/campaign-workspace";
 
 export default function CampaignsPage() {
-  return <CampaignOverview />;
+  return <CampaignWorkspace section="all-campaigns" />;
 }

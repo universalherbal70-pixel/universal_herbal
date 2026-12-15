@@ -41,9 +41,10 @@ class PurchasingRecordDto {
   @Max(2147483647)
   amountCents?: number;
 
+  @IsOptional()
   @IsString()
   @MaxLength(30)
-  status!: string;
+  status?: string;
 
   @IsOptional()
   @IsString()
@@ -63,10 +64,11 @@ export class PurchasingRecordsController {
   @Post()
   async create(@Body() dto: PurchasingRecordDto, @CurrentUser() user: SessionUser) {
     this.authorize(user, dto.kind);
-    if (dto.kind === "requests" && dto.status !== "Draft") {
-      throw new BadRequestException("New purchase requests must start as Draft.");
+    const status = dto.status ?? purchasingStatuses[dto.kind][0];
+    if (dto.kind === "requests" && status !== "Pending Approval") {
+      throw new BadRequestException("New purchase requests must start as Waiting for approval.");
     }
-    const data = await this.recordData(dto);
+    const data = await this.recordData(dto, status);
     if (dto.kind === "rfq" && data.sourceId) {
       const sourceId = data.sourceId;
       return this.prisma.$transaction(async (tx) => {
@@ -93,14 +95,15 @@ export class PurchasingRecordsController {
     if (!existing) throw new NotFoundException("Purchasing record not found.");
     if (dto.kind !== existing.kind) throw new BadRequestException("The purchasing record type cannot change.");
     this.authorize(user, dto.kind, existing.createdBy);
-    if (dto.kind === "requests" && dto.status !== existing.status &&
-      dto.status !== nextPurchaseRequestStatus(existing.status, user.role === "admin")) {
+    const status = dto.status ?? existing.status;
+    if (dto.kind === "requests" && status !== existing.status &&
+      status !== nextPurchaseRequestStatus(existing.status, user.role === "admin")) {
       throw new BadRequestException("Choose the next allowed purchase request status.");
     }
     if (dto.kind === "rfq" && (dto.sourceId || null) !== existing.sourceId) {
       throw new BadRequestException("The source purchase request is set when the RFQ is created.");
     }
-    const data = await this.recordData(dto, existing.status);
+    const data = await this.recordData(dto, status, existing.status);
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.purchasingRecord.updateMany({ where: { id, status: existing.status }, data });
       if (!count) throw new ConflictException("This record changed. Refresh and try again.");
@@ -138,10 +141,9 @@ export class PurchasingRecordsController {
     throw new ForbiddenException("Administrator access is required.");
   }
 
-  private async recordData(dto: PurchasingRecordDto, previousStatus?: string) {
-    const legacyClosed = dto.kind === "requests" && dto.status === "Closed" && previousStatus === "Closed";
-    if (!legacyClosed && !purchasingStatuses[dto.kind].some((status) => status === dto.status)) {
-      throw new BadRequestException("Choose a status for this purchasing record.");
+  private async recordData(dto: PurchasingRecordDto, status: string, previousStatus?: string) {
+    if (status !== previousStatus && !purchasingStatuses[dto.kind].some((allowed) => allowed === status)) {
+      throw new BadRequestException("This action is unavailable for the purchasing record. Refresh and try again.");
     }
     const sourceKind = dto.kind === "rfq" ? "requests" : dto.kind === "supplier-quotations" ? "rfq" : null;
     const source = dto.sourceId && sourceKind ? await this.prisma.purchasingRecord.findFirst({
@@ -151,7 +153,7 @@ export class PurchasingRecordsController {
     const supplier = dto.supplier?.trim() || null;
     if (dto.kind === "supplier-quotations" && !supplier) throw new BadRequestException("Enter the supplier name.");
     return {
-      kind: dto.kind, subject: dto.subject.trim(), status: dto.status, supplier,
+      kind: dto.kind, subject: dto.subject.trim(), status, supplier,
       sourceId: source?.id ?? null, sourceNumber: source?.number ?? null,
       reference: dto.reference?.trim() || null, dueOn: dto.dueOn || null,
       amountCents: dto.kind === "supplier-quotations" ? dto.amountCents ?? null : null,

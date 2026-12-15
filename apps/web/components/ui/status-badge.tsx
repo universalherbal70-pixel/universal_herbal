@@ -8,6 +8,7 @@ import type {
 import {
   customerStatusStyles,
   leadStageLabels,
+  orderStatusLabels,
   orderStatusStyles,
   paymentStatusStyles,
   stockHealthStyles,
@@ -58,7 +59,7 @@ export function StatusBadge({ kind, value, dot = true, className }: StatusBadgeP
   return (
     <span className={cn("chip capitalize", styles[kind][label], className)}>
       {dot ? <span className="size-1.5 rounded-full bg-current opacity-70" /> : null}
-      {label.replace("-", " ")}
+      {kind === "order" ? orderStatusLabels[value as OrderStatus] : label.replace("-", " ")}
     </span>
   );
 }

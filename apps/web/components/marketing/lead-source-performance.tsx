@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { Download } from "lucide-react";
@@ -19,7 +19,7 @@ function conversionRate({ leads, won }: SourcePerformance) {
   return ((won / leads) * 100).toFixed(1);
 }
 
-export function LeadSourcePerformance({ title = "Marketing" }: { title?: string }) {
+export function LeadSourcePerformance({ title = "Marketing", embedded = false }: { title?: string; embedded?: boolean }) {
   const { state } = useCrm();
   const bySource = new Map<LeadSource, SourcePerformance>();
 
@@ -45,17 +45,20 @@ export function LeadSourcePerformance({ title = "Marketing" }: { title?: string 
     );
   };
 
+  const exportButton = (
+    <button type="button" className="btn-secondary" onClick={exportSources} disabled={sources.length === 0}>
+      <Download className="size-4" /> Export CSV
+    </button>
+  );
+
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded && <PageHeader
         eyebrow="Workspace"
         title={title}
-        actions={
-          <button type="button" className="btn-secondary" onClick={exportSources} disabled={sources.length === 0}>
-            <Download className="size-4" /> Export CSV
-          </button>
-        }
-      />
+        actions={exportButton}
+      />}
+      {embedded && <div className="flex justify-end">{exportButton}</div>}
       <section aria-labelledby="lead-sources" className="card p-5">
         <div className="flex items-center justify-between gap-4">
           <h2 id="lead-sources" className="display text-xl text-ink">Lead source performance</h2>
@@ -104,3 +107,4 @@ export function LeadSourcePerformance({ title = "Marketing" }: { title?: string 
     </div>
   );
 }
+

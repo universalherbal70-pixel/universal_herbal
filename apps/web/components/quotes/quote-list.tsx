@@ -7,6 +7,8 @@ import { ArrowRight, CheckCircle2, Clock3, Pencil, Plus, Send, Trash2, TrendingU
 import { Avatar } from "@/components/ui/avatar";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { Tabs } from "@/components/ui/tabs";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { deleteQuote } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { formatOptionalDate } from "@/lib/utils";
@@ -106,17 +108,20 @@ export function QuoteList() {
         <button type="button" className="btn-secondary" onClick={retry}>Retry</button>
       </div>}
       {!data && !error && <p role="status" className="text-sm text-muted">Loading quotes?</p>}
-      <section aria-label="Quotes" className="card min-w-0">
-        <div className="flex flex-wrap gap-2.5 border-b border-line px-4 py-3 sm:px-5">
-          <input aria-label="Search quotes" type="search" className="input sm:max-w-72" placeholder="Search Q-1042?" value={search} onChange={(event) => setSearch(event.target.value)} />
-          <select aria-label="Status" className="select w-auto" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">All statuses</option>
-            {Object.keys(quoteStatusStyles).map((value) => <option key={value}>{value}</option>)}
-          </select>
-          <select aria-label="Owner" className="select w-auto" value={owner} onChange={(event) => setOwner(event.target.value)}>
-            <option value="">All owners</option>
-            {owners.map((value) => <option key={value}>{value}</option>)}
-          </select>
+      <section aria-label="Quotes" className="card min-w-0 overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={setSearch} label="Search quotes" placeholder="Search quote number, title or customer">
+            <select aria-label="Quote owner" className="select w-auto py-2 text-[11.5px]" value={owner} onChange={(event) => setOwner(event.target.value)}>
+              <option value="">All owners</option>
+              {owners.map((value) => <option key={value}>{value}</option>)}
+            </select>
+          </SearchFilters>
+          <Tabs items={[
+            { id: "", label: "All", count: rows.length },
+            ...Object.keys(quoteStatusStyles).map((value) => ({
+              id: value, label: value, count: rows.filter((row) => row.status === value).length,
+            })),
+          ]} value={status} onChange={setStatus} layoutId="quote-status-tabs" />
         </div>
         <div role="region" aria-label="Quote records" tabIndex={0} className="overflow-x-auto focus-visible:outline-emerald">
           <table className="w-full min-w-[54rem] text-left text-sm text-ink">

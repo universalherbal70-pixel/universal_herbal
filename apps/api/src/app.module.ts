@@ -4,6 +4,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtModule } from "@nestjs/jwt";
+import { TransporterReceiptsController, TransporterSync } from "./logistics/transporter-receipts";
 import { AppController } from "./app.controller";
 import { AccountsModule } from "./accounts/accounts.module";
 import { JwtAuthGuard } from "./common/jwt-auth.guard";
@@ -17,6 +18,7 @@ import { FinanceModule } from "./finance/finance.module";
 import { InsightsModule } from "./insights/insights.module";
 import { InventoryModule } from "./inventory/inventory.module";
 import { LeadsModule } from "./leads/leads.module";
+import { LogisticsModule } from "./logistics/logistics.controller";
 import { MailModule } from "./mail/mail.module";
 import { MongoModule } from "./mongo/mongo.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -91,6 +93,7 @@ function resolveJwtSecret(config: ConfigService): string {
     LeadsModule,
     ProductsModule,
     InventoryModule,
+    LogisticsModule,
     OrdersModule,
     PaymentsModule,
     InsightsModule,
@@ -103,7 +106,7 @@ function resolveJwtSecret(config: ConfigService): string {
     SupportModule,
     SampleRequestsModule,
   ],
-  controllers: [AppController],
-  providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],
+  controllers: [AppController, TransporterReceiptsController],
+  providers: [TransporterSync, { provide: APP_GUARD, useClass: JwtAuthGuard }],
 })
 export class AppModule {}

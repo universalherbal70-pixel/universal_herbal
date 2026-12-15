@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -9,15 +9,17 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { useCrm } from "@/lib/crm-store";
 
-export function SourceInquiries({ title, source }: { title: string; source: LeadSource }) {
+export function SourceInquiries({ title, source, embedded = false }: { title: string; source: LeadSource; embedded?: boolean }) {
   const { state, hydrated, error } = useCrm();
   const leads = state.leads.filter((lead) => lead.source === source)
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
   const pagination = usePagination(leads, source);
 
   return <div className="space-y-5">
-    <PageHeader eyebrow="Marketing" title={title}
-      actions={<Link className="btn-secondary" href={`/leads?source=${source}`}>Open in Leads <ArrowRight className="size-4" /></Link>} />
+    {embedded
+      ? <div className="flex justify-end"><Link className="btn-secondary" href={`/leads?source=${source}`}>Open in Leads <ArrowRight className="size-4" /></Link></div>
+      : <PageHeader eyebrow="Marketing" title={title}
+        actions={<Link className="btn-secondary" href={`/leads?source=${source}`}>Open in Leads <ArrowRight className="size-4" /></Link>} />}
     <section className="card overflow-hidden" aria-label={title}>
       {!hydrated ? <p className="p-4 text-sm text-muted" role="status">Loading leads...</p>
         : error && !leads.length ? <p className="p-4 text-sm text-clay" role="alert">{error}</p>
@@ -39,13 +41,13 @@ export function SourceInquiries({ title, source }: { title: string; source: Lead
   </div>;
 }
 
-export function CustomerSegments() {
+export function CustomerSegments({ embedded = false }: { embedded?: boolean } = {}) {
   const { state, hydrated, error } = useCrm();
   const counts = new Map<string, number>();
   for (const customer of state.customers) counts.set(customer.type, (counts.get(customer.type) ?? 0) + 1);
 
   return <div className="space-y-5">
-    <PageHeader eyebrow="Marketing" title="Customer Segments" />
+    {!embedded && <PageHeader eyebrow="Marketing" title="Customer Segments" />}
     {!hydrated ? <p className="text-sm text-muted" role="status">Loading customer segments...</p>
       : error && !state.customers.length ? <p className="card p-4 text-sm text-clay" role="alert">{error}</p>
       : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -58,3 +60,4 @@ export function CustomerSegments() {
       </div>}
   </div>;
 }
+

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpRight, CircleGauge, Target, TrendingUp, X } from "lucide-react";
 import { currency, leadStageLabels } from "@herbal/shared";
-import type { DealForecast, ForecastPeriod } from "@herbal/types";
+import type { DealForecast, ForecastPeriod, LeadStage } from "@herbal/types";
 import { SearchFilters } from "@/components/ui/search-filters";
+import { Tabs } from "@/components/ui/tabs";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
@@ -55,7 +56,6 @@ export default function ForecastPage() {
 
   const toolbar = (
     <SearchFilters search={search} onSearch={setSearch} label="Search forecast deals" placeholder="Search deals, accounts or contacts">
-      <span className="text-[11.5px] text-muted">{range.label}</span>
       <select aria-label="Period" className="select w-auto py-2 text-[11.5px]" value={period} onChange={(event) => setPeriod(event.target.value as ForecastPeriod)}>
         <option value="month">This Month</option>
         <option value="quarter">This Quarter</option>
@@ -77,38 +77,37 @@ export default function ForecastPage() {
   return (
     <div className="space-y-5">
       <PageHeader eyebrow="Sales" title="Sales Forecast" description="See how projected deal revenue compares with your sales target." />
-      {toolbar}
-      {result?.data ? (
-        <ForecastResults
-          forecast={result.data}
-          filterKey={key}
-          salespeople={salespeople}
-          targetControl={user?.role === "admin" && (teamMonth ? (
-            <Link href="/settings?tab=data" className="btn-secondary">Manage monthly team target</Link>
-          ) : (
-            <TargetForm key={`${period}:${periodStart}:${ownerId}`} target={result.data.target} onSave={async (amount) => {
-              await saveForecastTarget(period, periodStart, { ownerId, amount });
-              const data = await getDealForecast(period, periodStart, ownerId, term);
-              setResponse((previous) => previous?.key === key ? { key, data } : previous);
-            }} />
-          ))}
-        />
-      ) : (
-        <>
-          {result?.error ? (
-            <div className="card flex items-center justify-between gap-3 p-4" role="alert">
-              <p className="text-sm text-clay">Could not load forecast. {result.error}</p>
-              <button type="button" className="btn-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
-            </div>
-          ) : <p className="card p-4 text-sm text-muted" role="status">Loading forecast?</p>}
-        </>
-      )}
+      <ForecastResults
+        forecast={result?.data}
+        filterKey={key}
+        salespeople={salespeople}
+        toolbar={toolbar}
+        periodLabel={range.label}
+        feedback={result?.error ? (
+          <div className="flex items-center justify-between gap-3 p-4" role="alert">
+            <p className="text-sm text-clay">Could not load forecast. {result.error}</p>
+            <button type="button" className="btn-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
+          </div>
+        ) : <p className="p-4 text-sm text-muted" role="status">Loading forecast...</p>}
+        targetControl={result?.data && user?.role === "admin" && (teamMonth ? (
+          <Link href="/settings?tab=data" className="btn-secondary">Manage monthly team target</Link>
+        ) : (
+          <TargetForm key={`${period}:${periodStart}:${ownerId}`} target={result.data.target} onSave={async (amount) => {
+            await saveForecastTarget(period, periodStart, { ownerId, amount });
+            const data = await getDealForecast(period, periodStart, ownerId, term);
+            setResponse((previous) => previous?.key === key ? { key, data } : previous);
+          }} />
+        ))}
+      />
     </div>
   );
 }
 
 type ResultsProps = {
-  forecast: DealForecast;
+  forecast?: DealForecast;
+  toolbar: ReactNode;
+  feedback: ReactNode;
+  periodLabel: string;
   filterKey: string;
   salespeople: Map<string, string>;
   targetControl?: ReactNode;
@@ -149,17 +148,21 @@ function TargetForm({ target, onSave }: { target?: number; onSave: (amount: numb
   );
 }
 
-function ForecastResults({ forecast, filterKey, salespeople, targetControl }: ResultsProps) {
-  const { rows, target, weightedOpen, projected, remaining, undatedWins } = forecast;
-  const pagination = usePagination(rows, filterKey);
+function ForecastResults({ forecast, filterKey, salespeople, targetControl, toolbar, periodLabel, feedback }: ResultsProps) {
+  const [stage, setStage] = useState<"all" | LeadStage>("all");
+  const { rows = [], target, weightedOpen = 0, projected = 0, remaining, undatedWins = 0 } = forecast ?? {};
+  const matching = stage === "all" ? rows : rows.filter(({ deal }) => deal.stage === stage);
+  const pagination = usePagination(matching, JSON.stringify([filterKey, stage]));
+  const stageCounts = new Map<LeadStage, number>();
+  for (const { deal } of rows) stageCounts.set(deal.stage, (stageCounts.get(deal.stage) ?? 0) + 1);
   return (
     <>
-      <SummaryCards className="lg:grid-cols-4" stats={[
+      {forecast && <SummaryCards className="lg:grid-cols-4" stats={[
         { label: "Sales Target", value: target === undefined ? "Target not set" : currency(target), icon: <Target className="size-4" />, accent: "#2f7a54" },
         { label: "Weighted Open Pipeline", value: currency(weightedOpen), icon: <TrendingUp className="size-4" />, accent: "#c9a24b" },
         { label: "Projected Revenue", value: currency(projected), icon: <ArrowUpRight className="size-4" />, accent: "#8a6bbe" },
         { label: "Remaining to Target", value: remaining === undefined ? "" : currency(remaining), icon: <CircleGauge className="size-4" />, accent: "#2f7a54" },
-      ]} />
+      ]} />}
       {targetControl}
       {undatedWins > 0 && (
         <p className="text-sm text-muted">
@@ -167,7 +170,17 @@ function ForecastResults({ forecast, filterKey, salespeople, targetControl }: Re
         </p>
       )}
       <section aria-label="Forecast deals" className="card overflow-hidden">
-        {rows.length === 0 ? (
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          {toolbar}
+          <Tabs items={[
+            { id: "all", label: "All", count: forecast ? rows.length : undefined },
+            ...Object.entries(leadStageLabels).filter(([id]) => id !== "lost").map(([id, label]) => ({
+              id, label, count: forecast ? stageCounts.get(id as LeadStage) ?? 0 : undefined,
+            })),
+          ]} value={stage} onChange={(value) => setStage(value as typeof stage)} layoutId="forecast-stage-tabs" />
+        </div>
+        <p className="px-4 py-2.5 text-right text-[10.5px] text-muted">{periodLabel}</p>
+        {!forecast ? feedback : matching.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted">No forecast deals match these filters.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -202,7 +215,10 @@ function ForecastResults({ forecast, filterKey, salespeople, targetControl }: Re
             </table>
           </div>
         )}
-        <Pagination label="Forecast deal pages" {...pagination} />
+        {forecast && <Pagination label="Forecast deal pages" {...pagination}
+          summary={pagination.total > 0
+            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching deals</>
+            : "0 matching deals"} />}
       </section>
     </>
   );

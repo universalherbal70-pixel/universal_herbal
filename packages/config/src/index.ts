@@ -58,6 +58,7 @@ export const productManagementNavigation: NavSection = {
   items: [
     { label: "All Products", href: "/products", icon: "package" },
     { label: "Product Categories", href: "/product-management/categories", icon: "target" },
+    { label: "Edit Products", href: "/product-management/details", icon: "clipboard-check" },
     { label: "Brands & Principals", href: "/product-management/brands-principals", icon: "building" },
     { label: "INCI Names", href: "/product-management/inci-names", icon: "file-text" },
     { label: "Product Specifications", href: "/product-management/specifications", icon: "clipboard-check" },
@@ -68,7 +69,7 @@ export const productManagementNavigation: NavSection = {
 };
 
 export const orderInvoicesNavItem: NavItem = {
-  label: "Order Invoices",
+  label: "Sales Invoices",
   href: "/finance/invoices/saved",
   icon: "file-text",
 };
@@ -91,6 +92,7 @@ export const financeNavigation: NavSection = {
   label: "Finance",
   items: [
     ...sharedFinanceItems,
+    { label: "Transporter Receipts", href: "/finance/transporter-receipts", icon: "receipt" },
     { label: "Supplier Bills", href: "/finance/bills", icon: "receipt" },
     { label: "Payments Received", href: "/finance/payments-received", icon: "wallet" },
     { label: "Payments Made", href: "/finance/payments-made", icon: "wallet" },
@@ -227,25 +229,19 @@ export const batchExpiryNavigation: NavSection = {
 };
 
 export const logisticsSections = {
-  dispatch: "Dispatch Orders",
-  challans: "Delivery Challans",
-  shipments: "Shipments",
-  transporters: "Transporters",
+  "purchase-inbound": "Incoming Purchases",
+  "sales-dispatch": "Sales Dispatch",
+  "sample-dispatch": "Sample Dispatch",
+  "purchase-return-dispatch": "Purchase Return Dispatch",
+  "job-work-dispatch": "Job Work Dispatch",
   tracking: "Delivery Tracking",
   pod: "Proof of Delivery",
-  "sales-returns": "Sales Returns",
 } as const;
 
 export const logisticsNavigation: NavSection = {
   label: "Logistics",
   items: [
-    { label: logisticsSections.dispatch, href: "/logistics/dispatch", icon: "package" },
-    { label: logisticsSections.challans, href: "/logistics/challans", icon: "file-text" },
-    { label: logisticsSections.shipments, href: "/logistics/shipments", icon: "warehouse" },
-    { label: logisticsSections.transporters, href: "/logistics/transporters", icon: "users" },
-    { label: logisticsSections.tracking, href: "/logistics/tracking", icon: "target" },
-    { label: logisticsSections.pod, href: "/logistics/pod", icon: "clipboard-check" },
-    { label: logisticsSections["sales-returns"], href: "/logistics/sales-returns", icon: "receipt" },
+    { label: "Logistics", href: "/logistics", icon: "warehouse" },
   ],
 };
 
@@ -281,6 +277,7 @@ export const navigation: NavSection[] = [
       { label: "Deals", href: "/deals", icon: "briefcase" },
       { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
       { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },
+      { label: "Transporter Receipts", href: "/transporter-receipts", icon: "receipt" },
       { label: "Forecast", href: "/forecasts", icon: "trending-up" },
       { label: "Documents", href: "/documents", icon: "file-text" },
     ],

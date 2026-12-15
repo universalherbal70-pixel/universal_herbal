@@ -7,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   MinLength,
   ValidateNested,
@@ -82,6 +83,11 @@ export class UpdateOrderDto {
   @IsOptional()
   @IsIn(ORDER_STATUSES)
   status?: OrderStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  courierPartner?: string;
 
   @IsOptional()
   @IsIn(PAYMENT_STATUSES)

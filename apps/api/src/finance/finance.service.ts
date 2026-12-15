@@ -59,9 +59,16 @@ export class FinanceService {
 
   async approvePurchaseOrder(id: string, actor: SessionUser) {
     const approvedAt = new Date();
-    const result = await this.prisma.purchaseOrder.updateMany({
-      where: { id, status: "ordered", approvedAt: null },
-      data: { approvedAt, approvedBy: actor.id },
+    const result = await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.purchaseOrder.updateMany({
+        where: { id, status: "ordered", approvedAt: null },
+        data: { approvedAt, approvedBy: actor.id },
+      });
+      if (changed.count) {
+        const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { number: true } });
+        await tx.purchaseShipment.create({ data: { orderId: id, grn: "GRN-" + order.number } });
+      }
+      return changed;
     });
     if (!result.count) throw new ConflictException("The purchase order must be ordered and awaiting approval.");
     return { id, approvedAt: approvedAt.toISOString() };
@@ -73,11 +80,12 @@ export class FinanceService {
         const result = await tx.purchaseOrder.updateMany({
           where: {
             id, approvedAt: { not: null }, financeDocument: { is: null },
-            goodsReceipts: { none: {} }, items: { none: { receivedQuantity: { gt: 0 } } },
+            shipment: { is: { arrangement: null } }, goodsReceipts: { none: {} }, items: { none: { receivedQuantity: { gt: 0 } } },
           },
           data: { approvedAt: null, approvedBy: null },
         });
-        if (!result.count) throw new ConflictException("Approval can only be removed before any receipt or supplier bill is recorded.");
+        if (!result.count) throw new ConflictException("Approval can only be removed before courier assignment, receipt or billing.");
+        await tx.purchaseShipment.delete({ where: { orderId: id } });
         return { id, approvedAt: null };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
@@ -86,6 +94,20 @@ export class FinanceService {
       }
       throw error;
     }
+  }
+
+  async advanceShipment(orderId: string, stage: Prisma.PurchaseShipmentWhereInput, data: Prisma.PurchaseShipmentUpdateManyMutationInput) {
+    const result = await this.prisma.purchaseShipment.updateMany({
+      where: { orderId, ...stage, order: { approvedAt: { not: null }, items: { some: { receivedQuantity: { lt: this.prisma.purchaseOrderItem.fields.quantity } } } } }, data,
+    });
+    if (!result.count) throw new ConflictException("Shipment stage changed. Reopen the order to check its status.");
+    return { orderId };
+  }
+
+  async shipmentDocument(orderId: string) {
+    const file = await this.prisma.purchaseShipment.findUnique({ where: { orderId }, select: { document: true, mime: true } });
+    if (!file?.document || !file.mime) throw new NotFoundException("Shipment document not found.");
+    return { document: file.document, mime: file.mime };
   }
 
   goodsReceipts(orderId: string) {
@@ -119,7 +141,7 @@ export class FinanceService {
     return { id };
   }
 
-  async receive(id: string, input: RecordFinanceReceiptDto, evidence?: {
+  async receive(id: string, input: RecordFinanceReceiptDto, evidence: {
     input: GoodsReceiptDto;
     actor: SessionUser;
     photo: Buffer;
@@ -129,20 +151,24 @@ export class FinanceService {
       return await this.prisma.$transaction(async (tx) => {
         const order = await tx.purchaseOrder.findFirst({
           where: { id, approvedAt: { not: null } },
-          select: { items: purchaseFields.items, financeDocument: { select: { status: true } } },
+          select: { shipment: { select: { transitAt: true, grn: true } }, items: true, financeDocument: { select: { status: true } } },
         });
         if (!order) throw new NotFoundException("Approved purchase order not found.");
         if (order.financeDocument?.status === "open") {
           throw new ConflictException("Received quantities are locked after the supplier bill is verified.");
         }
+        if (!order.shipment?.transitAt) throw new ConflictException("Mark the shipment in transit before receiving goods.");
         const quantities = new Map(input.lines.map(({ itemId, quantity }) => [itemId, quantity]));
         if (quantities.size !== order.items.length || quantities.size !== input.lines.length) {
           throw new BadRequestException("Enter one received quantity per purchase order line.");
         }
+        if (!order.items.some(item => (quantities.get(item.id) ?? 0) > item.receivedQuantity)) {
+          throw new BadRequestException("Add at least one newly received unit.");
+        }
         const receiptLines = [];
         for (const item of order.items) {
           const quantity = quantities.get(item.id);
-          if (quantity === undefined || !Number.isInteger(quantity) || quantity < 0 || quantity > item.quantity) {
+          if (quantity === undefined || !Number.isInteger(quantity) || quantity < item.receivedQuantity || quantity > item.quantity) {
             throw new BadRequestException("Each received quantity must be within the ordered quantity.");
           }
           if (item.receivedQuantity !== quantity) {
@@ -150,22 +176,30 @@ export class FinanceService {
           }
           receiptLines.push({ itemId: item.id, name: item.name, sku: item.sku, quantity });
         }
-        if (evidence) {
-          const { input: details, actor, photo, mime } = evidence;
-          const receipt = await tx.goodsReceipt.create({
-            data: {
-              orderId: id,
-              ...receiptDetails(details),
-              recordedBy: actor.name,
-              lines: receiptLines,
-              photo: new Uint8Array(photo),
-              photoMime: mime,
-            },
-            select: { id: true },
+        const { input: details, actor, photo, mime } = evidence;
+        const receipt = await tx.goodsReceipt.create({
+          data: {
+            orderId: id,
+            ...receiptDetails(details),
+            recordedBy: actor.name,
+            lines: receiptLines,
+            photo: new Uint8Array(photo),
+            photoMime: mime,
+          },
+          select: { id: true },
+        });
+        for (const item of order.items) {
+          const added = quantities.get(item.id)! - item.receivedQuantity;
+          if (!added) continue;
+          const product = await tx.product.findFirst({
+            where: { id: item.productId, status: { not: "archived" } }, select: { warehouse: true },
           });
-          return { id, receiptId: receipt.id };
+          if (!product?.warehouse) throw new ConflictException("Assign this product to an active warehouse before receiving it.");
+          await tx.warehouseArrival.create({ data: {
+            itemId: item.id, receiptId: receipt.id, receivedOn: details.receivedOn, warehouse: product.warehouse, quantity: added,
+          } });
         }
-        return { id };
+        return { id, receiptId: receipt.id };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
@@ -246,6 +280,15 @@ export class FinanceService {
         if (!current) throw new NotFoundException("Finance document not found.");
         if (current.status !== "draft") throw new ConflictException("This document is already finalized.");
         const kind = current.kind === "invoice" ? "invoice" : "bill";
+        if (kind === "bill" && current.purchaseOrderId) {
+          const incomplete = await tx.purchaseOrderItem.findFirst({
+            where: { orderId: current.purchaseOrderId, OR: [
+              { receivedQuantity: { lt: tx.purchaseOrderItem.fields.quantity } },
+              { arrivals: { none: {} } }, { arrivals: { some: { releasedAt: null } } },
+            ] }, select: { id: true },
+          });
+          if (incomplete) throw new ConflictException("Receive all goods and pass each batch inspection before verifying this bill.");
+        }
         const source = await this.source(tx, kind, (current.salesOrderId ?? current.purchaseOrderId)!);
         if (source.totalCents !== current.totalCents) throw new BadRequestException("The draft amount must match the sales order or received purchase order quantities.");
         if (kind === "bill" && !current.reference) throw new BadRequestException("Enter the supplier’s bill reference before verification.");

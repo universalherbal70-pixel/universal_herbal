@@ -1,24 +1,31 @@
 "use client";
 
 import Link from "next/link";
+import { WarehouseArrivals } from "@/components/inventory/warehouse-arrivals";
+import { batchLink, qualityLink } from "@/lib/purchase-links";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AlertTriangle, Boxes, CalendarClock, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Boxes, CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
 import { batchExpiryNavigation, batchExpirySections } from "@herbal/config";
 import { formatDate } from "@herbal/shared";
 import type { BatchEntry, BatchIdentity, BatchOverview, Product } from "@herbal/types";
-import { NavGlyph } from "@/components/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { Tabs } from "@/components/ui/tabs";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { useToast } from "@/components/ui/toast";
 import { archiveBatch, createBatch, listBatchOverview, updateBatch } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { cn } from "@/lib/utils";
 
 export type BatchExpirySection = keyof typeof batchExpirySections;
 
+const sectionTabs = batchExpiryNavigation.items.map(({ href, label }) => ({
+  id: href.slice("/batch-expiry/".length) as BatchExpirySection, label,
+}));
+const needsAttention = (batch: BatchEntry) => batch.expiryStatus !== "current" || batch.retestDue;
 const expiryLabels: Record<BatchEntry["expiryStatus"], string> = {
   "no-date": "No expiry date", expired: "Expired", "due-soon": "Due within 30 days", current: "Current",
 };
@@ -35,14 +42,16 @@ const keyFor = ({ productId, batchNumber }: BatchIdentity) => JSON.stringify([pr
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not complete the batch request.";
 type Row = { id: string; cells: ReactNode[] };
 
-export function BatchExpiryWorkspace({ section }: { section: BatchExpirySection }) {
+export function BatchExpiryWorkspace({ section, initialSearch = "", productFilter = "" }: { section: BatchExpirySection; initialSearch?: string; productFilter?: string }) {
   const { state, user, hydrated } = useCrm();
   const { toast } = useToast();
+  const router = useRouter();
   const [data, setData] = useState<BatchOverview>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [alert, setAlert] = useState("attention");
+  const [scope, setScope] = useState("");
   const [form, setForm] = useState<{ batch?: BatchEntry; readOnly?: boolean }>();
   const [deleteTarget, setDeleteTarget] = useState<BatchEntry>();
   const [deleteError, setDeleteError] = useState("");
@@ -60,43 +69,69 @@ export function BatchExpiryWorkspace({ section }: { section: BatchExpirySection 
     return () => controller.abort();
   }, [attempt]);
 
-  const batches = data?.batches ?? [];
+  const focused = Boolean(productFilter && initialSearch && search === initialSearch);
+  const selectedLot = (lot: BatchIdentity) => !focused || (lot.productId === productFilter && lot.batchNumber === initialSearch);
+  const batches = (data?.batches ?? []).filter(selectedLot);
+  const activity = (data?.activity ?? []).filter(selectedLot);
+  const results = new Map<string, Set<string>>();
+  const pendingChecks = new Map<string, number>();
+  for (const event of activity) {
+    if (event.source !== "QC inspection" || !event.status) continue;
+    const key = keyFor(event);
+    if (event.inspectionNumber && event.status === "Pending") pendingChecks.set(key, event.inspectionNumber);
+    const statuses = results.get(key) ?? new Set<string>();
+    statuses.add(event.status);
+    results.set(key, statuses);
+  }
   const tracing = section === "tracking";
   const alerts = section === "expiry-alerts";
   const expired = batches.filter((batch) => batch.expiryStatus === "expired").length;
   const expiring = batches.filter((batch) => batch.expiryStatus === "due-soon").length;
   const retest = batches.filter(({ retestDue }) => retestDue).length;
+  const scopeOptions = [...new Set(tracing ? activity.map((item) => item.source) : batches.map((batch) => batch.warehouse))]
+    .filter((value): value is string => Boolean(value)).sort((a, b) => a.localeCompare(b));
+  const counts: Record<BatchExpirySection, number> = {
+    "batch-list": batches.length,
+    tracking: activity.length,
+    "expiry-alerts": batches.filter(needsAttention).length,
+  };
   const term = search.trim().toLowerCase();
   const matches = (...fields: (string | null | undefined)[]) => fields.some((field) => field?.toLowerCase().includes(term));
   const matchesAlert = (batch: BatchEntry) => !alerts || alert === "all"
-    || (alert === "attention" && (batch.expiryStatus !== "current" || batch.retestDue))
+    || (alert === "attention" && needsAttention(batch))
     || (alert === "retest" && batch.retestDue) || batch.expiryStatus === alert;
 
   const headers = tracing ? ["Batch", "Product", "Source", "Reference", "Date", "Source status"]
     : ["Batch", "Product", "Warehouse", "Expiry date", "Retest date", "Status", "Actions"];
-  const rows: Row[] = tracing ? (data?.activity ?? [])
-    .filter((item) => matches(item.batchNumber, item.productName, item.sku, item.source, item.reference, item.status))
+  const rows: Row[] = tracing ? activity
+    .filter((item) => (!scope || item.source === scope) && matches(item.batchNumber, item.productName, item.sku, item.source, item.reference, item.status, item.supplier, item.purchaseOrder))
     .map((item) => ({ id: item.id, cells: [
-      <span className="font-semibold">{item.batchNumber}</span>,
+      <span key="batch" className="font-semibold">{item.batchNumber}</span>,
       <>{item.productName}<p className="text-xs text-muted">{item.sku}</p></>,
-      item.source, item.reference || "—", date(item.occurredOn), item.status || "—",
+      item.source, item.source === "QC inspection" ? <div key="inspection">
+        <Link className="font-semibold text-forest hover:underline" href={qualityLink(item.purchaseOrder && item.reference ? item.reference : item.batchNumber)}>{item.reference || "Inspection"}</Link>
+        {item.purchaseOrder && <Link className="block text-xs text-forest hover:underline" href={"/purchasing?section=goods-receipts&search=" + encodeURIComponent(item.purchaseOrder)}>{item.purchaseOrder}</Link>}
+        <p className="text-xs text-muted">{item.supplier}</p>
+      </div> : item.reference || "-", date(item.occurredOn), item.status || "-",
     ] }))
-    : batches.filter((batch) => matchesAlert(batch) && matches(batch.batchNumber, batch.productName, batch.sku, batch.warehouse, batch.notes))
+    : batches.filter((batch) => (!scope || batch.warehouse === scope) && matchesAlert(batch) && matches(batch.batchNumber, batch.productName, batch.sku, batch.warehouse, batch.notes))
       .map((batch) => ({ id: keyFor(batch), cells: [
         <><button type="button" className="text-left font-semibold text-forest hover:underline"
           onClick={() => setForm({ batch, readOnly: true })}>{batch.batchNumber}</button>
-          <p className="text-xs text-muted">{batch.id ? "Registered" : "CRM activity"}</p></>,
+          <Link className="block text-xs font-semibold text-forest hover:underline" href={batchLink(batch.batchNumber, batch.productId, true)}>Trace batch</Link>
+          {pendingChecks.has(keyFor(batch)) && <Link className="btn-secondary" href={qualityLink("QC-" + String(pendingChecks.get(keyFor(batch))).padStart(4, "0"))}>Open QC</Link>}
+          {Array.from(results.get(keyFor(batch)) ?? []).map(result => <span key={result} className={result === "Failed" ? "chip bg-red-100 text-red-900" : result === "Passed" ? "chip bg-green-100 text-green-900" : "chip bg-amber-100 text-amber-900"}>QC {result}</span>)}</>,
         <>{batch.productName}<p className="text-xs text-muted">{batch.sku}</p></>,
         batch.warehouse || "—", date(batch.expiresOn), date(batch.retestOn),
-        <div className="flex flex-wrap gap-1.5">
+        <div key="status" className="flex flex-wrap gap-1.5">
           <span className={`chip ${batch.expiryStatus === "expired" ? "bg-clay/10 text-clay"
             : batch.expiryStatus === "current" ? "bg-mint text-forest" : "bg-gold-soft text-ink"}`}>{expiryLabels[batch.expiryStatus]}</span>
           {batch.retestDue && <span className="chip bg-gold-soft text-ink">Retest due</span>}
         </div>,
         isAdmin ? <div className="flex gap-1">
-          <button type="button" className="icon-btn size-8" title={batch.id ? "Edit batch dates" : "Register batch dates"}
+          <button type="button" className={batch.expiresOn ? "icon-btn size-8" : "btn-secondary"} title={batch.id ? "Edit batch dates" : "Register batch dates"}
             aria-label={`Edit batch ${batch.batchNumber}`} onClick={() => setForm({ batch })}>
-            <Pencil aria-hidden="true" className="size-3.5" />
+            {batch.expiresOn ? <Pencil aria-hidden="true" className="size-3.5" /> : "Set dates"}
           </button>
           <button type="button" className="icon-btn size-8 text-clay" title="Remove batch from register"
             aria-label={`Remove batch ${batch.batchNumber}`} onClick={() => { setDeleteError(""); setDeleteTarget(batch); }}>
@@ -104,7 +139,7 @@ export function BatchExpiryWorkspace({ section }: { section: BatchExpirySection 
           </button>
         </div> : <button type="button" className="btn-secondary" onClick={() => setForm({ batch, readOnly: true })}>View</button>,
       ] }));
-  const pagination = usePagination(rows, JSON.stringify([section, term, alert]));
+  const pagination = usePagination(rows, JSON.stringify([section, term, alert, scope]));
   const title = batchExpirySections[section];
 
   async function remove() {
@@ -127,74 +162,68 @@ export function BatchExpiryWorkspace({ section }: { section: BatchExpirySection 
   }
 
   return <div className="min-w-0 space-y-5">
-    <section className="chemical-catalogue-hero space-y-5 rounded-[26px] border border-line px-4 py-5 shadow-card sm:px-6">
-      <PageHeader eyebrow="ERP" title="Batch & Expiry" actions={isAdmin && <button type="button" className="btn-primary"
+    <PageHeader eyebrow="ERP" title="Batch & Expiry"
+      description={tracing ? "Trace a batch to its supplier, PO, GRN, inspections, samples and returns." : alerts ? "Review expired lots, expiry within 30 days, missing dates and overdue retests." : "Assign received warehouse goods to batches, enter expiry or retest dates, then send them to Quality Control."}
+      actions={isAdmin && <button type="button" className="btn-primary"
         disabled={!data || !hydrated || !products.length} onClick={() => setForm({})}>
         <Plus aria-hidden="true" className="size-4" /> Add Batch
       </button>} />
-      <nav aria-label="Batch and expiry sections" className="grid gap-2 sm:grid-cols-3">
-        {batchExpiryNavigation.items.map(({ href, label, icon }) => {
-          const id = href.slice("/batch-expiry/".length);
-          const selected = id === section;
-          return <Link key={id} href={id === "batch-list" ? "/batch-expiry" : `/batch-expiry?section=${id}`}
-            scroll={false} aria-current={selected ? "page" : undefined}
-            className={cn("flex min-h-14 items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition sm:px-3",
-              selected ? "border-forest bg-forest text-white shadow-sm" : "border-line bg-surface/90 text-ink-soft hover:border-emerald/40 hover:bg-mint/60")}>
-            <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", selected ? "bg-white/15" : "bg-mint text-forest")}>
-              <NavGlyph name={icon} className="size-4" />
-            </span>
-            {label}
-          </Link>;
-        })}
-      </nav>
-    </section>
-    <SummaryCards className="sm:grid-cols-3" stats={[
-      { label: "Batches tracked", value: data ? String(batches.length) : "—", icon: <Boxes className="size-4" />, accent: "#155ca8" },
-      { label: "Expired or due soon", value: data ? String(expired + expiring) : "—", icon: <AlertTriangle className="size-4" />, accent: "#a56428" },
-      { label: "Retest due", value: data ? String(retest) : "—", icon: <CalendarClock className="size-4" />, accent: "#4e7a8a" },
-    ]} />
-    <PageHeader eyebrow="Batch & Expiry" title={title} titleAs="h2"
-      description={tracing ? "Batch references from the catalogue, sample requests, and returns." : undefined} />
+    {!tracing && !alerts && !focused && <WarehouseArrivals batches onAssigned={() => retry(n => n + 1)} />}
     <section className="card overflow-hidden" aria-label={title}>
-      <div className="flex flex-wrap gap-3 border-b border-line bg-paper/40 p-4">
-        <div className="relative w-full sm:max-w-xs">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input className="input pl-9" type="search" aria-label={`Search ${title}`} placeholder={tracing ? "Search batches, products, or references" : "Search batches, products, or warehouses"}
-            value={search} onChange={(event) => setSearch(event.target.value)} />
-        </div>
-        {alerts && <select aria-label="Expiry and retest status" className="select w-full sm:w-auto" value={alert}
-          onChange={(event) => setAlert(event.target.value)}>
-          {alertOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>}
+      <div className="border-b border-line/70 p-4">
+        <SummaryCards className="sm:grid-cols-3" stats={[
+          { label: "Batches tracked", value: data ? String(batches.length) : "—", icon: <Boxes className="size-4" />, accent: "#155ca8" },
+          { label: "Expired or due soon", value: data ? String(expired + expiring) : "—", icon: <AlertTriangle className="size-4" />, accent: "#a56428" },
+          { label: "Retest due", value: data ? String(retest) : "—", icon: <CalendarClock className="size-4" />, accent: "#4e7a8a" },
+        ]} />
+      </div>
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters search={search} onSearch={setSearch} label={`Search ${title}`}
+          placeholder={tracing ? "Search batches, products, or references" : "Search batches, products, or warehouses"}>
+          <select aria-label={tracing ? "Activity source" : "Warehouse"} className="select w-auto max-w-full py-2 text-[11.5px]"
+            value={scope} onChange={(event) => setScope(event.target.value)}>
+            <option value="">{tracing ? "All sources" : "All warehouses"}</option>
+            {scopeOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          {alerts && <select aria-label="Expiry and retest status" className="select w-auto max-w-full py-2 text-[11.5px]"
+            value={alert} onChange={(event) => setAlert(event.target.value)}>
+            {alertOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>}
+          {(search || scope || (alerts && alert !== "attention")) && <button type="button" className="btn-ghost text-xs" onClick={() => {
+            setSearch(""); setScope(""); setAlert("attention");
+          }}>Clear filters</button>}
+        </SearchFilters>
+        <nav aria-label="Batch and expiry sections">
+          {focused && <Link className="btn-secondary mb-2" href={"/batch-expiry?section=" + section}>Show all batches</Link>}
+          <Tabs items={sectionTabs.map((item) => ({ ...item, count: data ? counts[item.id] : undefined }))}
+            value={section} layoutId="batch-expiry-tabs" onChange={(id) => {
+              const params = new URLSearchParams({ section: id });
+              if (focused) { params.set("productId", productFilter); params.set("search", search); }
+              router.push("/batch-expiry?" + params, { scroll: false });
+            }} />
+        </nav>
       </div>
       {error ? <div className="flex flex-wrap items-center gap-3 p-4">
         <p role="alert" className="text-sm text-clay">{error}</p>
         <button type="button" className="btn-secondary" onClick={() => { setError(""); retry((value) => value + 1); }}>Retry</button>
       </div> : !data ? <p role="status" className="p-4 text-sm text-muted">Loading batch records...</p>
-        : !rows.length ? <div className="p-4"><EmptyState title={term || alerts ? "No matching batches" : tracing ? "No batch activity yet" : "No batches yet"} /></div>
-        : <>
-          <div className="hidden overflow-x-auto lg:block"><table className="data-table min-w-[44rem]">
+        : !rows.length ? <div className="p-4"><EmptyState title={term || scope || alerts ? "No matching batches" : tracing ? "No batch activity yet" : "No batches yet"} /></div>
+        : <div role="region" aria-label={`${title} table`} tabIndex={0} className="overflow-x-auto focus-visible:outline-emerald">
+          <table className="data-table min-w-[44rem]">
             <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{pagination.items.map(({ id, cells }) => <tr key={id}>
               {cells.map((cell, index) => <td key={headers[index]}>{cell}</td>)}
             </tr>)}</tbody>
-          </table></div>
-          <ul className="grid gap-3 p-3 sm:grid-cols-2 lg:hidden">
-            {pagination.items.map(({ id, cells }) => <li key={id} className="min-w-0 rounded-xl border border-line p-3">
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                {cells.map((cell, index) => <div key={headers[index]}
-                  className={cn("min-w-0 break-words", (index === 0 || headers[index] === "Actions") && "col-span-2")}>
-                  <dt className={headers[index] === "Actions" ? "sr-only" : "text-xs text-muted"}>{headers[index]}</dt><dd>{cell}</dd>
-                </div>)}
-              </dl>
-            </li>)}
-          </ul>
-          <Pagination label={`${title} pages`} {...pagination} summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total}`} />
-        </>}
+          </table>
+        </div>}
+      {data && !error && <Pagination label={`${title} pages`} {...pagination}
+        summary={pagination.total > 0
+          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching {tracing ? "entries" : "batches"}</>
+          : tracing ? "0 matching entries" : "0 matching batches"} />}
     </section>
     {form && (form.readOnly || isAdmin) && <BatchForm products={products} {...form} onClose={() => setForm(undefined)} onSaved={() => {
       setForm(undefined);
-      if (!form.batch) { setSearch(""); setAlert("all"); pagination.onPageChange(1); }
+      if (!form.batch) { setSearch(""); setScope(""); setAlert("all"); pagination.onPageChange(1); }
       retry((value) => value + 1);
       toast({ title: "Batch saved" });
     }} />}

@@ -1,6 +1,9 @@
 "use client";
+import Link from "next/link";
+import { PurchaseProgress } from "./purchase-progress";
 
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { ArrowUpRight, ClipboardCheck, Download, IndianRupee, Package, Pencil, Plus, Search, Trash2, Truck, X } from "lucide-react";
 import { currency, formatDate, initialsOf } from "@herbal/shared";
 import type { PurchaseOrder, PurchaseOrderStatus } from "@herbal/types";
@@ -14,11 +17,11 @@ import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { approveFinancePurchaseOrder, deletePurchaseOrder, listPurchaseOrders, revokeFinancePurchaseApproval } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
+import { isPurchaseOrderAwaitingApproval as awaitingApproval, isPurchaseOrderDraft } from "@/lib/purchasing-queues";
 import { downloadCsv } from "@/lib/utils";
 
 const labels: Record<PurchaseOrderStatus, string> = { draft: "Draft", ordered: "Ordered" };
 const expectedDate = (date: string | null) => date ? formatDate(`${date}T00:00:00`) : "—";
-const awaitingApproval = (order: PurchaseOrder) => order.status === "ordered" && !order.approvedAt;
 function sourceReference(order: PurchaseOrder) {
   const source = order.sourceQuotation;
   if (!source) return "";
@@ -36,8 +39,10 @@ function PurchaseOrderSearch({ value, onChange }: SearchControl) {
   </div>;
 }
 
-export function PurchaseOrders({ approvalQueue = false, heading, embedded = false, initialSearch = "" }: {
-  approvalQueue?: boolean; heading?: string; embedded?: boolean; initialSearch?: string;
+export function PurchaseOrders({ approvalQueue = false, heading, embedded = false, initialSearch = "", workflowSearch, onAdvance, renderToolbar, onQueuesChanged }: {
+  approvalQueue?: boolean; heading?: string; embedded?: boolean; initialSearch?: string; workflowSearch?: string; onAdvance?: (number: string) => void;
+  renderToolbar?: (filters: ReactNode) => ReactNode;
+  onQueuesChanged?: () => void;
 }) {
   const { state, user, hydrated } = useCrm();
   const { toast } = useToast();
@@ -63,14 +68,17 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
     setApprovalError("");
     try {
       const { approvedAt } = await approveFinancePurchaseOrder(order.id);
+      onQueuesChanged?.();
       setOrders((current) => current?.map((item) => item.id === order.id ? { ...item, approvedAt } : item) ?? null);
       setSelected((current) => current?.id === order.id ? { ...current, approvedAt } : current);
+      onAdvance?.(order.number);
     } catch (cause) {
       setApprovalError(cause instanceof Error ? cause.message : "Could not approve the purchase order.");
     } finally {
       setApproving(false);
     }
   }
+  const inWorkflow = workflowSearch !== undefined;
   const isAdmin = user?.role === "admin";
   const canManage = (!approvalQueue || embedded) && hydrated && isAdmin && orders !== null;
 
@@ -84,10 +92,12 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
     return () => controller.abort();
   }, [userId, attempt]);
 
-  const records = (orders ?? []).filter((order) => !approvalQueue || (embedded ? order.status === "ordered" : awaitingApproval(order)))
+  const term = (workflowSearch ?? search).trim().toLowerCase();
+  const records = (orders ?? []).filter((order) => inWorkflow
+      ? (approvalQueue ? awaitingApproval(order) || (term && order.approvedAt) : isPurchaseOrderDraft(order) || term)
+      : !approvalQueue || (embedded ? order.status === "ordered" : awaitingApproval(order)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   const suppliers = [...new Set(records.map((order) => order.supplier))].sort((a, b) => a.localeCompare(b));
-  const term = search.trim().toLowerCase();
   const filtered = records.filter((order) =>
     (status === "all" || order.status === status) &&
     (supplier === "all" || order.supplier === supplier) &&
@@ -118,6 +128,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
         toast({ title: "Purchase order deleted", description: deleteTarget.number });
       }
       setDeleteTarget(undefined);
+      onQueuesChanged?.();
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : "Could not delete the purchase order.");
     } finally {
@@ -129,17 +140,21 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
   function orderActions(order: PurchaseOrder) {
     const noReceipts = !order.items.some((item) => (item.receivedQuantity ?? 0) > 0);
     const canEdit = canManage && !order.approvedAt && noReceipts;
-    const canRevoke = canManage && Boolean(order.approvedAt) && noReceipts;
-    return <div className="flex items-center gap-1.5">
+    const canRevoke = canManage && Boolean(order.approvedAt) && !order.shipment?.arrangement && noReceipts;
+    return <div className="flex flex-wrap items-center justify-end gap-1 lg:flex-nowrap">
+      {inWorkflow && approvalQueue && isAdmin && awaitingApproval(order) && <button type="button" className="btn-primary h-8 whitespace-nowrap rounded-lg px-3 py-0 text-xs shadow-none"
+        onClick={() => setSelected(order)}>Review and approve</button>}
+      {inWorkflow && !approvalQueue && canEdit && order.status === "draft" && <button type="button" className="btn-primary h-8 whitespace-nowrap rounded-lg px-3 py-0 text-xs shadow-none"
+        onClick={() => setForm({ order })}>Review order</button>}
       {canEdit && <>
-        <button type="button" title="Edit purchase order" aria-label={`Edit ${order.number}`} className="icon-btn size-8"
+        <button type="button" title="Edit purchase order" aria-label={`Edit ${order.number}`} className="icon-btn size-8 shrink-0 rounded-lg"
           onClick={() => setForm({ order })}><Pencil aria-hidden="true" className="size-3.5" /></button>
-        <button type="button" title="Delete purchase order" aria-label={`Delete ${order.number}`} className="icon-btn size-8 text-clay"
+        <button type="button" title="Delete purchase order" aria-label={`Delete ${order.number}`} className="icon-btn size-8 shrink-0 rounded-lg text-clay hover:border-clay/30 hover:bg-clay/10 hover:text-clay"
           onClick={() => { setDeleteError(""); setDeleteTarget(order); }}><Trash2 aria-hidden="true" className="size-3.5" /></button>
       </>}
-      {canRevoke && <button type="button" title="Remove approval" aria-label={`Remove approval for ${order.number}`} className="icon-btn size-8 text-clay"
+      {canRevoke && <button type="button" title="Remove approval" aria-label={`Remove approval for ${order.number}`} className="icon-btn size-8 shrink-0 rounded-lg text-clay hover:border-clay/30 hover:bg-clay/10 hover:text-clay"
         onClick={() => { setDeleteError(""); setDeleteTarget(order); }}><Trash2 aria-hidden="true" className="size-3.5" /></button>}
-      <button type="button" title="View order" aria-label={`View ${order.number}`} className="icon-btn size-8"
+      <button type="button" title="View order" aria-label={`View ${order.number}`} className="icon-btn size-8 shrink-0 rounded-lg"
         onClick={() => setSelected(order)}><ArrowUpRight aria-hidden="true" className="size-3.5" /></button>
     </div>;
   }
@@ -152,44 +167,41 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
 
   if (form && canManage) {
     return <PurchaseOrderForm key={form.order?.id ?? "new"}
-        order={form.order} owner={user?.name} products={state.products.filter((product) => product.status === "active")} embedded={embedded}
+        order={form.order} owner={user?.name} products={state.products.filter((product) => product.status === "active")} embedded={embedded} workflow={inWorkflow}
         onClose={() => setForm(undefined)} onSaved={(order) => {
           setOrders((current) => [order, ...(current ?? []).filter(({ id }) => id !== order.id)]);
           setForm(undefined);
+          onQueuesChanged?.();
           if (!form.order) {
             resetFilters();
             pagination.onPageChange(1);
           }
+          if (order.status === "ordered") onAdvance?.(order.number);
           toast({ title: form.order ? "Purchase order updated" : "Purchase order created", description: order.number });
         }} />;
   }
 
-  const filters = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <PurchaseOrderSearch value={search} onChange={setSearch} />
-      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-        {(!approvalQueue || embedded) && <>
-          <select aria-label="Supplier" className="select w-auto max-w-full py-2 text-[11.5px]" value={supplier} onChange={(event) => setSupplier(event.target.value)}>
-            <option value="all">All suppliers</option>
-            {suppliers.map((name) => <option value={name} key={name}>{name}</option>)}
-          </select>
-          <select aria-label="Approval status" className="select w-auto max-w-full py-2 text-[11.5px]" value={approval} onChange={(event) => setApproval(event.target.value)}>
-            <option value="all">All approvals</option>
-            <option value="pending">Awaiting approval</option>
-            <option value="approved">Approved</option>
-          </select>
-        </>}
-        {(search || status !== "all" || supplier !== "all" || approval !== "all") && <button type="button" className="btn-ghost text-xs" onClick={resetFilters}>
-          <X aria-hidden="true" className="size-3.5" /> Clear
-        </button>}
-      </div>
-    </div>
-  );
+  const filterControls = <>
+    {(!approvalQueue || embedded) && <>
+      <select aria-label="Supplier" className="select w-auto max-w-full py-2 text-[11.5px]" value={supplier} onChange={(event) => setSupplier(event.target.value)}>
+        <option value="all">All suppliers</option>
+        {suppliers.map((name) => <option value={name} key={name}>{name}</option>)}
+      </select>
+      {!inWorkflow && <select aria-label="Approval status" className="select w-auto max-w-full py-2 text-[11.5px]" value={approval} onChange={(event) => setApproval(event.target.value)}>
+        <option value="all">All approvals</option>
+        <option value="pending">Awaiting approval</option>
+        <option value="approved">Approved</option>
+      </select>}
+    </>}
+    {!inWorkflow && (search || status !== "all" || supplier !== "all" || approval !== "all") && <button type="button" className="btn-ghost text-xs" onClick={resetFilters}>
+      <X aria-hidden="true" className="size-3.5" /> Clear
+    </button>}
+  </>;
 
   return (
     <div className="min-w-0 space-y-5">
       <PageHeader eyebrow="Inventory / Orders" title={heading ?? (approvalQueue ? "Purchase Approvals" : "Purchase Orders")} titleAs={embedded ? "h2" : "h1"}
-        description={approvalQueue ? embedded ? "Review pending and approved purchase orders." : "Review purchase orders awaiting approval." : "Manage supplier orders and track expected deliveries."}
+        description={approvalQueue ? embedded && !inWorkflow ? "Review pending and approved purchase orders." : "Review purchase orders awaiting approval." : "Manage supplier orders and track expected deliveries."}
         actions={<>
           <button type="button" className="btn-secondary" disabled={!filtered.length} onClick={exportOrders}>
             <Download className="size-3.5" /> Export
@@ -201,7 +213,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
           )}
         </>} />
 
-      {!approvalQueue && <dl className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      {!approvalQueue && !inWorkflow && <dl className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {[
           { label: "Total orders", value: records.length, hint: "All suppliers", icon: Package, color: "bg-mint text-forest" },
           { label: "Order value", value: currency(value, true), hint: "All purchase orders", icon: IndianRupee, color: "bg-sky/15 text-sky" },
@@ -220,14 +232,17 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
       </dl>}
 
       <section className="card overflow-hidden" aria-label="Purchase order list">
-        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
-          {filters}
-          {!approvalQueue && <Tabs items={[
+        {renderToolbar ? renderToolbar(filterControls) : <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PurchaseOrderSearch value={search} onChange={setSearch} />
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{filterControls}</div>
+          </div>
+          {!approvalQueue && !inWorkflow && <Tabs items={[
             { id: "all", label: "All", count: records.length },
             { id: "draft", label: labels.draft, count: drafts },
             { id: "ordered", label: labels.ordered, count: ordered },
           ]} value={status} onChange={(item) => setStatus(item as typeof status)} layoutId="purchase-order-status-tabs" />}
-        </div>
+        </div>}
         {error ? (
           <div className="space-y-3 p-4">
             <p role="alert" className="text-sm text-rose">{error}</p>
@@ -244,7 +259,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="data-table min-w-[900px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3">
-                <thead><tr><th>Order</th><th>Supplier</th><th>Order items</th><th>Status</th><th>Approval</th><th>Carrier</th><th>Expected</th><th className="text-right">Total</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Order</th><th>Supplier</th><th>Order items</th><th>Status</th>{!inWorkflow && <th>Approval</th>}<th>Carrier</th><th>Expected</th><th className="text-right">Total</th><th className="w-px text-right">Actions</th></tr></thead>
                 <tbody>{pagination.items.map((order) => (
                   <tr key={order.id}>
                     <td>
@@ -265,8 +280,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
                       <p className="max-w-52 truncate text-xs text-ink-soft" title={order.items.map((item) => item.name).join(", ")}>{order.items[0]?.name ?? "—"}{order.items.length > 1 && ` +${order.items.length - 1}`}</p>
                       {order.items[0]?.sku && <p className="mt-0.5 text-[10px] text-muted">{order.items[0].sku}</p>}
                     </td>
-                    <td><PurchaseStatus status={order.status} /></td>
-                    <td><ApprovalStatus order={order} /></td>
+                    <td><PurchaseProgress order={order} /></td>{!inWorkflow && <td><ApprovalStatus order={order} /></td>}
                     <td className="text-[11px] text-ink-soft">{order.details?.carrier || "—"}</td>
                     <td className="text-[11px] text-muted">{expectedDate(order.expectedOn)}</td>
                     <td className="text-right font-bold tabular">{currency(order.total)}</td>
@@ -280,12 +294,12 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
                 <article key={order.id} className="space-y-2 p-4 text-xs">
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <button type="button" className="font-bold text-forest hover:underline" onClick={() => setSelected(order)}>{order.number}</button>
-                    <PurchaseStatus status={order.status} />
+                    <PurchaseProgress order={order} />
                   </span>
                   <span className="flex flex-wrap justify-between gap-2"><span>{order.supplier}</span><strong>{currency(order.total)}</strong></span>
                   {order.sourceQuotation && <p className="text-xs text-muted">{sourceReference(order)}</p>}
                   <span className="block text-muted">{order.items.length} {order.items.length === 1 ? "item" : "items"} · Expected {expectedDate(order.expectedOn)}</span>
-                  <div className="flex flex-wrap items-center justify-between gap-2"><ApprovalStatus order={order} />{orderActions(order)}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">{!inWorkflow && <ApprovalStatus order={order} />}{orderActions(order)}</div>
                 </article>
               ))}
             </div>
@@ -316,7 +330,8 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
           </button>}>
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-            <PurchaseStatus status={selected.status} />
+            <PurchaseProgress order={selected} />
+            {selected.approvedAt && <Link className="btn-secondary" href={`/purchasing?section=goods-receipts&search=${encodeURIComponent(selected.number)}`}>Shipment / GRN</Link>}
             <span>Created {formatDate(selected.createdAt)}</span>
             <span>Expected {expectedDate(selected.expectedOn)}</span>
             {selected.approvedAt && <span>Approved {formatDate(selected.approvedAt)}</span>}
@@ -344,10 +359,6 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
       </Modal>}
     </div>
   );
-}
-
-function PurchaseStatus({ status }: { status: PurchaseOrderStatus }) {
-  return <span className={`chip ${status === "ordered" ? "bg-mint text-forest ring-emerald/20" : "bg-paper-deep text-ink-soft ring-line"}`}>{labels[status]}</span>;
 }
 
 function ApprovalStatus({ order }: { order: PurchaseOrder }) {

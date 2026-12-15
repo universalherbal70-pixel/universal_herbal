@@ -1,320 +1,305 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ClipboardCheck, PackageCheck, Truck } from "lucide-react";
 import { logisticsSections } from "@herbal/config";
-import { currency, formatDate, number as formatNumber } from "@herbal/shared";
-import type { Order, ProductReturn } from "@herbal/types";
+import { formatDate } from "@herbal/shared";
+import type { ProductReturn, SampleRequest, JobWorkDispatch, PurchaseOrder } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { SummaryCards } from "@/components/ui/summary-cards";
 import { Tabs } from "@/components/ui/tabs";
-import { listProductReturns } from "@/lib/api";
+import { purchaseLink, warehouseLink } from "@/lib/purchase-links";
+import { PurchaseProgress, shipmentAction } from "@/components/inventory/purchase-progress";
+import { listJobWorkDispatches, createJobWorkDispatch, receiveJobWorkDispatch, listPurchaseOrders, listProductReturns, listSampleRequests } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
+import { sampleNumber } from "@/lib/sample-requests";
 
-export type LogisticsSection = keyof typeof logisticsSections;
-
-type LogisticsData = { returns: ProductReturn[] };
-
-type Cell = { key: string; content: ReactNode };
-type Row = { key: string; cells: Cell[] };
-
-const cell = (key: string, content: ReactNode): Cell => ({ key, content });
-const text = (value: string | null | undefined) => value?.trim() || "—";
-const dateText = (value: string | null | undefined) => value
-  ? formatDate(value.includes("T") ? value : `${value}T00:00:00`)
-  : "—";
-const returnNumber = (number: number) => `RET-${String(number).padStart(3, "0")}`;
-const unitsOnOrder = (order: Order) => order.items.reduce((total, item) => total + item.quantity, 0);
-const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not load logistics records.";
-
-const descriptions: Record<LogisticsSection, string> = {
-  dispatch: "Confirmed and packed sales orders waiting to leave the warehouse.",
-  challans: "Delivery challans prepared for packed, shipped and delivered orders.",
-  shipments: "Orders handed to transport, with destination and delivery expectation.",
-  transporters: "Transporter directory. No transporter records are configured yet.",
-  tracking: "In-transit and delivered orders tracked against their expected delivery dates.",
-  pod: "Delivered orders and their proof-of-delivery status.",
-  "sales-returns": "Customer returns received against dispatched sales orders.",
+type LogisticsSection = keyof typeof logisticsSections;
+type DispatchSource = "purchase-inbound" | "sales-dispatch" | "sample-dispatch" | "purchase-return-dispatch" | "job-work-dispatch";
+type Dispatch = {
+  id: string;
+  source: DispatchSource;
+  number: string;
+  href: string;
+  party: string;
+  detail: string;
+  courier?: string;
+  tracking?: string | null;
+  dispatchedOn?: string | null;
+  expectedOn?: string;
+  status: "Awaiting dispatch" | "Dispatched" | "Delivered";
+  order?: PurchaseOrder;
 };
 
-function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return <div className="card min-w-0 p-4">
-    <p className="eyebrow">{label}</p>
-    <p className="display mt-2 text-2xl leading-none text-ink tabular">{value}</p>
-  </div>;
-}
+const defaultSection = "sales-dispatch";
+const sections = Object.entries(logisticsSections) as [LogisticsSection, string][];
+const dateText = (value?: string | null) => value
+  ? formatDate(value.includes("T") ? value : value + "T00:00:00")
+  : "—";
+const returnNumber = (number: number) => "RET-" + String(number).padStart(3, "0");
 
-function orderLink(order: Order) {
-  return <Link href={`/orders/${order.id}`} className="whitespace-nowrap font-semibold text-forest hover:underline">
-    {order.number}
-  </Link>;
-}
-
-export function LogisticsWorkspace({ section }: { section: LogisticsSection }) {
+export function LogisticsWorkspace() {
   const router = useRouter();
-  const { state, hydrated } = useCrm();
-  const [data, setData] = useState<LogisticsData>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [search, setSearch] = useState("");
-  const [now, setNow] = useState(0);
+  const params = useSearchParams();
+  const requested = params.get("section");
+  const section = requested && Object.hasOwn(logisticsSections, requested) ? requested as LogisticsSection : defaultSection;
+  return <LogisticsDashboard key={section + ":" + (params.get("search") ?? "")} section={section}
+    initialSearch={params.get("search") ?? ""}
+    onSectionChange={(id) => {
+      if (id === section) return;
+      router.push(id === defaultSection ? "/logistics" : "/logistics?section=" + id, { scroll: false });
+    }} />;
+}
+
+function LogisticsDashboard({ section, initialSearch, onSectionChange }: {
+  section: LogisticsSection;
+  initialSearch: string;
+  onSectionChange: (id: string) => void;
+}) {
+  const { state, hydrated, user } = useCrm();
+  const [orders, setOrders] = useState<PurchaseOrder[]>();
+  const [jobs, setJobs] = useState<JobWorkDispatch[]>();
+  const [jobError, setJobError] = useState(false);
+  const [purchaseError, setPurchaseError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const admin = user?.role === "admin";
+  const inbound = section === "purchase-inbound";
+  const jobWork = section === "job-work-dispatch";
+  async function saveJob(task: () => Promise<JobWorkDispatch>) {
+    setSaving(true);
+    setSaveError("");
+    try {
+      const job = await task();
+      setJobs(items => [job, ...(items ?? []).filter(item => item.id !== job.id)]);
+      return true;
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : "Could not save dispatch.");
+      return false;
+    } finally { setSaving(false); }
+  }
+  const [samples, setSamples] = useState<SampleRequest[]>();
+  const [returns, setReturns] = useState<ProductReturn[]>();
+  const [sampleError, setSampleError] = useState(false);
+  const [returnError, setReturnError] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [search, setSearch] = useState(initialSearch);
+  const [status, setStatus] = useState("all");
 
   useEffect(() => {
     const controller = new AbortController();
-    listProductReturns(controller.signal).then(
-      (returns) => {
-        if (controller.signal.aborted) return;
-        setData({ returns });
-        setNow(Date.now());
-        setError("");
-      },
-      (cause) => { if (!controller.signal.aborted) setError(errorText(cause)); },
+    const { signal } = controller;
+    void listPurchaseOrders(signal).then(
+      items => { if (!signal.aborted) setOrders(items.filter(item => item.approvedAt)); },
+      () => { if (!signal.aborted) setPurchaseError(true); },
+    );
+    void listJobWorkDispatches(signal).then(
+      items => { if (!signal.aborted) setJobs(items); },
+      () => { if (!signal.aborted) setJobError(true); },
+    );
+    void listSampleRequests(signal).then(
+      (items) => { if (!signal.aborted) setSamples(items); },
+      () => { if (!signal.aborted) setSampleError(true); },
+    );
+    void listProductReturns(signal).then(
+      (items) => { if (!signal.aborted) setReturns(items); },
+      () => { if (!signal.aborted) setReturnError(true); },
     );
     return () => controller.abort();
   }, [attempt]);
 
-  const orders = state.orders;
-  const returns = data?.returns ?? [];
-  const term = search.trim().toLowerCase();
-  const matches = (...fields: Array<string | null | undefined>) =>
-    !term || fields.some((field) => field?.toLowerCase().includes(term));
-
-  const dispatchOrders = orders.filter((order) => ["confirmed", "packed"].includes(order.status));
-  const challanOrders = orders.filter((order) => ["packed", "shipped", "delivered"].includes(order.status));
-  const shipmentOrders = orders.filter((order) => ["shipped", "delivered"].includes(order.status));
-  const deliveredOrders = orders.filter((order) => order.status === "delivered");
-  const customerReturns = returns.filter((record) => record.kind === "customer");
-
-  const counts: Record<LogisticsSection, number> = {
-    dispatch: dispatchOrders.length,
-    challans: challanOrders.length,
-    shipments: shipmentOrders.length,
-    transporters: 0,
-    tracking: shipmentOrders.length,
-    pod: deliveredOrders.length,
-    "sales-returns": customerReturns.length,
-  };
-
-  const loading = !data || !hydrated;
-  let headers: string[] = [];
-  let rows: Row[] = [];
-  let stats: Array<{ label: string; value: ReactNode }> = [];
-  let placeholder = "Search logistics records…";
-  let empty = "No logistics records yet";
-
-  if (section === "dispatch") {
-    const visible = dispatchOrders.filter((order) => matches(
-      order.number, order.customerName, order.city, order.status,
-    ));
-    placeholder = "Search orders, customers or destinations…";
-    empty = dispatchOrders.length ? "No dispatch orders match your search" : "No orders waiting to dispatch";
-    stats = [
-      { label: "Ready to dispatch", value: formatNumber(dispatchOrders.filter((order) => order.status === "packed").length) },
-      { label: "Awaiting pack", value: formatNumber(dispatchOrders.filter((order) => order.status === "confirmed").length) },
-      { label: "Units to dispatch", value: formatNumber(dispatchOrders.reduce((total, order) => total + unitsOnOrder(order), 0)) },
-    ];
-    headers = ["Order", "Customer", "Destination", "Items", "Order value", "Expected dispatch", "Status"];
-    rows = visible.map((order) => ({
-      key: order.id,
-      cells: [
-        cell("order", orderLink(order)),
-        cell("customer", order.customerName),
-        cell("destination", order.city),
-        cell("items", formatNumber(unitsOnOrder(order))),
-        cell("value", currency(order.total)),
-        cell("expected", dateText(order.expectedAt)),
-        cell("status", <span className="chip bg-paper text-ink">{order.status === "packed" ? "Packed" : "Confirmed"}</span>),
-      ],
+  const sales: Dispatch[] = state.orders
+    .filter((order) => order.status === "shipped" || order.status === "delivered")
+    .map((order) => ({
+      id: order.id, source: "sales-dispatch", number: order.number, href: "/orders/" + encodeURIComponent(order.id),
+      party: order.customerName, detail: order.city, courier: order.courierPartner, expectedOn: order.expectedAt,
+      status: order.status === "delivered" ? "Delivered" : "Dispatched",
     }));
-  } else if (section === "challans") {
-    const visible = challanOrders.filter((order) => matches(
-      order.number, order.customerName, order.city, order.status,
-    ));
-    placeholder = "Search challans, orders or customers…";
-    empty = challanOrders.length ? "No delivery challans match your search" : "No delivery challans prepared yet";
-    stats = [
-      { label: "Challans", value: formatNumber(challanOrders.length) },
-      { label: "In transit", value: formatNumber(challanOrders.filter((order) => order.status === "shipped").length) },
-      { label: "Delivered", value: formatNumber(challanOrders.filter((order) => order.status === "delivered").length) },
-    ];
-    headers = ["Challan", "Order", "Customer", "Destination", "Items", "Value", "Prepared on", "Status"];
-    rows = visible.map((order) => {
-      const status = order.status === "packed" ? "Ready" : order.status === "shipped" ? "In transit" : "Delivered";
-      return {
-        key: order.id,
-        cells: [
-          cell("challan", <span className="whitespace-nowrap font-semibold text-ink">{`DC-${order.number}`}</span>),
-          cell("order", orderLink(order)),
-          cell("customer", order.customerName),
-          cell("destination", order.city),
-          cell("items", formatNumber(unitsOnOrder(order))),
-          cell("value", currency(order.total)),
-          cell("prepared", dateText(order.createdAt)),
-          cell("status", <span className="chip bg-paper text-ink">{status}</span>),
-        ],
-      };
-    });
-  } else if (section === "shipments") {
-    const visible = shipmentOrders.filter((order) => matches(
-      order.number, order.customerName, order.city, order.status,
-    ));
-    placeholder = "Search shipments, orders or destinations…";
-    empty = shipmentOrders.length ? "No shipments match your search" : "No shipments recorded yet";
-    stats = [
-      { label: "Shipments", value: formatNumber(shipmentOrders.length) },
-      { label: "In transit", value: formatNumber(shipmentOrders.filter((order) => order.status === "shipped").length) },
-      { label: "Delivered", value: formatNumber(deliveredOrders.length) },
-    ];
-    headers = ["Shipment", "Order", "Customer", "Destination", "Items", "Value", "Expected delivery", "Transporter", "Status"];
-    rows = visible.map((order) => ({
-      key: order.id,
-      cells: [
-        cell("shipment", <span className="whitespace-nowrap font-semibold text-ink">{`SHP-${order.number}`}</span>),
-        cell("order", orderLink(order)),
-        cell("customer", order.customerName),
-        cell("destination", order.city),
-        cell("items", formatNumber(unitsOnOrder(order))),
-        cell("value", currency(order.total)),
-        cell("expected", dateText(order.expectedAt)),
-        cell("transporter", <span className="chip bg-amber-50 text-amber-800">Unassigned</span>),
-        cell("status", <span className="chip bg-paper text-ink">{order.status === "delivered" ? "Delivered" : "In transit"}</span>),
-      ],
+  const sampleDispatches: Dispatch[] = (samples ?? [])
+    .filter((sample) => sample.dispatchedOn || ["Dispatched", "Testing in progress", "Trial complete"].includes(sample.trialStatus))
+    .map((sample) => ({
+      id: sample.id, source: "sample-dispatch", number: sampleNumber(sample.number), href: "/samples/" + encodeURIComponent(sample.id),
+      party: sample.customerName, detail: sample.productName + " · " + sample.quantity,
+      tracking: sample.trackingNumber, dispatchedOn: sample.dispatchedOn, status: "Dispatched",
     }));
-  } else if (section === "transporters") {
-    placeholder = "Search transporters…";
-    empty = "No transporters configured yet";
-    stats = [
-      { label: "Transporters", value: "0" },
-      { label: "Unassigned shipments", value: formatNumber(shipmentOrders.length) },
-      { label: "Delivered", value: formatNumber(deliveredOrders.length) },
-    ];
-    headers = ["Transporter", "Contact", "Phone", "Active shipments"];
-    rows = [];
-  } else if (section === "tracking") {
-    const visible = shipmentOrders.filter((order) => matches(
-      order.number, order.customerName, order.city, order.status, order.paymentStatus,
-    ));
-    placeholder = "Search orders, customers or destinations…";
-    empty = shipmentOrders.length ? "No tracking records match your search" : "No orders in transit yet";
-    const overdue = shipmentOrders.filter((order) => order.status !== "delivered" && Date.parse(order.expectedAt) < now);
-    stats = [
-      { label: "In transit", value: formatNumber(shipmentOrders.filter((order) => order.status === "shipped").length) },
-      { label: "Delivered", value: formatNumber(deliveredOrders.length) },
-      { label: "Overdue", value: formatNumber(overdue.length) },
-    ];
-    headers = ["Order", "Customer", "Destination", "Current stage", "Expected delivery", "Payment", "Tracking reference", "Attention"];
-    rows = visible.map((order) => {
-      const isOverdue = order.status !== "delivered" && Date.parse(order.expectedAt) < now;
-      return {
-        key: order.id,
-        cells: [
-          cell("order", orderLink(order)),
-          cell("customer", order.customerName),
-          cell("destination", order.city),
-          cell("stage", order.status === "delivered" ? "Delivered" : "In transit"),
-          cell("expected", dateText(order.expectedAt)),
-          cell("payment", <span className="chip bg-paper text-ink">{order.paymentStatus}</span>),
-          cell("tracking", <span className="text-muted">Not recorded</span>),
-          cell("attention", isOverdue
-            ? <span className="chip bg-red-50 text-red-700">Overdue</span>
-            : <span className="chip bg-mint text-forest">{order.status === "delivered" ? "Complete" : "On track"}</span>),
-        ],
-      };
-    });
-  } else if (section === "pod") {
-    const visible = deliveredOrders.filter((order) => matches(
-      order.number, order.customerName, order.city, order.paymentStatus,
-    ));
-    placeholder = "Search delivered orders or customers…";
-    empty = deliveredOrders.length ? "No delivered orders match your search" : "No delivered orders yet";
-    const paid = deliveredOrders.filter((order) => order.paymentStatus === "paid");
-    stats = [
-      { label: "Delivered", value: formatNumber(deliveredOrders.length) },
-      { label: "Proof pending", value: formatNumber(deliveredOrders.length) },
-      { label: "Paid", value: formatNumber(paid.length) },
-    ];
-    headers = ["Order", "Customer", "Destination", "Expected delivery", "Payment", "Proof status"];
-    rows = visible.map((order) => ({
-      key: order.id,
-      cells: [
-        cell("order", orderLink(order)),
-        cell("customer", order.customerName),
-        cell("destination", order.city),
-        cell("expected", dateText(order.expectedAt)),
-        cell("payment", <span className="chip bg-paper text-ink">{order.paymentStatus}</span>),
-        cell("proof", <span className="chip bg-amber-50 text-amber-800">Awaiting proof</span>),
-      ],
+  const supplierDispatches: Dispatch[] = (returns ?? [])
+    .filter((record) => record.kind === "supplier" && ["Sent to Vendor", "Received by Vendor"].includes(record.stockStatus))
+    .map((record) => ({
+      id: record.id, source: "purchase-return-dispatch", number: returnNumber(record.number),
+      href: "/purchasing?section=purchase-returns&search=" + returnNumber(record.number),
+      party: record.party, detail: record.linkedDocumentLabel ?? record.originalDocument,
+      status: record.stockStatus === "Received by Vendor" ? "Delivered" : "Dispatched",
     }));
-  } else {
-    const visible = customerReturns.filter((record) => matches(
-      returnNumber(record.number), record.party, record.originalDocument, record.warehouse,
-      record.stockStatus, record.creditStatus, record.reference,
-    ));
-    placeholder = "Search returns, customers or documents…";
-    empty = customerReturns.length ? "No sales returns match your search" : "No sales returns recorded yet";
-    const units = customerReturns.reduce((total, record) => total + record.lines.reduce((sum, line) => sum + line.quantity, 0), 0);
-    stats = [
-      { label: "Sales returns", value: formatNumber(customerReturns.length) },
-      { label: "Units returned", value: formatNumber(units) },
-      { label: "Credit pending", value: formatNumber(customerReturns.filter((record) => record.creditStatus === "Pending").length) },
-    ];
-    headers = ["Return", "Date", "Customer", "Original document", "Warehouse", "Lines", "Units", "Stock status", "Credit status"];
-    rows = visible.map((record) => ({
-      key: record.id,
-      cells: [
-        cell("return", <span className="whitespace-nowrap font-semibold text-ink">{returnNumber(record.number)}</span>),
-        cell("date", dateText(record.returnedOn)),
-        cell("customer", record.party),
-        cell("document", text(record.linkedDocumentLabel ?? record.originalDocument)),
-        cell("warehouse", record.warehouse),
-        cell("lines", formatNumber(record.lines.length)),
-        cell("units", formatNumber(record.lines.reduce((sum, line) => sum + line.quantity, 0))),
-        cell("stock", <span className="chip bg-paper text-ink">{record.stockStatus}</span>),
-        cell("credit", <span className={`chip ${record.creditStatus === "Pending" ? "bg-amber-50 text-amber-800" : "bg-mint text-forest"}`}>
-          {record.creditStatus}
-        </span>),
-      ],
-    }));
-  }
-
-  const pagination = usePagination(rows, `${section}:${term}`);
-  const title = logisticsSections[section];
-  const tabs = (Object.entries(logisticsSections) as Array<[LogisticsSection, string]>).map(([id, label]) => ({
-    id, label, count: loading ? undefined : counts[id],
+  const purchases: Dispatch[] = (orders ?? []).map(order => {
+    const s = order.shipment;
+    const complete = order.items.every(line => line.receivedQuantity === line.quantity);
+    return {
+      id: order.id, order, source: "purchase-inbound", number: order.number, party: order.supplier,
+      href: purchaseLink(order), detail: [s?.grn, ...order.items.map(item => item.name)].filter(Boolean).join(" / "),
+      courier: s?.carrier ?? undefined, tracking: [s?.lr, s?.vehicle, s?.tracking].filter(Boolean).join(" / "),
+      dispatchedOn: s?.dispatchedAt, expectedOn: order.expectedOn ?? undefined,
+      status: complete ? "Delivered" : s?.dispatchedAt ? "Dispatched" : "Awaiting dispatch",
+    };
+  });
+  const work: Dispatch[] = (jobs ?? []).map(job => ({
+    id: job.id, source: "job-work-dispatch", number: "JW-" + String(job.number).padStart(4, "0"),
+    href: "/logistics?section=job-work-dispatch&search=JW-" + String(job.number).padStart(4, "0"),
+    party: job.processor, detail: job.material + " / " + job.quantity, courier: job.courier ?? undefined,
+    tracking: job.tracking, dispatchedOn: job.dispatchedOn, status: job.receivedAt ? "Delivered" : "Dispatched",
   }));
+  const tracking = [...sales, ...sampleDispatches, ...supplierDispatches, ...work, ...purchases.filter(item => item.status !== "Awaiting dispatch")];
+  const delivered = [...tracking.filter(item => item.status === "Delivered"), ...purchases.filter(item => item.status !== "Delivered" && item.order?.receiptCount)];
+  const sources: Record<LogisticsSection, Dispatch[]> = {
+    "purchase-inbound": purchases,
+    "sales-dispatch": sales,
+    "sample-dispatch": sampleDispatches,
+    "purchase-return-dispatch": supplierDispatches,
+    "job-work-dispatch": work,
+    tracking,
+    pod: delivered,
+  };
+  const loaded: Record<LogisticsSection, boolean> = {
+    "purchase-inbound": !!orders,
+    "sales-dispatch": hydrated,
+    "sample-dispatch": !!samples,
+    "purchase-return-dispatch": !!returns,
+    "job-work-dispatch": !!jobs,
+    tracking: hydrated && !!samples && !!returns && !!jobs && !!orders,
+    pod: hydrated && !!returns && !!jobs && !!orders,
+  };
+  const errors = [
+    ...(jobError && (jobWork || section === "tracking" || section === "pod") ? ["job work"] : []),
+    ...(purchaseError && (inbound || section === "tracking" || section === "pod") ? ["incoming purchases"] : []),
+    ...(sampleError && (section === "sample-dispatch" || section === "tracking") ? ["sample dispatches"] : []),
+    ...(returnError && (section === "purchase-return-dispatch" || section === "tracking" || section === "pod") ? ["purchase return dispatches"] : []),
+  ];
+  const loading = !loaded[section] && !errors.length;
+  const title = logisticsSections[section];
+  const records = sources[section];
+  const term = search.trim().toLowerCase();
+  const visible = records.filter((record) => (status === "all" || record.status === status) &&
+    [record.number, record.party, record.detail, record.courier, record.tracking, logisticsSections[record.source], record.status]
+      .some((value) => value?.toLowerCase().includes(term)));
+  const pagination = usePagination(visible, JSON.stringify([term, status]));
+  const proof = section === "pod";
+  const combined = proof || section === "tracking";
+  const showDispatchDate = inbound || jobWork || section === "sample-dispatch" || section === "tracking";
+  const showExpectedDate = inbound || section === "sales-dispatch" || combined;
 
-  return <div className="space-y-5">
-    <PageHeader eyebrow="ERP / Logistics" title={title} description={descriptions[section]} />
-    <Tabs items={tabs} value={section} layoutId="logistics-section-tabs"
-      onChange={(next) => { setSearch(""); router.push(`/logistics/${next}`); }} />
-    {!loading && <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">{stats.map((stat) => <Stat key={stat.label} {...stat} />)}</dl>}
+  return <div className="min-w-0 space-y-5">
+    <PageHeader eyebrow="ERP" title="Logistics" description={inbound ? "Approved POs appear here. Assign the courier, record dispatch and track the shipment. On arrival, use Go to GRN to receive goods."
+      : proof ? "Open GRN photos for incoming goods. Google Form submissions are available in Transporter Receipts."
+      : "Track customer deliveries, incoming purchases, samples, job work and supplier returns."}
+      actions={<Link className="btn-secondary" href="/transporter-receipts">Transporter Receipts</Link>} />
+    <SummaryCards className="sm:grid-cols-2 xl:grid-cols-4" stats={[
+      { label: "Incoming purchases", value: orders ? String(purchases.length) : "-", icon: <PackageCheck className="size-4" />, accent: "#23755a" },
+      { label: "Sales dispatches", value: hydrated ? String(sales.length) : "—", icon: <Truck className="size-4" />, accent: "#155ca8" },
+      { label: "Sample dispatches", value: samples ? String(sampleDispatches.length) : "—", icon: <PackageCheck className="size-4" />, accent: "#4e7a8a" },
+      { label: "Purchase return dispatches", value: returns ? String(supplierDispatches.length) : "—", icon: <ClipboardCheck className="size-4" />, accent: "#a56428" },
+    ]} />
     <section className="card overflow-hidden" aria-label={title}>
-      <div className="border-b border-line/70 bg-paper/40 p-4">
-        <div className="relative w-full sm:w-80">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-          <input aria-label={`Search ${title}`} className="input pl-9 text-xs" value={search}
-            onChange={(event) => setSearch(event.target.value)} placeholder={placeholder} />
-        </div>
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters search={search} onSearch={setSearch} label={"Search " + title.toLowerCase()}
+          placeholder="Search reference, recipient, or tracking number">
+          {!proof && section !== "job-work-dispatch" && section !== "sample-dispatch" &&
+            <select aria-label="Delivery status" className="select w-auto py-2 text-[11.5px]"
+              value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="all">All delivery statuses</option>
+              {inbound && <option>Awaiting dispatch</option>}
+              <option>Dispatched</option>
+              <option>Delivered</option>
+            </select>}
+        </SearchFilters>
+        <nav aria-label="Logistics sections">
+          <Tabs items={sections.map(([id, label]) => ({ id, label, count: loaded[id] ? sources[id].length : undefined }))}
+            value={section} layoutId="logistics-section-tabs" onChange={onSectionChange} />
+        </nav>
       </div>
-      {error ? <div className="flex flex-wrap items-center gap-3 p-4">
-        <p role="alert" className="text-sm text-clay">{error}</p>
-        <button type="button" className="btn-secondary" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Retry</button>
-      </div> : loading ? <p role="status" className="p-4 text-sm text-muted">Loading logistics records…</p>
-        : !rows.length ? <div className="p-4"><EmptyState title={empty} /></div>
-          : <>
-            <div className="overflow-x-auto">
-              <table className="data-table min-w-[52rem]">
-                <thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead>
-                <tbody>{pagination.items.map((row) => <tr key={row.key}>
-                  {row.cells.map((item) => <td key={item.key}>{item.content}</td>)}
-                </tr>)}</tbody>
-              </table>
-            </div>
-            <Pagination label={`${title} pages`} {...pagination} />
-          </>}
+      {jobWork && admin && <details className="border-b border-line p-4 text-sm">
+        <summary className="cursor-pointer font-semibold text-forest">New job work dispatch</summary>
+        <form className="mt-3" onSubmit={async event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const values = new FormData(form);
+          const read = (name: string) => String(values.get(name) ?? "").trim();
+          const saved = await saveJob(() => createJobWorkDispatch({
+            id: crypto.randomUUID(), processor: read("processor"), material: read("material"), quantity: read("quantity"),
+            dispatchedOn: read("dispatchedOn"), courier: read("courier"), tracking: read("tracking"),
+          }));
+          if (saved) { form.reset(); setSearch(""); }
+        }}>
+          <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" disabled={saving || !jobs}>
+            <label>Processor<input className="input mt-1" name="processor" maxLength={160} required /></label>
+            <label>Material<input className="input mt-1" name="material" maxLength={200} required /></label>
+            <label>Quantity with unit<input className="input mt-1" name="quantity" maxLength={80} required /></label>
+            <label>Dispatched on<input className="input mt-1" type="date" name="dispatchedOn" required /></label>
+            <label>Courier<input className="input mt-1" name="courier" maxLength={160} /></label>
+            <label>Tracking number<input className="input mt-1" name="tracking" maxLength={160} /></label>
+            <button className="btn-primary">Save dispatch</button>
+          </fieldset>
+        </form>
+      </details>}
+      {saveError && <p role="alert" className="p-4 text-sm text-clay">{saveError}</p>}
+      {errors.length > 0 && <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
+        <p role="alert" className="text-sm text-clay">Could not load {errors.join(" or ")}.</p>
+        <button type="button" className="btn-secondary" onClick={() => {
+          setJobError(false);
+          setPurchaseError(false);
+          setSampleError(false);
+          setReturnError(false);
+          retry((value) => value + 1);
+        }}>Retry</button>
+      </div>}
+      {loading ? <p role="status" className="p-4 text-sm text-muted">Loading logistics records…</p>
+        : !visible.length ? <div className="p-4"><EmptyState
+          title={term || status !== "all" ? "No matching dispatch records" : "No " + title.toLowerCase() + " records yet"}
+          description={inbound ? "Approve a purchase order in Purchasing to start tracking it here." : undefined} /></div>
+        : <div role="region" aria-label={title + " table"} tabIndex={0} className="overflow-x-auto focus-visible:outline-emerald">
+          <table className="data-table min-w-[48rem]">
+            <thead><tr>
+              <th scope="col">Reference</th>
+              {combined && <th scope="col">Type</th>}
+              <th scope="col">{inbound ? "Supplier" : combined ? "Party" : jobWork ? "Processor" : "Recipient"}</th>
+              <th scope="col">Details</th>
+              {showDispatchDate && <th scope="col">Dispatched on</th>}
+              {showExpectedDate && <th scope="col">Expected delivery</th>}
+              {!proof && <><th scope="col">Courier or tracking</th><th scope="col">Status</th></>}
+              {proof && <th scope="col">Proof status</th>}
+              {(inbound || jobWork) && <th scope="col">Next step</th>}
+            </tr></thead>
+            <tbody>{pagination.items.map((record) => <tr key={record.source + ":" + record.id}>
+              <td><Link href={record.href} className="whitespace-nowrap font-semibold text-forest hover:underline">{record.number}</Link></td>
+              {combined && <td>{logisticsSections[record.source]}</td>}
+              <td>{record.party}</td>
+              <td>{record.detail || "—"}</td>
+              {showDispatchDate && <td>{dateText(record.dispatchedOn)}</td>}
+              {showExpectedDate && <td>{dateText(record.expectedOn)}</td>}
+              {!proof && <>
+                <td>{record.courier || record.tracking || "—"}
+                  {record.courier && record.tracking && <p className="text-xs text-muted">{record.tracking}</p>}</td>
+                <td>{record.order ? <PurchaseProgress order={record.order} /> : <span className={record.status === "Delivered" ? "chip bg-mint text-forest" : "chip bg-blue-50 text-blue-800"}>
+                  <span className="size-1.5 rounded-full bg-current opacity-70" />{record.status}
+                </span>}</td>
+              </>}
+              {proof && <td>{record.order?.receiptCount ? <Link className="btn-secondary" href={record.href}>View GRN photos ({record.order.receiptCount})</Link> : <span className="chip bg-amber-50 text-amber-800">No linked proof</span>}</td>}
+              {inbound && record.order && <td>
+                <Link className="btn-secondary whitespace-nowrap" href={record.status === "Delivered" ? warehouseLink(record.order.number) : record.href}>
+                  {record.status === "Delivered" ? "Warehouse stock" : admin ? shipmentAction(record.order) : "View shipment"}
+                </Link>
+              </td>}
+              {jobWork && <td>{record.status === "Delivered" ? "Received" : admin && <button className="btn-secondary" disabled={saving} onClick={() => void saveJob(() => receiveJobWorkDispatch(record.id))}>Mark received</button>}</td>}
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      {!loading && <Pagination label={title + " pages"} {...pagination}
+        summary={pagination.total > 0
+          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching records</>
+          : "0 matching records"} />}
     </section>
   </div>;
 }

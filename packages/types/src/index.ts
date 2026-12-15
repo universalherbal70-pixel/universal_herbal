@@ -312,6 +312,7 @@ export interface InventoryMovement {
 }
 
 export interface StockItem {
+  receivedOnHold?: number;
   productId: string;
   productName: string;
   sku: string;
@@ -363,6 +364,7 @@ export interface Order {
   total: number;
   city: string;
   channel: "web" | "mobile" | "phone" | "store";
+  courierPartner?: string;
   createdAt: ISODate;
   expectedAt: ISODate;
   ownerId: string;
@@ -997,7 +999,23 @@ export interface SavedInvoice extends Omit<InvoiceInput, "orderId" | "lines"> {
   lines?: (InvoiceLineInput & { productName: string })[];
 }
 
+export interface VendorSupply {
+  product: string;
+  pricePaise: number;
+  unit: string;
+}
+
+export type VendorDocumentKind = "SDS" | "TDS" | "COA";
+export interface VendorDocument {
+  id: string;
+  kind: VendorDocumentKind;
+  name: string;
+  createdAt: string;
+}
+
 export interface VendorInput {
+  supplies?: VendorSupply[];
+  removeDocumentIds?: string[];
   name: string;
   contactName?: string;
   email?: string;
@@ -1011,6 +1029,9 @@ export interface VendorInput {
 }
 
 export interface Vendor {
+  number?: number;
+  supplies?: VendorSupply[];
+  documents?: VendorDocument[];
   id: string;
   name: string;
   contactName: string | null;
@@ -1055,6 +1076,9 @@ export interface QualityRecordInput {
 }
 
 export interface QualityRecord extends QualityRecordInput {
+  purchaseItemId?: string | null;
+  arrival?: { warehouse: string; quantity: number; releasedAt: string | null; lot: { expiresOn: string | null; retestOn: string | null } | null } | null;
+  purchaseItem?: { order: { id: string; number: string; supplier: string } } | null;
   id: string;
   number: number;
   productName: string;
@@ -1084,7 +1108,29 @@ export interface BatchEntry extends BatchIdentity, BatchDetailsInput {
   retestDue: boolean;
 }
 
+export interface WarehouseArrival {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  warehouse: string;
+  quantity: number;
+  supplier: string;
+  order: string;
+  grn: string;
+  receivedOn: string;
+  batch: string | null;
+  expiresOn: string | null;
+  retestOn: string | null;
+  status: "Awaiting batch" | "Pending" | "Passed" | "Failed";
+  releasedAt: string | null;
+  inspectionNumber: number | null;
+}
+
 export interface BatchActivity extends BatchIdentity {
+  inspectionNumber?: number;
+  supplier?: string;
+  purchaseOrder?: string;
   id: string;
   productName: string;
   sku: string;
@@ -1152,9 +1198,22 @@ export interface PurchaseOrderDraft {
   items: { productId: string; quantity: number; unitCost: number; description?: string | null }[];
 }
 
+export interface PurchaseShipment {
+  grn: string;
+  arrangement: string | null;
+  carrier: string | null;
+  lr: string | null;
+  vehicle: string | null;
+  dispatchedAt: string | null;
+  transitAt: string | null;
+  tracking: string | null;
+}
+
 export interface PurchaseOrder extends Omit<PurchaseOrderDraft, "items" | "expectedOn" | "notes"> {
   id: string;
   approvedAt?: string | null;
+  shipment?: PurchaseShipment | null;
+  receiptCount?: number;
   number: string;
   expectedOn: string | null;
   notes: string | null;
@@ -1258,12 +1317,29 @@ export interface ProductReturn {
   attachments: { id: string; name: string; size: number; mimeType: string }[];
 }
 
+export interface JobWorkDispatchInput {
+  id: string;
+  processor: string;
+  material: string;
+  quantity: string;
+  dispatchedOn: string;
+  courier?: string;
+  tracking?: string;
+}
+
+export interface JobWorkDispatch extends Omit<JobWorkDispatchInput, "courier" | "tracking"> {
+  number: number;
+  courier: string | null;
+  tracking: string | null;
+  receivedAt: string | null;
+}
+
 export interface ProductReturnOptions {
   documents: { id: string; kind: ProductReturnKind; label: string }[];
   vendors: string[];
 }
 
-export const sampleTrialStatuses = ["Requested", "Awaiting dispatch", "Dispatched", "Testing in progress", "Trial complete"] as const;
+export const sampleTrialStatuses = ["Requested", "Awaiting approval", "Awaiting dispatch", "Dispatched", "Testing in progress", "Trial complete"] as const;
 export const sampleConversionStatuses = ["Pending", "Converted", "Rejected"] as const;
 
 export interface SampleRequestInput {
@@ -1296,15 +1372,15 @@ export const purchasingRecordKinds = ["requests", "rfq", "supplier-quotations"] 
 export type PurchasingRecordKind = (typeof purchasingRecordKinds)[number];
 
 export const purchasingStatuses = {
-  requests: ["Draft", "Submitted", "Pending Approval", "Approved", "Converted to RFQ / PO"],
-  rfq: ["Draft", "Issued", "Closed"],
+  requests: ["Pending Approval", "Approved", "Converted to RFQ / PO"],
+  rfq: ["Issued"],
   "supplier-quotations": ["Received", "Shortlisted", "Declined"],
 } as const;
 
 export function nextPurchaseRequestStatus(status: string, isAdmin: boolean) {
   switch (status) {
-    case "Draft": return "Submitted";
-    case "Submitted": return "Pending Approval";
+    case "Draft":
+    case "Submitted":
     case "Pending Approval": return isAdmin ? "Approved" : undefined;
     default: return undefined;
   }
@@ -1318,13 +1394,14 @@ export interface PurchasingRecordInput {
   reference?: string | null;
   dueOn?: string | null;
   amountCents?: number | null;
-  status: string;
+  status?: string;
   notes?: string | null;
 }
 
 export interface PurchasingRecord extends PurchasingRecordInput {
   id: string;
   number: number;
+  status: string;
   sourceNumber: number | null;
   createdBy: string;
   createdByName: string;
@@ -1354,4 +1431,26 @@ export interface AutomationRun {
   status: "completed" | "failed";
   detail: string;
   createdAt: ISODate;
+}
+
+export type TransporterAnswer = { question: string; value: string; files: string[] };
+export interface TransporterReceipt {
+  id: string;
+  submittedAt: string;
+  answers: TransporterAnswer[];
+  reference: string;
+  carrier: string;
+  supplier: string;
+  receivedDate: string;
+  vehicle: string;
+  reported: "Received" | "Not received" | "Needs review";
+  review: "Received" | "Not received" | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+export interface TransporterInbox {
+  sync: "Disconnected" | "Connecting" | "Connected" | "Failed";
+  lastSync: string | null;
+  receipts: TransporterReceipt[];
+  total: number;
 }

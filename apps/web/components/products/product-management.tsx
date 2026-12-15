@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { productCategories } from "@herbal/config";
 import { currency } from "@herbal/shared";
 import { chemicalProductForms, isChemicalCategory, legacyProductForms, type Product, type ProductForm } from "@herbal/types";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Modal } from "@/components/ui/modal";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { useCrm } from "@/lib/crm-store";
 import { archiveProductCategory, createProductCategory, renameProductCategory } from "@/lib/api";
 import { useProductCategorySettings } from "@/lib/use-product-category-settings";
@@ -66,11 +67,13 @@ const productColumns: Record<string, ProductColumn[]> = {
 interface Row {
   id: string;
   cells: ReactNode[];
+  name: string;
 }
 
-export function ProductManagement({ section, title }: { section: string; title: string }) {
+export function ProductManagement({ section, title, sectionTabs }: { section: string; title: string; sectionTabs?: ReactNode }) {
   const { state, user, hydrated, error, updateProduct } = useCrm();
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("default");
   const [editing, setEditing] = useState<Product>();
   const [adding, setAdding] = useState(false);
   const [categoryAction, setCategoryAction] = useState<{ id?: string; label: string; remove: boolean }>();
@@ -83,6 +86,7 @@ export function ProductManagement({ section, title }: { section: string; title: 
   const term = search.trim().toLowerCase();
   const products = state.products.filter((product) => product.status !== "archived");
   const isCategories = section === "categories";
+  const isDetails = section === "details";
   const isBrands = section === "brands-principals";
   const isPackaging = section === "packaging-units";
   const isPricing = section === "pricing";
@@ -101,7 +105,7 @@ export function ProductManagement({ section, title }: { section: string; title: 
   const canAdd = isAdmin || user?.role === "sales";
   const columns = productColumns[section] ?? [];
   const headers = isCategories ? ["Category", "Products", "Active", ...(isAdmin ? ["Actions"] : [])] : [
-    "Product", "SKU", ...columns.map(({ label }) => label), ...(isAdmin ? ["Actions"] : []),
+    "Product", ...(isDetails ? ["Details"] : ["SKU", ...columns.map(({ label }) => label)]), ...(isAdmin ? ["Actions"] : []),
   ];
 
   function openCategoryAction(id: string | undefined, label: string, remove: boolean) {
@@ -190,7 +194,7 @@ export function ProductManagement({ section, title }: { section: string; title: 
       if (setting?.archived) continue;
       const label = setting?.label ?? categoryLabel(id);
       if (!label.toLowerCase().includes(term)) continue;
-      rows.push({ id, cells: [
+      rows.push({ id, name: label, cells: [
         <Link key={id} href={`/products?category=${encodeURIComponent(id)}`} className="font-semibold capitalize text-forest hover:underline">{label}</Link>,
         metrics.total, metrics.active,
         ...(isAdmin ? [<div key="category-actions" className="flex gap-1">
@@ -206,9 +210,15 @@ export function ProductManagement({ section, title }: { section: string; title: 
       if (term && ![product.name, product.sku, product.brand, product.principal, product.inciName, product.chemicalName,
         product.casNumber, product.grade, product.lotNumber, product.packaging, product.form, product.unit, ...product.benefits]
         .some((value) => value?.toLowerCase().includes(term))) continue;
-      rows.push({ id: product.id, cells: [
-        <Link key={product.id} href={`/products?search=${encodeURIComponent(product.sku)}`} className="font-semibold text-forest hover:underline">{product.name}</Link>,
-        product.sku,
+      rows.push({ id: product.id, name: product.name, cells: [
+        <div key={product.id}>
+          <Link href={`/products?search=${encodeURIComponent(product.sku)}`} className="font-semibold text-forest hover:underline">{product.name}</Link>
+          {isDetails && <p className="text-xs text-muted">{product.sku}</p>}
+        </div>,
+        isDetails ? <div key="overview">
+          <p>{categorySettings.get(product.category)?.label ?? categoryLabel(product.category)}</p>
+          <p className="text-xs text-muted">{currency(product.price)} / {product.unit}</p>
+        </div> : product.sku,
         ...columns.map(({ render }) => render(product)),
         ...(isAdmin ? [isBrands || isPackaging || isPricing || isApplications || isSpecifications || isInci ? <div key="details-actions" className="flex gap-1">
           <button type="button" className="icon-btn size-8" title={`Edit ${editLabel}`}
@@ -221,12 +231,15 @@ export function ProductManagement({ section, title }: { section: string; title: 
             aria-label={`Delete ${deleteLabel} for ${product.name}`} onClick={() => openDetailsAction(product, true)}>
             <Trash2 aria-hidden="true" className="size-3.5" />
           </button>
-        </div> : <button key="edit" type="button" className="btn-secondary" onClick={() => setEditing(product)}>Edit</button>] : []),
+        </div> : <button key="edit" type="button" className="btn-secondary" aria-label={`Edit ${product.name}`} onClick={() => setEditing(product)}>Edit</button>] : []),
       ] });
     }
   }
 
-  const pagination = usePagination(rows, term);
+  if (sort !== "default") {
+    rows.sort((a, b) => sort === "ascending" ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name));
+  }
+  const pagination = usePagination(rows, JSON.stringify([term, sort]));
   return <div className="space-y-5">
     <PageHeader eyebrow="Catalogue" title={title} titleAs="h2"
       actions={isCategories ? isAdmin && <button type="button" className="btn-primary" onClick={() => openCategoryAction(undefined, "", false)}>
@@ -237,12 +250,19 @@ export function ProductManagement({ section, title }: { section: string; title: 
         <p role="alert" className="text-sm text-clay">{settingsError}</p>
         <button type="button" className="btn-secondary" onClick={retry}>Retry</button>
       </div>}
-      <div className="border-b border-line p-4">
-        <label className="relative block max-w-xs">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input className="input pl-9" aria-label={isCategories ? "Search categories" : "Search products"}
-            placeholder={isCategories ? "Search categories" : "Search products"} value={search} onChange={(event) => setSearch(event.target.value)} />
-        </label>
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters search={search} onSearch={setSearch}
+          label={isCategories ? "Search categories" : "Search products"}
+          placeholder={isCategories ? "Search categories" : "Search products or SKU"}>
+          <select aria-label={isCategories ? "Sort categories" : "Sort products"} className="select w-auto py-2 text-[11.5px]"
+            value={sort} onChange={(event) => setSort(event.target.value)}>
+            <option value="default">Default order</option>
+            <option value="ascending">Name A to Z</option>
+            <option value="descending">Name Z to A</option>
+          </select>
+          {search && <button type="button" className="btn-secondary" onClick={() => setSearch("")}>Clear search</button>}
+        </SearchFilters>
+        {sectionTabs}
       </div>
       {!hydrated ? <p role="status" className="p-4 text-sm text-muted">Loading catalogue...</p>
         : error && !products.length ? <p role="alert" className="p-4 text-sm text-clay">{error}</p>
@@ -257,11 +277,11 @@ export function ProductManagement({ section, title }: { section: string; title: 
             </table>
           </div>
         </>}
+      {hydrated && pagination.total > 0 && (
+        <Pagination label={`${title} pages`} {...pagination}
+          summary={<>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} {isCategories ? "categories" : "products"}</>} />
+      )}
     </section>
-    {hydrated && pagination.total > 0 && (
-      <Pagination label={`${title} pages`} {...pagination}
-        summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} ${isCategories ? "categories" : "products"}`} />
-    )}
     {canAdd && adding && <AddProductModal open onClose={() => setAdding(false)} onCreated={() => setSearch("")} />}
     {isAdmin && editing && <AddProductModal open product={editing} onClose={() => setEditing(undefined)} />}
     {isAdmin && detailsAction && <Modal open size="sm"

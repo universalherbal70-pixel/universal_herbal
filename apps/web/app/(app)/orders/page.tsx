@@ -4,41 +4,39 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowUpRight,
-  CalendarDays,
   Download,
   FlaskConical,
   IndianRupee,
   Plus,
-  Search,
   Truck,
   Wallet,
 } from "lucide-react";
-import type { OrderStatus } from "@herbal/types";
-import { currency, formatDate } from "@herbal/shared";
+import type { Order } from "@herbal/types";
+import { currency, formatDate, orderStatusLabels } from "@herbal/shared";
 import { orderStatuses } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import type { OrderDraft } from "@/lib/crm-store-types";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewOrderModal } from "@/components/orders/new-order-modal";
 import { AdminOrderActions } from "@/components/orders/admin-order-actions";
+import { CourierDrawer } from "@/components/orders/courier-drawer";
 import { useToast } from "@/components/ui/toast";
 import { downloadCsv } from "@/lib/utils";
-import { latestOrders, orderCatalogue, orderCatalogues, orderChemicalIdentifiers } from "@/lib/orders";
+import {
+  latestOrders, orderCatalogue, orderCatalogues, orderChemicalIdentifiers, orderIsAwaitingDispatch, orderMatchesTab,
+  salesOrdersHref, type SalesOrderTab,
+} from "@/lib/orders";
 
-const statusLabels: Record<OrderStatus, string> = {
-  pending: "Pending",
-  confirmed: "Confirmed",
-  packed: "Packed",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
+const salesOrderTabs: { id: SalesOrderTab; label: string }[] = [
+  { id: "all", label: "All" },
+  ...orderStatuses.map((id) => ({ id, label: orderStatusLabels[id] })),
+];
 
 function OrdersPageContent() {
   const { state, user, hydrated, orderDraft, setOrderDraft } = useCrm();
@@ -49,12 +47,17 @@ function OrdersPageContent() {
   const limitParam = Number(searchParams.get("limit"));
   const overviewLimit =
     Number.isFinite(limitParam) && limitParam > 0 ? Math.min(Math.floor(limitParam), 100) : null;
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<"all" | OrderStatus>("all");
+  const requestedTab = searchParams.get("tab");
+  const status = requestedTab === "dispatch" ? "packed" : salesOrderTabs.find(({ id }) => id === requestedTab)?.id ?? "all";
+  const [searchFilter, setSearchFilter] = useState({ tab: status, value: "" });
+  const search = searchFilter.tab === status ? searchFilter.value : "";
+  const setSearch = (value: string) => setSearchFilter({ tab: status, value });
   const [payment, setPayment] = useState("all");
   const [catalogue, setCatalogue] = useState("all");
   const products = useMemo(() => new Map(state.products.map((product) => [product.id, product])), [state.products]);
   const [draft, setDraft] = useState<{ customerId?: string; saved?: OrderDraft } | null>(null);
+  const [courierOrderId, setCourierOrderId] = useState("");
+  const courierOrder = state.orders.find((order) => order.id === courierOrderId && order.status === "packed");
   const openOrder = () => setDraft(orderDraft ? { saved: orderDraft } : {});
 
   useEffect(() => {
@@ -69,8 +72,13 @@ function OrdersPageContent() {
       params.delete("new");
       params.delete("customerId");
       params.delete("resume");
+      params.delete("search");
       const query = params.toString();
       router.replace(query ? `/orders?${query}` : "/orders");
+    } else if (searchParams.has("search")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("search");
+      window.history.replaceState(null, "", params.size ? `/orders?${params}` : "/orders");
     }
   }, [orderDraft, router, searchParams]);
 
@@ -87,7 +95,7 @@ function OrdersPageContent() {
         if (catalogue !== "all" && catalogue !== order.catalogue) return false;
         const matchesSearch =
           !term ||
-          `${order.number} ${order.customerName} ${order.city} ${order.items
+          `${order.number} ${order.customerName} ${order.city} ${order.courierPartner ?? ""} ${order.items
             .map((item) => {
               const product = products.get(item.productId);
               return [item.name, item.sku, product?.chemicalName, orderChemicalIdentifiers(product)].filter(Boolean).join(" ");
@@ -95,7 +103,7 @@ function OrdersPageContent() {
             .join(" ")}`
             .toLowerCase()
             .includes(term);
-        const matchesStatus = status === "all" || order.status === status;
+        const matchesStatus = orderMatchesTab(order, status);
         const matchesPayment = payment === "all" || order.paymentStatus === payment;
         return matchesSearch && matchesStatus && matchesPayment;
       })
@@ -121,11 +129,23 @@ function OrdersPageContent() {
     };
   }, [baseOrders]);
 
-  const inTransitOrders = baseOrders.filter((order) => ["packed", "shipped"].includes(order.status));
-  const firstInTransit = inTransitOrders[0];
-  const codOverdue = baseOrders.filter(
-    (order) => order.paymentMethod === "cod" && order.paymentStatus === "overdue",
-  ).length;
+  function openDispatched() {
+    setSearchFilter({ tab: "shipped", value: "" });
+    window.history.pushState(null, "", salesOrdersHref("shipped"));
+  }
+
+  function orderActions(order: Order, compact = false) {
+    return <AdminOrderActions order={order} compact={compact}
+      onAssignCourier={() => setCourierOrderId(order.id)} onDispatched={openDispatched} />;
+  }
+
+  function orderStatus(order: Order) {
+    return <>
+      {orderIsAwaitingDispatch(order) ? <span className="chip bg-gold-soft text-amber-900">Ready for dispatch</span>
+        : <StatusBadge kind="order" value={order.status} />}
+      {order.courierPartner && <span className="text-xs text-muted">{order.courierPartner}</span>}
+    </>;
+  }
 
   const exportCsv = () => {
     const header = ["Order", "Customer", "Status", "Payment", "Method", "Items", "Total", "Created"];
@@ -177,7 +197,7 @@ function OrdersPageContent() {
           { label: "Total orders", value: String(stats.total), hint: "All catalogue types", icon: FlaskConical, color: "bg-mint text-forest" },
           { label: "Order value", value: currency(stats.revenue, true), hint: "Excluding cancellations", icon: IndianRupee, color: "bg-sky/15 text-sky" },
           { label: "Awaiting payment", value: currency(stats.awaitingValue, true), hint: `${stats.awaiting} orders to collect`, icon: Wallet, color: "bg-clay/10 text-clay" },
-          { label: "In transit", value: String(stats.inTransit), hint: "Packed or shipped", icon: Truck, color: "bg-gold-soft text-forest" },
+          { label: "In transit", value: String(stats.inTransit), hint: "Packed or dispatched", icon: Truck, color: "bg-gold-soft text-forest" },
         ].map(({ label, value, hint, icon: Icon, color }) => (
           <div key={label} className="card min-w-0 p-4 sm:p-5">
             <dt className="flex items-center justify-between gap-2">
@@ -192,30 +212,12 @@ function OrdersPageContent() {
 
       <section className="card overflow-hidden" aria-label="Sales order list">
         <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
-          <Tabs
-            items={[
-              { id: "all", label: "All", count: baseOrders.length },
-              ...orderStatuses.map((item) => ({
-                id: item,
-                label: statusLabels[item],
-                count: baseOrders.filter((order) => order.status === item).length,
-              })),
-            ]}
-            value={status}
-            onChange={(value) => setStatus(value as typeof status)}
-            layoutId="orders-status-tabs"
-            className="max-w-full"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-[248px]">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search order, customer or product…"
-                className="input pl-9 text-[12px]"
-              />
-            </div>
+          <SearchFilters
+            search={search}
+            onSearch={setSearch}
+            label="Search sales orders"
+            placeholder="Search order, customer, product or courier…"
+          >
             <select aria-label="Order catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All catalogue types</option>
               {Object.entries(orderCatalogues).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -233,25 +235,33 @@ function OrdersPageContent() {
               <option value="overdue">Overdue</option>
               <option value="refunded">Refunded</option>
             </select>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between px-4 py-2.5 text-[10.5px] text-muted">
-          <span>
-            {orders.length > 0 ? `Showing ${pagination.start}?${pagination.end} of ${orders.length} matching orders` : "0 matching orders"}
-          </span>
-          <span className="hidden items-center gap-1 sm:flex">
-            <CalendarDays className="size-3" /> Newest first
-          </span>
+          </SearchFilters>
+          <Tabs
+            items={salesOrderTabs.map((tab) => ({
+              ...tab, count: baseOrders.filter((order) => orderMatchesTab(order, tab.id)).length,
+            }))}
+            value={status}
+            onChange={(value) => {
+              if (value === status) return;
+              const params = new URLSearchParams(searchParams.toString());
+              if (value === "all") params.delete("tab");
+              else params.set("tab", value);
+              params.delete("search");
+              setSearch("");
+              window.history.pushState(null, "", params.size ? `/orders?${params}` : "/orders");
+            }}
+            layoutId="orders-status-tabs"
+            className="max-w-full"
+          />
         </div>
 
         {!hydrated ? (
-          <p role="status" className="p-4 text-sm text-muted">Loading orders?</p>
+          <p role="status" className="p-4 text-sm text-muted">Loading orders...</p>
         ) : orders.length === 0 ? (
           <div className="p-4">
             <EmptyState
               title="No orders in this view"
-              description="Try another status or search — or place a fresh order."
+              description="Try another status or search, or place a fresh order."
               action={
                 <button type="button" onClick={openOrder} className="btn-primary">
                   <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New Sales Order"}
@@ -262,7 +272,7 @@ function OrdersPageContent() {
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
-              <table className={isAdmin ? "data-table min-w-[900px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3" : "data-table min-w-[900px]"}>
+              <table className={isAdmin ? "data-table min-w-[800px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3" : "data-table min-w-[800px]"}>
                 <thead>
                   <tr>
                     <th>Order</th>
@@ -270,11 +280,9 @@ function OrdersPageContent() {
                     <th>Order items</th>
                     <th>Status</th>
                     <th>Payment</th>
-                    <th>Channel</th>
                     <th>Expected</th>
                     <th className="text-right">Total</th>
                     {isAdmin ? <th>Actions</th> : null}
-                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -302,21 +310,13 @@ function OrdersPageContent() {
                         </p>
                         {order.items[0] && <p className="mt-0.5 max-w-52 truncate text-[10px] text-muted">{orderChemicalIdentifiers(products.get(order.items[0].productId)) || order.items[0].sku}</p>}
                       </td>
-                      <td>
-                        <StatusBadge kind="order" value={order.status} />
-                      </td>
+                      <td><div className="flex flex-col items-start gap-1">{orderStatus(order)}</div></td>
                       <td>
                         <StatusBadge kind="payment" value={order.paymentStatus} />
                       </td>
-                      <td className="text-[11px] capitalize">{order.channel}</td>
                       <td className="text-[11px] text-muted">{formatDate(order.expectedAt)}</td>
                       <td className="text-right font-bold text-ink tabular">{currency(order.total)}</td>
-                      {isAdmin ? <td className="w-px"><AdminOrderActions order={order} compact /></td> : null}
-                      <td>
-                        <Link href={`/orders/${order.id}`} className="icon-btn size-7" aria-label={`Open ${order.number}`}>
-                          <ArrowUpRight className="size-3.5" />
-                        </Link>
-                      </td>
+                      {isAdmin ? <td className="w-px">{orderActions(order, true)}</td> : null}
                     </tr>
                   ))}
                 </tbody>
@@ -345,59 +345,25 @@ function OrdersPageContent() {
                   {order.items[0] && <p className="mt-2 truncate text-xs text-ink-soft">{order.items[0].name}{order.items.length > 1 && ` +${order.items.length - 1}`}</p>}
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     <span className="chip bg-paper-deep text-ink-soft ring-line">{orderCatalogues[order.catalogue]}</span>
-                    <StatusBadge kind="order" value={order.status} />
+                    {orderStatus(order)}
                     <StatusBadge kind="payment" value={order.paymentStatus} />
                     <span className="ml-auto text-[9.5px] text-muted">{formatDate(order.createdAt)}</span>
                   </div>
                   </Link>
-                  {isAdmin ? <div className="mt-3 border-t border-line/70 pt-3"><AdminOrderActions order={order} /></div> : null}
+                  {isAdmin ? <div className="mt-3 border-t border-line/70 pt-3">{orderActions(order)}</div> : null}
                 </div>
               ))}
             </div>
-            <Pagination label="Order pages" {...pagination} />
           </>
         )}
+        {hydrated && <Pagination
+          label="Order pages"
+          {...pagination}
+          summary={pagination.total > 0
+            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching orders</>
+            : "0 matching orders"}
+        />}
       </section>
-
-      <div className="grid gap-3.5 md:grid-cols-2">
-        <div className="card flex items-start gap-3 p-4">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft/60 text-amber-700">
-            <Truck className="size-4" />
-          </span>
-          <div>
-            <p className="text-[12.5px] font-bold text-ink">
-              {stats.inTransit > 0
-                ? `${stats.inTransit} ${stats.inTransit === 1 ? "parcel is" : "parcels are"} in transit`
-                : "No parcels in transit"}
-            </p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-              {firstInTransit
-                ? `${firstInTransit.number} for ${firstInTransit.customerName} is ${firstInTransit.status}. Review dispatch before the next pickup.`
-                : "Packed and shipped orders will appear here as the workspace updates."}
-            </p>
-          </div>
-        </div>
-        <div className="card flex items-start gap-3 p-4">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-rose/10 text-rose">
-            <Wallet className="size-4" />
-          </span>
-          <div>
-            <p className="text-[12.5px] font-bold text-ink">
-              {stats.awaiting > 0
-                ? `${stats.awaiting} payments still open`
-                : "No payments are still open"}
-            </p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-              {stats.awaiting > 0
-                ? `${currency(stats.awaitingValue)} is awaiting collection. ${codOverdue > 0 ? `${codOverdue} COD ${codOverdue === 1 ? "order has" : "orders have"} crossed the due date.` : "No COD orders are past due."}`
-                : "Outstanding payment balances will appear here when orders are recorded."}
-            </p>
-            <Link href="/finance/order-payments" className="mt-2 inline-block text-[11px] font-bold text-forest hover:underline">
-              Open payments →
-            </Link>
-          </div>
-        </div>
-      </div>
 
       {draft ? (
         <NewOrderModal
@@ -409,8 +375,11 @@ function OrdersPageContent() {
             router.push("/products?orderDraft=1");
           }}
           onClose={() => { setDraft(null); setOrderDraft(null); }}
+          onCreated={(order) => { if (isAdmin && order.status === "packed") setCourierOrderId(order.id); }}
         />
       ) : null}
+      {isAdmin && courierOrder && <CourierDrawer key={courierOrder.id} order={courierOrder}
+        onClose={() => setCourierOrderId("")} onAssigned={openDispatched} />}
     </div>
   );
 }

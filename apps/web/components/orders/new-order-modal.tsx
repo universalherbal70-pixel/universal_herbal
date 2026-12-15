@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { ArrowRight, Check, Loader2, Minus, Package, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
-import type { OrderStatus, PaymentMethod } from "@herbal/types";
+import type { Order, OrderStatus, PaymentMethod } from "@herbal/types";
 import { currency } from "@herbal/shared";
 import { orderSchema } from "@herbal/validations";
 import { quoteOrder } from "@/lib/api";
@@ -16,6 +16,7 @@ import type { OrderDraft } from "@/lib/crm-store-types";
 interface NewOrderModalProps {
   open: boolean;
   onClose: () => void;
+  onCreated?: (order: Order) => void;
   initialCustomerId?: string;
   initialDraft?: OrderDraft;
   onBrowseProducts: (draft: OrderDraft) => void;
@@ -40,7 +41,7 @@ const statuses: Array<{ id: OrderStatus; label: string }> = [
   { id: "packed", label: "Packed" },
 ];
 
-export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, onBrowseProducts }: NewOrderModalProps) {
+export function NewOrderModal({ open, onClose, onCreated, initialCustomerId, initialDraft, onBrowseProducts }: NewOrderModalProps) {
   const { state, hydrated, addOrder } = useCrm();
   const { toast } = useToast();
   const customerSearchId = useId();
@@ -138,6 +139,7 @@ export function NewOrderModal({ open, onClose, initialCustomerId, initialDraft, 
         description: `${order.customerName} · ${currency(order.total)}`,
       });
       onClose();
+      onCreated?.(order);
     } catch (caught) {
       setErrors({ form: caught instanceof Error ? caught.message : "Could not place the order." });
     } finally {

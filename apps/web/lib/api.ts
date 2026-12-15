@@ -4,6 +4,9 @@ import type {
   AutomationRun,
   AutomationWorkflow,
   AutomationWorkflowInput,
+  TransporterInbox,
+  WarehouseArrival,
+  TransporterReceipt,
   BusinessAccount,
   BusinessAccountInput,
   CategorySales,
@@ -35,6 +38,8 @@ import type {
   SavedInvoice,
   SampleRequest,
   SampleRequestInput,
+  JobWorkDispatch,
+  JobWorkDispatchInput,
   Vendor,
   SupplierDirectoryEntry,
   VendorInput,
@@ -320,7 +325,7 @@ export const quoteOrder = (input: Pick<AddOrderInput, "items" | "discount">) =>
   send<Pick<Order, "subtotal" | "tax" | "shipping" | "discount" | "total">>("POST", "orders/quote", input);
 export const createOrder = (input: AddOrderInput) =>
   send<Order>("POST", "orders", { ...input, channel: "web" });
-export type OrderChanges = Partial<Pick<Order, "status" | "paymentMethod" | "discount" | "expectedAt" | "note">>;
+export type OrderChanges = Partial<Pick<Order, "status" | "paymentMethod" | "discount" | "expectedAt" | "note" | "courierPartner">>;
 
 export const updateOrder = (id: string, patch: OrderChanges) =>
   send<Order>("PATCH", `orders/${encodeURIComponent(id)}`, patch);
@@ -344,8 +349,9 @@ export const approveFinancePurchaseOrder = (id: string) =>
 export const revokeFinancePurchaseApproval = (id: string) =>
   send<{ id: string; approvedAt: null }>("DELETE", `finance/purchase-orders/${encodeURIComponent(id)}/approve`);
 
-export const recordFinanceReceipt = (id: string, lines: { itemId: string; quantity: number }[]) =>
-  send<{ id: string }>("POST", `finance/purchase-orders/${encodeURIComponent(id)}/receipt`, { lines });
+export const shipmentPath = (id: string) => `finance/purchase-orders/${encodeURIComponent(id)}/shipment`;
+export const updateShipment = (id: string, action: "assign" | "dispatch" | "transit" | "track", body: FormData) =>
+  request<{ orderId: string }>(`${shipmentPath(id)}/${action}`, { method: "POST", body });
 
 const goodsReceiptPath = (orderId: string) => `finance/purchase-orders/${encodeURIComponent(orderId)}/goods-receipts`;
 
@@ -388,6 +394,15 @@ export const listVendors = (signal?: AbortSignal) =>
   request<Vendor[]>("inventory/vendors", { method: "GET", signal });
 export const listSupplierDirectory = (signal?: AbortSignal) =>
   request<SupplierDirectoryEntry[]>("inventory/supplier-directory", { signal });
+
+export function saveSupplierProfile(input: VendorInput, uploads: { kind: string; file: File }[], id?: string) {
+  const form = new FormData();
+  form.set("profile", JSON.stringify(input));
+  form.set("kinds", JSON.stringify(uploads.map(item => item.kind)));
+  if (id) form.set("vendorId", id);
+  for (const { file } of uploads) form.append("documents", file);
+  return request<Vendor>("inventory/supplier-profile", { method: "POST", body: form });
+}
 
 export const createVendor = (input: VendorInput) =>
   send<Vendor>("POST", "inventory/vendors", input);
@@ -500,9 +515,11 @@ export const renameWarehouseEntry = (scope: WarehouseDirectoryEntry["scope"], na
   send<WarehouseDirectoryEntry>("PATCH", warehouseEntryPath(scope, name), { label });
 export const archiveWarehouseEntry = (scope: WarehouseDirectoryEntry["scope"], name: string) =>
   send<WarehouseDirectoryEntry>("DELETE", warehouseEntryPath(scope, name));
-export const listStockMovements = (page: number, type?: InventoryMovement["type"], signal?: AbortSignal) => {
+export const listStockMovements = (page: number, type?: InventoryMovement["type"], signal?: AbortSignal, filters?: { search: string; warehouse: string }) => {
   const query = new URLSearchParams({ page: String(page) });
   if (type) query.set("type", type);
+  if (filters?.search) query.set("search", filters.search);
+  if (filters?.warehouse) query.set("warehouse", filters.warehouse);
   return request<Paginated<InventoryMovement>>(`inventory/movements?${query}`, { method: "GET", signal });
 };
 export const editStockMovement = (id: string, reference: string) =>
@@ -913,8 +930,23 @@ export const deleteProductReturn = (id: string) =>
 export const productReturnAttachmentUrl = (id: string, attachmentId: string) =>
   `/api/crm/inventory/returns/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
 
+export const listJobWorkDispatches = (signal?: AbortSignal) =>
+  request<JobWorkDispatch[]>("logistics/job-work", { method: "GET", signal });
+
+export const createJobWorkDispatch = (input: JobWorkDispatchInput) =>
+  send<JobWorkDispatch>("POST", "logistics/job-work", input);
+
+export const receiveJobWorkDispatch = (id: string) =>
+  send<JobWorkDispatch>("PATCH", `logistics/job-work/${encodeURIComponent(id)}/received`, {});
+
 export const listSampleRequests = (signal?: AbortSignal) =>
   request<SampleRequest[]>("samples", { method: "GET", signal });
+
+export const getSampleRequest = (id: string, signal?: AbortSignal) =>
+  request<SampleRequest>(`samples/${encodeURIComponent(id)}`, { method: "GET", signal });
+
+export const updateSampleProgress = (id: string, input: Pick<Partial<SampleRequestInput>, "trialStatus" | "conversionStatus">) =>
+  send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}/progress`, input);
 
 export const listSampleAssignees = (signal?: AbortSignal) =>
   request<{ id: string; name: string }[]>("samples/assignees", { method: "GET", signal });
@@ -922,7 +954,7 @@ export const listSampleAssignees = (signal?: AbortSignal) =>
 export const createSampleRequest = (input: SampleRequestInput & { requestId: string }) =>
   send<SampleRequest>("POST", "samples", input);
 
-export const updateSampleRequest = (id: string, input: SampleRequestInput) =>
+export const updateSampleRequest = (id: string, input: Omit<SampleRequestInput, "trialStatus" | "conversionStatus" | "dispatchedOn"> & { dispatchedOn?: string | null }) =>
   send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}`, input);
 
 export const deleteSampleRequest = (id: string) =>
@@ -963,3 +995,16 @@ export const saveAutomationWorkflow = (input: AutomationWorkflowInput, id?: stri
     : send<AutomationWorkflow>("POST", "automation/workflows", input);
 
 export const listAutomationRuns = () => get<AutomationRun[]>("automation/runs");
+
+export const listTransporterReceipts = (page: number, receipt: string, signal?: AbortSignal) =>
+  request<TransporterInbox>(`transporter-receipts?${new URLSearchParams({ page: String(page), receipt })}`, { signal, cache: "no-store" });
+export const reviewTransporterReceipt = (id: string, review: "Received" | "Not received") =>
+  send<TransporterReceipt>("PATCH", `transporter-receipts/${encodeURIComponent(id)}`, { review });
+
+export const connectTransporterForm = (deployment: string, key: string) =>
+  send<{ connected: boolean }>("POST", "transporter-receipts/connect", { deployment, key });
+
+export const listWarehouseArrivals = (signal?: AbortSignal) =>
+  request<WarehouseArrival[]>("inventory/batches/arrivals", { signal, cache: "no-store" });
+export const assignArrivalBatch = (id: string, data: { quantity: number; batchNumber: string; expiresOn: string | null; retestOn: string | null }) =>
+  send<{ inspectionNumber: number }>("POST", "inventory/batches/arrivals/" + encodeURIComponent(id), data);

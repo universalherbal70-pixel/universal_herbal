@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, type BatchLot } from "@prisma/client";
 import { Transform } from "class-transformer";
-import { IsISO8601, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { IsInt, Min, IsISO8601, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 import type { BatchActivity, BatchEntry, BatchIdentity, BatchOverview, SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
@@ -49,6 +49,17 @@ class CreateBatchDto extends BatchDetailsDto implements BatchIdentityDto {
   batchNumber!: string;
 }
 
+class ArrivalBatchDto extends BatchDetailsDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(120)
+  batchNumber!: string;
+
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+}
+
 function admin(user: SessionUser) {
   if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
 }
@@ -69,9 +80,72 @@ const businessDate = new Intl.DateTimeFormat("en-CA", {
 export class BatchLotsController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Get("arrivals")
+  async arrivals() {
+    const rows = await this.prisma.warehouseArrival.findMany({
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      include: {
+        item: { include: { order: { select: { number: true, supplier: true, shipment: { select: { grn: true } } } } } },
+        lot: true, inspection: { select: { status: true, number: true } },
+      },
+    });
+    return rows.map(({ item, lot, inspection, id, quantity, warehouse, receivedOn, releasedAt }) => ({
+      id, productId: item.productId, productName: item.name, sku: item.sku, warehouse, quantity, receivedOn,
+      supplier: item.order.supplier, order: item.order.number, grn: item.order.shipment?.grn ?? item.order.number,
+      batch: lot?.batchNumber ?? null, expiresOn: lot?.expiresOn ?? null, retestOn: lot?.retestOn ?? null,
+      status: lot && inspection ? inspection.status : "Awaiting batch",
+      inspectionNumber: lot ? inspection?.number : null, releasedAt,
+    }));
+  }
+
+  @Post("arrivals/:id")
+  async assign(@Param("id") id: string, @Body() input: ArrivalBatchDto, @CurrentUser() user: SessionUser) {
+    admin(user);
+    return this.prisma.$transaction(async tx => {
+      const row = await tx.warehouseArrival.findUnique({ where: { id },
+        include: { inspection: true, item: { include: { order: { select: { number: true, shipment: { select: { grn: true } } } } } } },
+      });
+      if (!row || row.lotId || row.releasedAt || row.quantity < input.quantity || !Number.isInteger(input.quantity) || input.quantity < 1) {
+        throw new ConflictException("Check the outstanding warehouse quantity and refresh before assigning a batch.");
+      }
+      const { item } = row;
+      const batchNumber = input.batchNumber.trim();
+      const identity = { productId: item.productId, batchNumber };
+      const existing = await tx.batchLot.findUnique({ where: { productId_batchNumber: identity } });
+      if (existing?.archivedAt) throw new ConflictException("Restore this archived batch before assigning goods.");
+      if ((existing?.expiresOn && input.expiresOn && existing.expiresOn !== input.expiresOn) ||
+          (existing?.retestOn && input.retestOn && existing.retestOn !== input.retestOn)) {
+        throw new ConflictException("These dates differ from the registered batch. Check the supplier document.");
+      }
+      const expiresOn = existing?.expiresOn || input.expiresOn || null;
+      const retestOn = existing?.retestOn || input.retestOn || null;
+      if (!expiresOn && !retestOn) throw new BadRequestException("Enter the supplier expiry or retest date.");
+      const lot = await tx.batchLot.upsert({ where: { productId_batchNumber: identity },
+        update: { expiresOn, retestOn },
+        create: { ...identity, productName: item.name, sku: item.sku, expiresOn, retestOn },
+      });
+      if (row.inspection?.batch && row.inspection.batch !== batchNumber) throw new ConflictException("Check the existing inspection.");
+      const reference = item.order.shipment?.grn ?? item.order.number;
+      const inspection = row.inspectionId
+        ? await tx.qualityRecord.update({ where: { id: row.inspectionId }, data: { batch: batchNumber } })
+        : await tx.qualityRecord.create({ data: {
+            purchaseItemId: item.id, productId: item.productId, productName: item.name, sku: item.sku, kind: "inspection",
+            subject: "Incoming goods " + reference, reference, status: "Pending", batch: batchNumber,
+            checkedOn: row.receivedOn || businessDate.format(new Date()), recordedBy: user.name,
+          } });
+      const claimed = await tx.warehouseArrival.updateMany({ where: { id, lotId: null, quantity: row.quantity },
+        data: { quantity: input.quantity, lotId: lot.id, inspectionId: inspection.id } });
+      if (!claimed.count) throw new ConflictException("This receipt was already allocated.");
+      if (input.quantity < row.quantity) await tx.warehouseArrival.create({ data: {
+        itemId: item.id, warehouse: row.warehouse, receiptId: row.receiptId, receivedOn: row.receivedOn, quantity: row.quantity - input.quantity,
+      } });
+      return { id, inspectionNumber: inspection.number };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   @Get()
   async overview(): Promise<BatchOverview> {
-    const [registry, products, samples, returns] = await Promise.all([
+    const [registry, products, samples, returns, inspections] = await Promise.all([
       this.prisma.batchLot.findMany(),
       this.prisma.product.findMany({ where: { status: { not: "archived" }, lotNumber: { not: null } },
         select: { id: true, name: true, sku: true, lotNumber: true, warehouse: true } }),
@@ -80,6 +154,11 @@ export class BatchLotsController {
       this.prisma.productReturnLine.findMany({
         select: { id: true, productId: true, productName: true, sku: true, batch: true,
           productReturn: { select: { number: true, kind: true, returnedOn: true, stockStatus: true } } },
+      }),
+      this.prisma.qualityRecord.findMany({
+        where: { kind: "inspection", batch: { not: null } },
+        select: { id: true, number: true, productId: true, productName: true, sku: true, batch: true,
+          reference: true, checkedOn: true, status: true, arrival: { select: { warehouse: true } }, purchaseItem: { select: { order: { select: { supplier: true, number: true } } } } },
       }),
     ]);
     const now = businessDate.format(new Date());
@@ -128,6 +207,12 @@ export class BatchLotsController {
       batchNumber: item.batchNumber?.trim() ?? "", source: "Sample request", reference: `SMP-${String(item.number).padStart(4, "0")}`,
       occurredOn: item.requestedOn, status: item.trialStatus,
     });
+    for (const item of inspections) add({
+      id: "qc-" + item.id, productId: item.productId, productName: item.productName, sku: item.sku,
+      batchNumber: item.batch?.trim() ?? "", source: "QC inspection", reference: item.reference || "QC-" + item.number,
+      occurredOn: item.checkedOn, status: item.status, supplier: item.purchaseItem?.order.supplier,
+      purchaseOrder: item.purchaseItem?.order.number, inspectionNumber: item.number,
+    }, item.arrival?.warehouse);
     for (const item of returns) add({
       id: `return-${item.id}`, productId: item.productId, productName: item.productName, sku: item.sku,
       batchNumber: item.batch.trim(), source: item.productReturn.kind === "supplier" ? "Supplier return" : "Customer return",
@@ -184,6 +269,9 @@ export class BatchLotsController {
     const identity = { productId: dto.productId, batchNumber: dto.batchNumber.trim() };
     const where = { productId_batchNumber: identity };
     const existing = await this.prisma.batchLot.findUnique({ where });
+    if (existing && await this.prisma.warehouseArrival.count({ where: { lotId: existing.id } })) {
+      throw new ConflictException("A batch linked to warehouse receipts must remain in the register.");
+    }
     const observed = existing ?? await this.observed(identity);
     if (!observed) throw new NotFoundException("Batch not found.");
     const { productName, sku } = observed;
@@ -193,12 +281,14 @@ export class BatchLotsController {
   }
 
   private async observed({ productId, batchNumber }: BatchIdentity): Promise<Pick<BatchLot, "productName" | "sku"> | null> {
-    const [product, samples, returns] = await Promise.all([
+    const [product, samples, returns, inspection] = await Promise.all([
       this.prisma.product.findFirst({ where: { id: productId, status: { not: "archived" } }, select: { name: true, sku: true, lotNumber: true } }),
       this.prisma.sampleRequest.findMany({ where: { productId, batchNumber: { not: null } },
         select: { productName: true, productSku: true, batchNumber: true }, orderBy: { number: "desc" } }),
       this.prisma.productReturnLine.findMany({ where: { productId }, select: { productName: true, sku: true, batch: true } }),
+      this.prisma.qualityRecord.findFirst({ where: { productId, batch: batchNumber, kind: "inspection" }, select: { productName: true, sku: true } }),
     ]);
+    if (inspection) return inspection;
     if (product?.lotNumber?.trim() === batchNumber) return { productName: product.name, sku: product.sku };
     const sample = samples.find((item) => item.batchNumber?.trim() === batchNumber);
     if (sample) return { productName: sample.productName, sku: sample.productSku };

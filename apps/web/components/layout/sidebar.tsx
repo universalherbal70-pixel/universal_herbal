@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, BarChart3, CalendarDays, ChevronDown, Cog, FlaskConical, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, TrendingUp, Truck, Wallet, Warehouse, X } from "lucide-react";
-import { automationNavigation, batchExpiryNavigation, brand, financeNavigation, inventoryNavigation, logisticsNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, qualityControlNavigation, sampleNavigation, suppliersNavigation, supportNavigation, warehouseNavigation } from "@herbal/config";
+import { Activity, BarChart3, ChevronDown, Cog, FlaskConical, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, Store, TrendingUp, Truck, Wallet, Warehouse, X } from "lucide-react";
+import { automationNavigation, brand, type NavSection, financeNavigation, inventoryNavigation, logisticsNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, qualityControlNavigation, sampleNavigation, suppliersNavigation, supportNavigation } from "@herbal/config";
 import { businessReportNavigation } from "@/lib/report-navigation";
 import { administrationNavigation } from "@/lib/administration-navigation";
 import { marketingMenu } from "@/lib/marketing-navigation";
@@ -23,16 +23,29 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
+const inventoryFolder: NavSection = {
+  label: "Inventory",
+  items: [
+    { label: "Stock", href: "/inventory", icon: "package", badge: "stock" },
+    { label: "Warehouses", href: "/inventory/warehouses", icon: "warehouse" },
+    { label: "Batches & Expiry", href: "/batch-expiry", icon: "calendar-days" },
+  ],
+};
+
+function inventoryDestination(path: string) {
+  if (path === "/batch-expiry" || path.startsWith("/batch-expiry/")) return "/batch-expiry";
+  if (path === "/inventory/warehouses" || path.startsWith("/inventory/warehouses/")) return "/inventory/warehouses";
+  if (inventoryNavigation.items.some(({ href }) => path === href || (href !== "/inventory" && path.startsWith(href + "/")))) return "/inventory";
+}
+
 const moduleIcons: Record<string, typeof TrendingUp> = {
   Sales: TrendingUp,
   Activity,
   Inventory: Warehouse,
   Purchasing: Package,
-  Suppliers: Truck,
+  Suppliers: Store,
   "Quality Control": ShieldCheck,
-  "Batch & Expiry": CalendarDays,
   Logistics: Truck,
-  Warehouse,
   Finance: Wallet,
   Automation: Cog,
   "Reports & Analytics": BarChart3,
@@ -64,6 +77,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     : pathname === "/settings" && settingsTab && settingsTab !== "profile"
       ? `/settings?tab=${settingsTab}` : pathname;
 
+  const inventoryPath = inventoryDestination(pathname);
   const openLeads = state.leads.filter((lead) => !["won", "lost"].includes(lead.stage)).length;
   const openOrders = state.orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
   const lowStock = state.products.filter((product) => product.stock <= product.reorderLevel).length;
@@ -80,7 +94,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     const activePanel = selectedPanel === "administration" && !isAdmin ? null : selectedPanel;
     const panelSections = activePanel === "finance"
       ? [financeNavigation]
-      : activePanel === "erp" ? [productManagementNavigation, sampleNavigation, inventoryNavigation, warehouseNavigation, purchasingNavigation, suppliersNavigation, qualityControlNavigation, batchExpiryNavigation, logisticsNavigation]
+      : activePanel === "erp" ? [productManagementNavigation, sampleNavigation, purchasingNavigation, suppliersNavigation, logisticsNavigation, qualityControlNavigation, inventoryFolder]
         : activePanel === "marketing" ? [marketingMenu]
           : activePanel === "automation" ? [automationNavigation]
             : activePanel === "reports" ? [businessReportNavigation]
@@ -232,18 +246,17 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
               <nav aria-label={activePanel === "administration" ? "Administration menu" : activePanel === "finance" ? "Finance menu" : activePanel === "erp" ? "ERP menu" : activePanel === "marketing" ? "Marketing menu" : activePanel === "automation" ? "Automation menu" : activePanel === "reports" ? "Reports & Analytics menu" : "CRM modules"} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pt-3">
                 {panelSections.map((section, index) => {
                   const GroupIcon = moduleIcons[section.label] ?? PanelsTopLeft;
-                  const sectionActive = (section === purchasingNavigation && navigationPath === "/purchasing") ||
+                  const sectionActive = section === inventoryFolder ? Boolean(inventoryPath) : (section === purchasingNavigation && navigationPath === "/purchasing") ||
                     (section === suppliersNavigation && navigationPath === "/suppliers") ||
                     (section === qualityControlNavigation && navigationPath === "/quality-control") ||
-                    (section === batchExpiryNavigation && navigationPath === "/batch-expiry") ||
                     section.items.some(({ href }) => navigationPath === href || (href !== "/inventory" && navigationPath.startsWith(`${href}/`)));
-                  if (section === productManagementNavigation || section === sampleNavigation || section === inventoryNavigation ||
-                    section === warehouseNavigation || section === purchasingNavigation || section === suppliersNavigation ||
-                    section === qualityControlNavigation || section === batchExpiryNavigation) {
+                  if (section === productManagementNavigation || section === sampleNavigation ||
+                    section === purchasingNavigation || section === suppliersNavigation ||
+                    section === qualityControlNavigation || section === logisticsNavigation) {
                     return <Link
                       key={section.label}
                       href={section === purchasingNavigation ? "/purchasing" : section === suppliersNavigation ? "/suppliers"
-                        : section === qualityControlNavigation ? "/quality-control" : section === batchExpiryNavigation ? "/batch-expiry" : section.items[0].href}
+                        : section === qualityControlNavigation ? "/quality-control" : section.items[0].href}
                       onClick={mobile ? closeDrawer : undefined}
                       aria-current={sectionActive ? "page" : undefined}
                       className={cn("mb-3 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-mint-deep transition hover:bg-white/10 focus-visible:outline-gold",
@@ -279,7 +292,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                       <ul id={sectionId} hidden={!expanded} className="ml-2 space-y-1 border-l border-mint-deep/15 pl-1">
                         {expanded && section.items.map((item) => {
                           const { href, label } = item;
-                          const active = navigationPath === href ||
+                          const active = section === inventoryFolder ? inventoryPath === href : navigationPath === href ||
                             (href !== "/inventory" && href !== "/inventory/warehouses" && navigationPath.startsWith(`${href}/`));
                           const badge = item.badge ? badges[item.badge] : 0;
                           return (

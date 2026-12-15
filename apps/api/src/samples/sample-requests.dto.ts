@@ -1,7 +1,7 @@
 import { IsIn, IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import { sampleConversionStatuses, sampleTrialStatuses, type SampleRequestInput } from "@herbal/types";
 
-export class SampleRequestDto implements SampleRequestInput {
+class SampleRequestDetailsDto {
   @Matches(/\S/)
   @MaxLength(100)
   customerId!: string;
@@ -38,15 +38,12 @@ export class SampleRequestDto implements SampleRequestInput {
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })
-  dispatchedOn!: string | null;
+  dispatchedOn?: string | null;
 
   @IsOptional()
   @IsString()
   @MaxLength(160)
   trackingNumber!: string | null;
-
-  @IsIn(sampleTrialStatuses)
-  trialStatus!: SampleRequestInput["trialStatus"];
 
   @IsOptional()
   @IsString()
@@ -58,11 +55,35 @@ export class SampleRequestDto implements SampleRequestInput {
   @IsISO8601({ strict: true })
   followUpOn!: string | null;
 
-  @IsIn(sampleConversionStatuses)
-  conversionStatus!: SampleRequestInput["conversionStatus"];
 }
 
-export class CreateSampleRequestDto extends SampleRequestDto {
+export class SampleRequestDto extends SampleRequestDetailsDto {
+  @IsOptional()
+  @IsIn(sampleTrialStatuses)
+  trialStatus?: SampleRequestInput["trialStatus"];
+
+  @IsOptional()
+  @IsIn(sampleConversionStatuses)
+  conversionStatus?: SampleRequestInput["conversionStatus"];
+}
+
+export class CreateSampleRequestDto extends SampleRequestDetailsDto {
+  @IsIn(sampleTrialStatuses)
+  trialStatus!: SampleRequestInput["trialStatus"];
+
+  @IsIn(sampleConversionStatuses)
+  conversionStatus!: SampleRequestInput["conversionStatus"];
+
   @IsUUID()
   requestId!: string;
+}
+
+export class SampleProgressDto {
+  @IsOptional()
+  @IsIn(["Awaiting approval", "Dispatched", "Testing in progress", "Trial complete"])
+  trialStatus?: SampleRequestInput["trialStatus"];
+
+  @IsOptional()
+  @IsIn(sampleConversionStatuses)
+  conversionStatus?: SampleRequestInput["conversionStatus"];
 }

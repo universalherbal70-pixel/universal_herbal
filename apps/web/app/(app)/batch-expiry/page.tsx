@@ -11,7 +11,10 @@ export default function BatchExpiryPage() {
 }
 
 function BatchDashboard() {
-  const requested = useSearchParams().get("section");
+  const params = useSearchParams();
+  const requested = params.get("section");
+  const initialSearch = params.get("search") ?? "";
+  const productId = params.get("productId") ?? "";
   const section = requested && Object.hasOwn(batchExpirySections, requested) ? requested as BatchExpirySection : "batch-list";
-  return <BatchExpiryWorkspace key={section} section={section} />;
+  return <BatchExpiryWorkspace key={JSON.stringify([section, initialSearch, productId])} section={section} initialSearch={initialSearch} productFilter={productId} />;
 }

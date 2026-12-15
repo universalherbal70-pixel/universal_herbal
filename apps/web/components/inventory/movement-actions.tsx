@@ -10,28 +10,48 @@ import { useToast } from "@/components/ui/toast";
 import { editStockMovement, voidStockMovement } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 
+type MovementAction = "edit" | "void";
+
+export function canEditMovement(item: InventoryMovement) {
+  return item.type !== "out" && !item.voidedAt && item.createdBy !== "API" && !item.reference.startsWith("Reversal of movement ");
+}
+
 export function MovementActions({ item, onChanged }: { item: InventoryMovement; onChanged?: () => void }) {
-  const { state, user, reloadWorkspace } = useCrm();
-  const { toast } = useToast();
-  const [action, setAction] = useState<"edit" | "void">();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const pending = useRef(false);
+  const { state, user } = useCrm();
+  const [action, setAction] = useState<MovementAction>();
   if (user?.role !== "admin") return null;
   if (item.type === "out") {
     const order = state.orders.find(({ number }) => number === item.reference);
     return order ? <AdminOrderActions order={order} compact onDeleted={onChanged} /> : <span className="text-xs text-muted">Order unavailable</span>;
   }
-  if (item.voidedAt || item.createdBy === "API" || item.reference.startsWith("Reversal of movement ")) return null;
+  if (!canEditMovement(item)) return null;
 
-  function open(value: "edit" | "void") {
-    setError("");
-    setAction(value);
-  }
+  return <div className="flex items-center gap-1">
+    <button type="button" className="icon-btn size-8" title="Edit movement reference" aria-label={`Edit movement ${item.reference}`} onClick={() => setAction("edit")}>
+      <Pencil aria-hidden="true" className="size-3.5" />
+    </button>
+    <button type="button" className="icon-btn size-8 text-clay" title="Void movement" aria-label={`Void movement ${item.reference}`} onClick={() => setAction("void")}>
+      <Trash2 aria-hidden="true" className="size-3.5" />
+    </button>
+    {action && createPortal(
+      <MovementChangeDialog item={item} action={action} onClose={() => setAction(undefined)} onChanged={onChanged} />,
+      document.body,
+    )}
+  </div>;
+}
+
+export function MovementChangeDialog({ item, action, onClose, onChanged }: {
+  item: InventoryMovement; action: MovementAction; onClose: () => void; onChanged?: () => void;
+}) {
+  const { reloadWorkspace } = useCrm();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || !action) return;
+    if (pending.current) return;
     const reference = String(new FormData(event.currentTarget).get("reference") ?? "").trim();
     pending.current = true;
     setBusy(true);
@@ -39,7 +59,7 @@ export function MovementActions({ item, onChanged }: { item: InventoryMovement; 
     try {
       if (action === "void") await voidStockMovement(item.id);
       else await editStockMovement(item.id, reference);
-      setAction(undefined);
+      onClose();
       onChanged?.();
       void reloadWorkspace().catch(() => undefined);
       toast({ title: action === "void" ? "Stock movement voided" : "Movement reference updated" });
@@ -51,15 +71,8 @@ export function MovementActions({ item, onChanged }: { item: InventoryMovement; 
     }
   }
 
-  return <div className="flex items-center gap-1">
-    <button type="button" className="icon-btn size-8" title="Edit movement reference" aria-label={`Edit movement ${item.reference}`} onClick={() => open("edit")}>
-      <Pencil aria-hidden="true" className="size-3.5" />
-    </button>
-    <button type="button" className="icon-btn size-8 text-clay" title="Void movement" aria-label={`Void movement ${item.reference}`} onClick={() => open("void")}>
-      <Trash2 aria-hidden="true" className="size-3.5" />
-    </button>
-    {action && createPortal(<Modal open size="sm" title={action === "void" ? "Void stock movement?" : "Edit movement reference"}
-      description={item.reference} onClose={() => { if (!pending.current) setAction(undefined); }}>
+  return <Modal open size="sm" title={action === "void" ? "Void stock movement?" : "Edit movement reference"}
+      description={item.reference} onClose={() => { if (!pending.current) onClose(); }}>
       <form className="space-y-3" onSubmit={submit}>
         {action === "void" ? <p className="text-sm text-muted">This reverses the quantity and keeps the original movement in the history.</p>
           : <label className="grid gap-1 text-sm font-semibold">Reference
@@ -67,10 +80,9 @@ export function MovementActions({ item, onChanged }: { item: InventoryMovement; 
           </label>}
         {error && <p role="alert" className="text-sm text-clay">{error}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-secondary" disabled={busy} onClick={() => setAction(undefined)}>Cancel</button>
+          <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>Cancel</button>
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : action === "void" ? "Void movement" : "Save reference"}</button>
         </div>
       </form>
-    </Modal>, document.body)}
-  </div>;
+    </Modal>;
 }

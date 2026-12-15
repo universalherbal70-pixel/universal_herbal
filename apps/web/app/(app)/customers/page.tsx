@@ -7,11 +7,9 @@ import { motion } from "motion/react";
 import {
   ArrowUpRight,
   Download,
-  Filter,
   Mail,
   MapPin,
   Plus,
-  Search,
   SlidersHorizontal,
   Users,
 } from "lucide-react";
@@ -20,12 +18,22 @@ import { currency, formatDate } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
+import { Tabs } from "@/components/ui/tabs";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CustomerActions } from "@/components/customers/customer-actions";
 import { useToast } from "@/components/ui/toast";
 import { downloadCsv, timeAgoWithReference } from "@/lib/utils";
+
+const customerStatusTabs = [
+  { id: "active", label: "Active" },
+  { id: "vip", label: "VIP" },
+  { id: "new", label: "New" },
+  { id: "at-risk", label: "At risk" },
+  { id: "inactive", label: "Inactive" },
+] as const satisfies readonly { id: CustomerStatus; label: string }[];
 
 type SortKey = "recent" | "ltv" | "name" | "orders";
 
@@ -163,39 +171,25 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
       </section>
 
       <section className="card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line/70 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative w-full lg:max-w-[320px]">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, company, city or tag…"
-              className="input pl-9 text-[12.5px]"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1.5 text-[10.5px] font-semibold text-muted">
-              <Filter className="size-3.5" /> Filter
-            </span>
-            <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)} className="select w-auto py-2 text-[11.5px]">
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="vip">VIP</option>
-              <option value="new">New</option>
-              <option value="at-risk">At risk</option>
-              <option value="inactive">Inactive</option>
-            </select>
-            <select value={type} onChange={(event) => setType(event.target.value as typeof type)} className="select w-auto py-2 text-[11.5px]">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={setSearch} label="Search customers" placeholder="Search name, company, city or tag">
+            <select aria-label="Customer type" value={type} onChange={(event) => setType(event.target.value as typeof type)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All types</option>
               {customerTypes.map((id) => <option key={id} value={id}>{customerTypeLabels[id]}</option>)}
             </select>
-            <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="select w-auto py-2 text-[11.5px]">
+            <select aria-label="Sort customers" value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="select w-auto py-2 text-[11.5px]">
               <option value="recent">Recent order</option>
               <option value="ltv">Highest value</option>
               <option value="orders">Most orders</option>
               <option value="name">Name A–Z</option>
             </select>
-          </div>
+          </SearchFilters>
+          <Tabs items={[
+            { id: "all", label: "All", count: state.customers.length },
+            ...customerStatusTabs.map((tab) => ({
+              ...tab, count: state.customers.filter((customer) => customer.status === tab.id).length,
+            })),
+          ]} value={status} onChange={(value) => setStatus(value as typeof status)} layoutId="customer-status-tabs" />
         </div>
 
         <div className="hidden justify-end px-4 py-2.5 text-[10.5px] text-muted sm:flex">
@@ -244,10 +238,10 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
                             size="md"
                           />
                           <span className="min-w-0">
-                            <span className="block truncate text-[12.5px] font-bold text-ink hover:text-emerald">
+                            <span className="block truncate font-bold text-ink hover:text-emerald">
                               {customer.name}
                             </span>
-                            <span className="block max-w-[190px] truncate text-[10.5px] text-muted">
+                            <span className="mt-0.5 block max-w-[190px] truncate text-xs text-muted">
                               {customer.company ?? customer.email}
                             </span>
                           </span>
@@ -256,13 +250,13 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
                       <td>{customerTypeLabels[customer.type]}</td>
                       <td><StatusBadge kind="customer" value={customer.status} /></td>
                       <td>
-                        <span className="flex items-center gap-1 text-[11.5px]">
+                        <span className="flex items-center gap-1 text-xs">
                           <MapPin className="size-3 text-muted/70" /> {customer.city}
                         </span>
                       </td>
                       <td className="font-semibold text-ink tabular">{customer.ordersCount}</td>
                       <td className="font-bold text-ink tabular">{currency(customer.lifetimeValue)}</td>
-                      <td className="text-[11px] text-muted">
+                      <td className="text-muted">
                         {customer.lastOrderAt
                           ? timeAgoWithReference(customer.lastOrderAt, state.insights.now)
                           : "No orders yet"}
@@ -291,8 +285,8 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-[12.5px] font-bold text-ink">{customer.name}</p>
-                          <p className="truncate text-[10.5px] text-muted">{customer.company ?? customerTypeLabels[customer.type]}</p>
+                          <p className="truncate text-[13px] font-bold text-ink">{customer.name}</p>
+                          <p className="mt-0.5 truncate text-xs text-muted">{customer.company ?? customerTypeLabels[customer.type]}</p>
                         </div>
                         <StatusBadge kind="customer" value={customer.status} />
                       </div>

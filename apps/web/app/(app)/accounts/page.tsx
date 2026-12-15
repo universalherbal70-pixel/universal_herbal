@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { customerTypeLabels, type BusinessAccount } from "@herbal/types";
+import { customerTypeLabels, customerTypes, type BusinessAccount } from "@herbal/types";
 import { Building2, Globe, Plus } from "lucide-react";
 import { AccountActions } from "@/components/accounts/account-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { Tabs } from "@/components/ui/tabs";
 import { useCrm } from "@/lib/crm-store";
 import { listBusinessAccounts } from "@/lib/api";
 
@@ -18,6 +20,9 @@ export default function AccountsPage() {
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("all");
+  const [owner, setOwner] = useState("");
 
   useEffect(() => {
     if (!user?.id) return;
@@ -32,7 +37,20 @@ export default function AccountsPage() {
 
   const accounts = businessAccounts ?? [];
 
-  const pagination = usePagination(accounts);
+  const query = search.trim().toLowerCase();
+  const ownerOptions = new Map(accounts.flatMap((account) =>
+    account.ownerId ? [[account.ownerId, account.ownerName ?? "Owner unavailable"] as const] : []));
+  const typeCounts = new Map<string, number>();
+  for (const account of accounts) {
+    const id = account.type ?? "uncategorized";
+    typeCounts.set(id, (typeCounts.get(id) ?? 0) + 1);
+  }
+  const visible = accounts.filter((account) =>
+    (type === "all" || type === (account.type ?? "uncategorized")) &&
+    (!owner || owner === (account.ownerId ?? "unassigned")) &&
+    [account.name, account.email, account.phone, account.website, account.ownerName, account.number]
+      .some((value) => value?.toLowerCase().includes(query)));
+  const pagination = usePagination(visible, JSON.stringify([query, type, owner]));
 
   return (
     <div className="space-y-4">
@@ -51,19 +69,26 @@ export default function AccountsPage() {
           <button type="button" className="btn-secondary" onClick={() => { setError(""); setReload((value) => value + 1); }}>Retry</button>
         </div>
       ) : null}
-      {accounts.length ? (
-        <section aria-label="Account directory" className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-mint text-forest">
-              <Building2 aria-hidden="true" className="size-4" />
-            </span>
-            <h2 className="text-sm font-bold text-ink">
-              {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
-            </h2>
-          </div>
+      <section aria-label="Account directory" className="card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={setSearch} label="Search accounts" placeholder="Search name, email, phone or website">
+            <select aria-label="Account owner" className="select w-auto py-2 text-[11.5px]" value={owner} onChange={(event) => setOwner(event.target.value)}>
+              <option value="">All owners</option>
+              {[...ownerOptions].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {accounts.some((account) => !account.ownerId) && <option value="unassigned">Unassigned</option>}
+            </select>
+          </SearchFilters>
+          <Tabs items={[
+            { id: "all", label: "All", count: accounts.length },
+            ...customerTypes.map((id) => ({ id, label: customerTypeLabels[id], count: typeCounts.get(id) ?? 0 })),
+            ...(typeCounts.has("uncategorized") || type === "uncategorized"
+              ? [{ id: "uncategorized", label: "Uncategorized", count: typeCounts.get("uncategorized") ?? 0 }] : []),
+          ]} value={type} onChange={setType} layoutId="account-type-tabs" />
+        </div>
+        {visible.length ? <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-left text-sm">
-              <thead className="border-b border-line bg-paper/50 text-ink-soft">
+            <table className="data-table min-w-[48rem]">
+              <thead>
                 <tr>
                   <th scope="col" className="px-4 py-3">Account name</th>
                   <th scope="col" className="px-4 py-3">Phone</th>
@@ -107,11 +132,15 @@ export default function AccountsPage() {
               </tbody>
             </table>
           </div>
-          <Pagination label="Account pages" {...pagination} />
-        </section>
-      ) : businessAccounts ? (
-        <EmptyState icon={<Building2 aria-hidden="true" className="size-6" />} title="No business accounts yet" />
-      ) : !error ? <p role="status" className="text-sm text-muted">Loading accounts…</p> : null}
+          <Pagination label="Account pages" {...pagination}
+            summary={<>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching accounts</>} />
+        </> : businessAccounts ? (
+          <div className="p-4">
+            <EmptyState icon={<Building2 aria-hidden="true" className="size-6" />}
+              title={accounts.length ? "No accounts match your filters" : "No business accounts yet"} />
+          </div>
+        ) : !error ? <p role="status" className="p-4 text-sm text-muted">Loading accounts...</p> : null}
+      </section>
     </div>
   );
 }

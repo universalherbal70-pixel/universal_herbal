@@ -9,7 +9,22 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AdjustStockDto, RestockDto, SaveWarehouseConditionDto, SetStockDto, TransferWarehouseStockDto } from "./dto/inventory.dto";
 import type { CreateVendorDto } from "./dto/vendor.dto";
 
+type SupplierFile = Prisma.VendorDocumentCreateWithoutVendorInput;
+
+function supplierProducts(dto: CreateVendorDto) {
+  const supplies = dto.supplies?.map(line => ({
+    product: line.product.trim(), unit: line.unit.trim(), pricePaise: line.pricePaise,
+  }));
+  if (supplies && new Set(supplies.map(line => JSON.stringify([line.product.toLowerCase(), line.unit.toLowerCase()]))).size !== supplies.length) {
+    throw new BadRequestException("Enter each product and unit only once per supplier.");
+  }
+  return supplies;
+}
+
 const vendorFields = {
+  number: true,
+  supplies: { select: { product: true, pricePaise: true, unit: true }, orderBy: { product: "asc" } },
+  documents: { select: { id: true, kind: true, name: true, createdAt: true }, orderBy: { createdAt: "desc" } },
   id: true, name: true, contactName: true, email: true, phone: true, address: true,
   gstin: true, paymentTerms: true, leadTimeDays: true, active: true, notes: true,
 } as const;
@@ -163,6 +178,9 @@ export class InventoryService {
     return this.prisma.$transaction(async (tx) => {
       const product = await tx.product.findUnique({ where: { id: dto.productId } });
       if (!product || product.status === "archived") throw new NotFoundException("Product not found.");
+      if (await tx.warehouseArrival.findFirst({ where: { item: { productId: product.id }, releasedAt: null } })) {
+        throw new ConflictException("Resolve held receipts before transferring this product to another warehouse.");
+      }
       if (product.warehouse !== dto.origin || product.stock <= 0) {
         throw new ConflictException("The stock location or quantity changed. Refresh and try again.");
       }
@@ -177,8 +195,17 @@ export class InventoryService {
     });
   }
 
-  listVendors() {
-    return this.prisma.vendor.findMany({ select: vendorFields, orderBy: [{ name: "asc" }, { id: "asc" }] });
+  async vendorDocument(vendorId: string, id: string) {
+    const file = await this.prisma.vendorDocument.findFirst({ where: { vendorId, id } });
+    if (!file) throw new NotFoundException("Supplier document not found.");
+    return file;
+  }
+
+  async listVendors(): Promise<Vendor[]> {
+    const vendors = await this.prisma.vendor.findMany({ select: vendorFields, orderBy: [{ name: "asc" }, { id: "asc" }] });
+    return vendors.map(vendor => ({ ...vendor, documents: vendor.documents.map(file => ({
+      ...file, kind: file.kind as "SDS" | "TDS" | "COA", createdAt: file.createdAt.toISOString(),
+    })) }));
   }
 
   async supplierDirectory(): Promise<SupplierDirectoryEntry[]> {
@@ -209,15 +236,17 @@ export class InventoryService {
     return [...entries.values()].sort((a, b) => Number(a.demo) - Number(b.demo) || a.name.localeCompare(b.name));
   }
 
-  createVendor(dto: CreateVendorDto) {
+  createVendor(dto: CreateVendorDto, files: SupplierFile[] = []) {
     return this.runSerializable(async (tx) => {
       const data = vendorDetails(dto);
       await this.ensureVendorName(tx, data.name);
-      return tx.vendor.create({ select: vendorFields, data });
+      return tx.vendor.create({ select: vendorFields, data: {
+        ...data, supplies: { create: supplierProducts(dto) ?? [] }, documents: { create: files },
+      } });
     });
   }
 
-  updateVendor(id: string, dto: CreateVendorDto) {
+  updateVendor(id: string, dto: CreateVendorDto, files: SupplierFile[] = []) {
     return this.runSerializable(async (tx) => {
       const vendor = await tx.vendor.findUnique({ where: { id } });
       if (!vendor) throw new NotFoundException("Supplier not found.");
@@ -228,7 +257,12 @@ export class InventoryService {
           throw new ConflictException("This supplier name is used by purchasing or finance records. You can update the other profile fields.");
         }
       }
-      return tx.vendor.update({ where: { id }, select: vendorFields, data });
+      const supplies = supplierProducts(dto);
+      return tx.vendor.update({ where: { id }, select: vendorFields, data: {
+        ...data,
+        supplies: supplies ? { deleteMany: {}, create: supplies } : undefined,
+        documents: { deleteMany: { id: { in: dto.removeDocumentIds ?? [] } }, create: files },
+      } });
     });
   }
 
@@ -273,7 +307,7 @@ export class InventoryService {
   }
 
   async overview() {
-    const [products, reservedGroups] = await Promise.all([
+    const [products, reservedGroups, held] = await Promise.all([
       this.prisma.product.findMany({
         where: { status: { not: "archived" } },
         orderBy: { name: "asc" },
@@ -283,7 +317,14 @@ export class InventoryService {
         where: { order: { status: { in: ["pending", "confirmed", "packed"] } } },
         _sum: { quantity: true },
       }),
+      this.prisma.warehouseArrival.findMany({
+        where: { releasedAt: null }, select: { quantity: true, item: { select: { productId: true } } },
+      }),
     ]);
+    const heldByProduct = new Map<string, number>();
+    for (const { item, quantity } of held) {
+      heldByProduct.set(item.productId, (heldByProduct.get(item.productId) ?? 0) + quantity);
+    }
 
     const items: StockItem[] = products.map((product) => {
       const reserved = reservedGroups.find((group) => group.productId === product.id)?._sum.quantity ?? 0;
@@ -293,6 +334,7 @@ export class InventoryService {
         sku: product.sku,
         warehouse: product.warehouse,
         onHand: product.stock,
+        receivedOnHold: heldByProduct.get(product.id) ?? 0,
         reserved,
         reorderLevel: product.reorderLevel,
         health: stockHealth(product.stock, product.reorderLevel),
@@ -343,7 +385,7 @@ export class InventoryService {
       const movement = await tx.inventoryMovement.findUnique({ where: { id }, include: { product: true } });
       if (!movement) throw new NotFoundException("Stock movement not found.");
       if (movement.voidedAt) throw new ConflictException("This stock movement has already been voided.");
-      if (movement.type === "out" || movement.createdBy === "API" || movement.reference.startsWith("Reversal of movement ")) {
+      if (movement.type === "out" || movement.reference.startsWith("QC release ") || movement.createdBy === "API" || movement.reference.startsWith("Reversal of movement ")) {
         throw new ConflictException("Manage this movement through its source record.");
       }
       if (reference?.startsWith("Reversal of movement ")) throw new BadRequestException("Choose a different reference.");

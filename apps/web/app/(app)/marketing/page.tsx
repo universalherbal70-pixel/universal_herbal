@@ -1,5 +1,5 @@
-import { LeadSourcePerformance } from "@/components/marketing/lead-source-performance";
+﻿import { redirect } from "next/navigation";
 
 export default function MarketingPage() {
-  return <LeadSourcePerformance />;
+  redirect("/marketing/email-marketing");
 }

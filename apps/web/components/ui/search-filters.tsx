@@ -1,11 +1,12 @@
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 
-export function SearchFilters({ search, onSearch, placeholder, label, children }: {
+export function SearchFilters({ search, onSearch, placeholder, label, maxLength, children }: {
   search: string;
   onSearch: (value: string) => void;
   placeholder: string;
   label: string;
+  maxLength?: number;
   children: ReactNode;
 }) {
   return (
@@ -18,6 +19,7 @@ export function SearchFilters({ search, onSearch, placeholder, label, children }
           value={search}
           onChange={(event) => onSearch(event.target.value)}
           placeholder={placeholder}
+          maxLength={maxLength}
           className="input pl-9 text-[12.5px]"
         />
       </div>

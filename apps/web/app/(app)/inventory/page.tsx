@@ -1,23 +1,15 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  ArrowLeftRight,
   Boxes,
-  CircleDollarSign,
-  ClipboardList,
-  LockKeyhole,
   PackagePlus,
-  Search,
-  ShieldAlert,
   SlidersHorizontal,
   Warehouse as WarehouseIcon,
 } from "lucide-react";
@@ -28,10 +20,12 @@ import { useCrm } from "@/lib/crm-store";
 import { listStockLevels } from "@/lib/api";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { Tabs } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RestockModal } from "@/components/inventory/restock-modal";
-import { StockActions } from "@/components/inventory/stock-actions";
+import { StockDetails } from "@/components/inventory/stock-details";
 import { MovementActions } from "@/components/inventory/movement-actions";
 import { LeadStockNotifications } from "@/components/inventory/lead-stock-notifications";
 import { InventoryStockSection, type StockSection } from "@/components/inventory/inventory-stock-section";
@@ -43,65 +37,68 @@ export default function InventoryPage() {
   return <Suspense fallback={<PageHeader eyebrow="ERP" title="Inventory" />}><InventoryDashboard /></Suspense>;
 }
 
-const stockSectionIcons = {
-  "stock-in": ArrowDownToLine,
-  "stock-out": ArrowUpFromLine,
-  "reserved-stock": LockKeyhole,
-  "quarantine-stock": ShieldAlert,
-  "stock-adjustments": SlidersHorizontal,
-  "low-stock-alerts": AlertTriangle,
-  "stock-valuation": CircleDollarSign,
-  "stock-movements": ArrowLeftRight,
-} satisfies Record<StockSection, typeof Boxes>;
-
 const inventorySections = [
-  { id: "overview", label: "Stock Overview", icon: Boxes },
+  { id: "overview", label: "Stock Overview" },
   ...(Object.keys(inventoryStockSections) as StockSection[]).map((id) => ({
-    id, label: inventoryStockSections[id], icon: stockSectionIcons[id],
+    id, label: inventoryStockSections[id],
   })),
-  { id: "adjustments-returns", label: "Adjustments & Returns", icon: ClipboardList },
+  { id: "adjustments-returns", label: "Adjustments & Returns" },
 ] as const;
 
+const inventoryTabs = [
+  { id: "overview", label: "Stock Overview" },
+  { id: "stock-movements", label: "Movements" },
+  { id: "adjustments-returns", label: "Returns" },
+];
+const inventoryViews = {
+  overview: ["overview", "reserved-stock", "low-stock-alerts", "stock-valuation"],
+  "stock-movements": ["stock-movements", "stock-in", "stock-out", "stock-adjustments"],
+  "adjustments-returns": ["adjustments-returns", "quarantine-stock"],
+} as const;
+
 function InventoryDashboard() {
+  const router = useRouter();
   const params = useSearchParams();
   const active = inventorySections.find(({ id }) => id === params.get("section")) ?? inventorySections[0];
   const initialFilter = params.get("stock") === "attention" ? "attention" : "all";
   const initialSearch = params.get("search") ?? "";
   const initialWarehouse = params.get("warehouse") || "all";
 
+  const currentTab = active.id === "quarantine-stock" || active.id === "adjustments-returns" ? "adjustments-returns"
+    : (inventoryViews["stock-movements"] as readonly string[]).includes(active.id) ? "stock-movements" : "overview";
+  function navigate(id: string) {
+    const query = new URLSearchParams(params.toString());
+    if (id === "overview") query.delete("section");
+    else query.set("section", id);
+    const search = query.toString();
+    router.push(search ? `/inventory?${search}` : "/inventory", { scroll: false });
+  }
+
+  const sectionTabs = <nav aria-label="Inventory dashboard sections">
+    <Tabs items={inventoryTabs} value={currentTab} layoutId="inventory-dashboard-tabs" onChange={navigate} />
+  </nav>;
+  const viewFilter = <select aria-label="Inventory view" className="select w-auto max-w-full py-2 text-[11.5px]"
+    value={active.id} onChange={(event) => navigate(event.target.value)}>
+    {inventoryViews[currentTab].map((id) => (
+      <option key={id} value={id}>{inventorySections.find((section) => section.id === id)?.label}</option>
+    ))}
+  </select>;
+
   return <div className="min-w-0 space-y-5">
-    <section className="chemical-catalogue-hero space-y-5 rounded-[26px] border border-line px-4 py-5 shadow-card sm:px-6">
-      <PageHeader eyebrow="ERP" title="Inventory" />
-      <nav aria-label="Inventory dashboard sections" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-        {inventorySections.map(({ id, label, icon: Icon }) => {
-          const selected = id === active.id;
-          const query = new URLSearchParams(params.toString());
-          if (id === "overview") query.delete("section");
-          else query.set("section", id);
-          const search = query.toString();
-          return <Link key={id} href={search ? `/inventory?${search}` : "/inventory"} scroll={false}
-            aria-current={selected ? "page" : undefined}
-            className={cn("flex min-h-14 min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition sm:px-3",
-              selected ? "border-forest bg-forest text-white shadow-sm" : "border-line bg-surface/90 text-ink-soft hover:border-emerald/40 hover:bg-mint/60")}>
-            <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", selected ? "bg-white/15" : "bg-mint text-forest")}>
-              <Icon aria-hidden="true" className="size-4" />
-            </span>
-            {label}
-          </Link>;
-        })}
-      </nav>
-    </section>
+    <PageHeader eyebrow="ERP" title="Inventory" />
     {active.id === "overview" ? <InventoryContent key={JSON.stringify([initialFilter, initialSearch, initialWarehouse])}
-      initialFilter={initialFilter} initialSearch={initialSearch} initialWarehouse={initialWarehouse} />
-      : active.id === "adjustments-returns" ? <ProductReturns embedded />
-      : <InventoryStockSection key={active.id} section={active.id} />}
+      initialFilter={initialFilter} initialSearch={initialSearch} initialWarehouse={initialWarehouse} sectionTabs={sectionTabs} viewFilter={viewFilter} />
+      : active.id === "adjustments-returns" ? <ProductReturns embedded sectionTabs={sectionTabs} viewFilter={viewFilter} />
+      : <InventoryStockSection key={active.id} section={active.id} sectionTabs={sectionTabs} viewFilter={viewFilter} />}
   </div>;
 }
 
-function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
+function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sectionTabs, viewFilter }: {
   initialFilter: "all" | "attention";
   initialSearch: string;
   initialWarehouse: string;
+  sectionTabs: ReactNode;
+  viewFilter: ReactNode;
 }) {
   const { state, user, hydrated } = useCrm();
   const isAdmin = user?.role === "admin";
@@ -110,7 +107,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
   const [warehouse, setWarehouse] = useState(initialWarehouse);
   const [catalogue, setCatalogue] = useState("all");
   const [restockOpen, setRestockOpen] = useState(false);
-  const [restockProduct, setRestockProduct] = useState<string | undefined>(undefined);
+  const [selectedProductId, setSelectedProductId] = useState<string>();
   const [stock, setStock] = useState<{ userId: string; items: StockItem[] }>();
   const [stockError, setStockError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -144,6 +141,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
         ? [{
           ...product,
           stock: item.onHand,
+          held: item.receivedOnHold ?? 0,
           warehouse: item.warehouse,
           reorderLevel: item.reorderLevel,
           reserved: item.reserved,
@@ -192,10 +190,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
   const firstCritical = scopedRows.find((row) => row.health === "critical" || row.health === "out");
   const watchProducts = scopedRows.filter((row) => row.health !== "healthy").slice(0, 3);
 
-  const openRestock = (productId?: string) => {
-    setRestockProduct(productId);
-    setRestockOpen(true);
-  };
+  const selectedProduct = rows.find(({ id }) => id === selectedProductId);
 
   return (
     <div className="space-y-5">
@@ -205,7 +200,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
         titleAs="h2"
         description="Track inventory and replenish low stock."
         actions={isAdmin ? (
-            <button type="button" disabled={scopedRows.length === 0} onClick={() => openRestock(undefined)} className="btn-primary">
+            <button type="button" disabled={scopedRows.length === 0} onClick={() => setRestockOpen(true)} className="btn-primary">
               <PackagePlus className="size-3.5" /> Receive stock
             </button>
         ) : null}
@@ -259,34 +254,27 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
       ) : null}
 
       <section className="card overflow-hidden">
-        <div className="grid grid-cols-2 items-center gap-2.5 border-b border-line/70 bg-paper/40 p-4 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
-          <div className="relative col-span-2 min-w-0 lg:col-span-1">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-            <input
-              type="search"
-              aria-label="Search stock levels"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search SKU or product…"
-              className="input h-10 py-0 pl-9 text-xs"
-            />
-          </div>
-          <select aria-label="Stock status" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="select h-10 min-w-0 py-0 text-xs">
-            <option value="all">All stock ({scopedRows.length})</option>
-            <option value="attention">Needs restock ({stats.low + stats.critical})</option>
-            <option value="healthy">Healthy ({scopedRows.filter((row) => row.health === "healthy").length})</option>
-            <option value="low">Low ({stats.low})</option>
-            <option value="critical">Critical ({scopedRows.filter((row) => row.health === "critical").length})</option>
-            <option value="out">Out ({scopedRows.filter((row) => row.health === "out").length})</option>
-          </select>
-          <select aria-label="Catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select h-10 min-w-0 py-0 text-xs">
-            <option value="all">All items</option>
-            <option value="chemical">Chemical samples</option>
-          </select>
-          <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select h-10 min-w-0 py-0 text-xs">
-            <option value="all">All warehouses</option>
-            {warehouses.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={setSearch} label="Search stock levels" placeholder="Search SKU or product">
+            {viewFilter}
+            <select aria-label="Stock status" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="select w-auto max-w-full py-2 text-[11.5px]">
+              <option value="all">All stock ({scopedRows.length})</option>
+              <option value="attention">Needs restock ({stats.low + stats.critical})</option>
+              <option value="healthy">Healthy ({scopedRows.filter((row) => row.health === "healthy").length})</option>
+              <option value="low">Low ({stats.low})</option>
+              <option value="critical">Critical ({scopedRows.filter((row) => row.health === "critical").length})</option>
+              <option value="out">Out ({scopedRows.filter((row) => row.health === "out").length})</option>
+            </select>
+            <select aria-label="Catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto max-w-full py-2 text-[11.5px]">
+              <option value="all">All items</option>
+              <option value="chemical">Chemical samples</option>
+            </select>
+            <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select w-auto max-w-full py-2 text-[11.5px]">
+              <option value="all">All warehouses</option>
+              {warehouses.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </SearchFilters>
+          {sectionTabs}
         </div>
 
         {stockError && (
@@ -311,20 +299,18 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
             {pagination.items.map((row) => <li key={row.id} className="min-w-0 space-y-3 rounded-xl border border-line bg-surface p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <Link href={{ pathname: "/products", query: { search: row.sku } }} className="break-words text-sm font-bold text-forest hover:underline">{row.name}</Link>
+                  <button type="button" aria-haspopup="dialog" onClick={() => setSelectedProductId(row.id)}
+                    className="break-words text-left text-sm font-bold text-forest hover:underline">{row.name}</button>
                   <p className="break-words text-xs text-muted">{row.sku} · {row.warehouse}</p>
                 </div>
                 <StatusBadge kind="stock" value={row.health} />
               </div>
               <dl className="grid grid-cols-3 gap-2 text-xs">
-                <div><dt className="text-muted">Available</dt><dd className="font-semibold tabular-nums">{units(row.stock)}</dd></div>
+                <div><dt className="text-muted">Available</dt><dd className="font-semibold tabular-nums">{units(row.stock)}{row.held > 0 && <span className="block text-xs text-amber-800">+{units(row.held)} held</span>}</dd></div>
                 <div><dt className="text-muted">Reserved</dt><dd className="font-semibold tabular-nums">{units(row.reserved)}</dd></div>
                 <div><dt className="text-muted">Reorder at</dt><dd className="font-semibold tabular-nums">{units(row.reorderLevel)}</dd></div>
               </dl>
-              {isAdmin && <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => openRestock(row.id)} className="btn-secondary"><PackagePlus className="size-3.5" /> Restock</button>
-                <StockActions product={row} />
-              </div>}
+              <StockDetailsButton isAdmin={isAdmin} onClick={() => setSelectedProductId(row.id)} />
             </li>)}
           </ul>
           <div className="hidden overflow-x-auto lg:block">
@@ -337,7 +323,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
                   <th>Reserved</th>
                   <th>Stock level</th>
                   <th>Health</th>
-                  {isAdmin ? <th className="text-right">Action</th> : null}
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -354,15 +340,16 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
                             {row.name.slice(0, 2)}
                           </span>
                           <div>
-                            <Link href={{ pathname: "/products", query: { search: row.sku } }} className="text-[12px] font-bold text-ink hover:text-forest hover:underline">
+                            <button type="button" aria-haspopup="dialog" onClick={() => setSelectedProductId(row.id)}
+                              className="text-left text-[12px] font-bold text-forest hover:underline">
                               {row.name}
-                            </Link>
+                            </button>
                             <p className="text-[10px] text-muted">{row.sku}</p>
                           </div>
                         </div>
                       </td>
                       <td className="text-[11px]">{row.warehouse}</td>
-                      <td className={cn("font-bold tabular", row.stock === 0 && "text-rose")}>{row.stock}</td>
+                      <td className={cn("font-bold tabular", row.stock === 0 && "text-rose")}>{row.stock}{row.held > 0 && <span className="block text-xs text-amber-800">+{units(row.held)} held</span>}</td>
                       <td className="tabular">{row.reserved}</td>
                       <td>
                         <div className="w-24">
@@ -383,18 +370,9 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
                         </div>
                       </td>
                       <td><StatusBadge kind="stock" value={row.health} /></td>
-                      {isAdmin ? <td>
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openRestock(row.id)}
-                            className="btn-secondary px-2.5 py-1.5 text-[10.5px]"
-                          >
-                            <PackagePlus className="size-3" /> Restock
-                          </button>
-                          <StockActions product={row} />
-                        </div>
-                      </td> : null}
+                      <td className="text-right">
+                        <StockDetailsButton isAdmin={isAdmin} onClick={() => setSelectedProductId(row.id)} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -499,14 +477,25 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse }: {
         </div>
       </section>
 
+      {selectedProduct && <StockDetails key={selectedProduct.id} product={selectedProduct} onClose={() => setSelectedProductId(undefined)} />}
       {isAdmin && restockOpen ? <RestockModal
         open
         onClose={() => setRestockOpen(false)}
-        productId={restockProduct}
         productIds={scopedIds}
         warehouse={warehouse === "all" ? undefined : warehouse}
       /> : null}
     </div>
+  );
+}
+
+function StockDetailsButton({ isAdmin, onClick }: { isAdmin: boolean; onClick: () => void }) {
+  const Icon = isAdmin ? SlidersHorizontal : ArrowUpRight;
+  return (
+    <button type="button" aria-haspopup="dialog" onClick={onClick}
+      className="inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-forest/15 bg-mint/45 px-3 text-xs font-semibold text-forest transition-colors hover:border-forest/30 hover:bg-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest">
+      <Icon aria-hidden="true" className="size-3.5" />
+      {isAdmin ? "Manage stock" : "View details"}
+    </button>
   );
 }
 

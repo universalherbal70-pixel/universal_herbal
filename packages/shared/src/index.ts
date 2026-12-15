@@ -74,6 +74,15 @@ export const customerStatusStyles: Record<CustomerStatus, string> = {
   inactive: "bg-stone-100 text-stone-600 ring-stone-500/20",
 };
 
+export const orderStatusLabels: Record<OrderStatus, string> = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  packed: "Packed",
+  shipped: "Dispatched",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+
 export const orderStatusStyles: Record<OrderStatus, string> = {
   pending: "bg-stone-100 text-stone-600 ring-stone-500/20",
   confirmed: "bg-sky-50 text-sky-700 ring-sky-600/20",

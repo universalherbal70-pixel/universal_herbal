@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Download, Plus } from "lucide-react";
@@ -7,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
-import { createFinanceDraft, finalizeFinanceDocument, loadFinance, recordFinanceCredit, recordFinancePayment, recordFinanceReceipt, updateFinanceDraft } from "@/lib/api";
+import { createFinanceDraft, finalizeFinanceDocument, loadFinance, recordFinanceCredit, recordFinancePayment, updateFinanceDraft } from "@/lib/api";
 import { downloadCsv } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 
@@ -22,8 +23,7 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata",
 
 type Dialog =
   | { type: "draft"; doc?: FinanceDocument }
-  | { type: "payment" | "finalize" | "details" | "credit"; doc: FinanceDocument }
-  | { type: "receipt" };
+  | { type: "payment" | "finalize" | "details" | "credit"; doc: FinanceDocument };
 
 export function FinanceWorkspace({ section, title, canManage }: { section: string; title: string; canManage: boolean }) {
   const [result, setResult] = useState<FinanceOverview>();
@@ -45,8 +45,6 @@ export function FinanceWorkspace({ section, title, canManage }: { section: strin
   const docs = result?.documents.filter((item) => item.kind === "bill") ?? [];
   const available = orders.filter((order) => !docs.some((doc) => doc.purchaseOrderId === order.id)
     && order.items.some((item) => (item.receivedQuantity ?? 0) > 0));
-  const receiptOrders = section === "bills" ? orders.filter((order) =>
-    !docs.some((doc) => doc.purchaseOrderId === order.id && doc.status === "open")) : [];
   const outstanding = result?.documents.filter((doc) => doc.status === "open" && balance(doc) > 0) ?? [];
   const creditable = result?.documents.filter((doc) => doc.status === "open" && uncredited(doc) > 0) ?? [];
   const paymentKind = section === "payments-made" ? "bill" : "invoice";
@@ -63,8 +61,7 @@ export function FinanceWorkspace({ section, title, canManage }: { section: strin
   return <div className="space-y-5">
     <PageHeader eyebrow="Finance" title={title}
       actions={canManage && section === "bills" && <>
-        <button type="button" className="btn-secondary" disabled={!receiptOrders.length}
-          onClick={() => setDialog({ type: "receipt" })}>Record received quantities</button>
+        <Link className="btn-secondary" href="/purchasing?section=goods-receipts">Record goods receipt</Link>
         <button type="button" className="btn-primary" disabled={!available.length}
           onClick={() => setDialog({ type: "draft" })}>
           <Plus className="size-4" /> Create bill
@@ -122,7 +119,7 @@ export function FinanceWorkspace({ section, title, canManage }: { section: strin
       <FinanceTable title="Supplier billing details" headers={["Supplier", "Contact", "Email", "Phone", "Billing address"]}
         rows={result.suppliers.map((supplier) => ({ id: supplier.id, cells: [supplier.name, supplier.contactName, supplier.email, supplier.phone, supplier.address] }))} />
     </>}
-    {dialog && <FinanceDialog dialog={dialog} orders={available} receiptOrders={receiptOrders} onClose={() => setDialog(undefined)} onComplete={complete} />}
+    {dialog && <FinanceDialog dialog={dialog} orders={available} onClose={() => setDialog(undefined)} onComplete={complete} />}
   </div>;
 }
 
@@ -224,8 +221,8 @@ function receivedTotal(order: FinanceOrder) {
   return order.items.reduce((total, item) => total + (item.receivedQuantity ?? 0) * item.price, 0);
 }
 
-function FinanceDialog({ dialog, orders, receiptOrders, onClose, onComplete }: {
-  dialog: Dialog; orders: FinanceOrder[]; receiptOrders: FinanceOrder[]; onClose: () => void; onComplete: (message: string) => void;
+function FinanceDialog({ dialog, orders, onClose, onComplete }: {
+  dialog: Dialog; orders: FinanceOrder[]; onClose: () => void; onComplete: (message: string) => void;
 }) {
   const active = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -233,7 +230,6 @@ function FinanceDialog({ dialog, orders, receiptOrders, onClose, onComplete }: {
   const [orderId, setOrderId] = useState("");
   const [draftAmount, setDraftAmount] = useState(dialog.type === "draft" && dialog.doc ? String(dialog.doc.totalCents / 100) : "");
   const doc = "doc" in dialog ? dialog.doc : undefined;
-  const receiptOrder = receiptOrders.find((order) => order.id === orderId);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -244,13 +240,7 @@ function FinanceDialog({ dialog, orders, receiptOrders, onClose, onComplete }: {
     const form = new FormData(event.currentTarget);
     const value = (field: string) => String(form.get(field) ?? "").trim();
     try {
-      if (dialog.type === "receipt") {
-        if (!receiptOrder) throw new Error("Select a purchase order.");
-        await recordFinanceReceipt(receiptOrder.id, receiptOrder.items.map((item) => ({
-          itemId: item.id!, quantity: Number(value(`received-${item.id}`)),
-        })));
-        onComplete("Received quantities saved");
-      } else if (dialog.type === "credit") {
+      if (dialog.type === "credit") {
         await recordFinanceCredit(dialog.doc.id, {
           amountCents: Math.round(Number(value("amount")) * 100),
           gstCents: Math.round(Number(value("gst")) * 100),
@@ -300,25 +290,10 @@ function FinanceDialog({ dialog, orders, receiptOrders, onClose, onComplete }: {
   const title = dialog.type === "draft" ? `${doc ? "Edit" : "Create"} supplier bill draft`
     : dialog.type === "payment" ? "Record completed payment"
       : dialog.type === "credit" ? "Issue credit note"
-        : dialog.type === "receipt" ? "Record received quantities"
           : doc?.kind === "invoice" ? "Issue invoice" : "Verify supplier bill";
   return <Modal open title={title} description={doc?.number} onClose={() => { if (!active.current) onClose(); }}>
     <form onSubmit={submit} className="space-y-4">
       <fieldset disabled={busy} className="space-y-3">
-        {dialog.type === "receipt" && <>
-          <label className="block text-xs font-semibold">Purchase order
-            <select className="select mt-1" required value={orderId} onChange={(event) => setOrderId(event.target.value)}>
-              <option value="">Select an approved order</option>
-              {receiptOrders.map((order) => <option key={order.id} value={order.id}>{order.number} | {order.party}</option>)}
-            </select>
-          </label>
-          {receiptOrder && <p className="text-sm text-muted">Enter the total quantity received to date.</p>}
-          {receiptOrder?.items.map((item) => <label key={item.id} className="block text-xs font-semibold">
-            {item.name} ({item.sku}), ordered {item.quantity}
-            <input className="input mt-1" type="number" name={`received-${item.id}`}
-              defaultValue={item.receivedQuantity ?? 0} min={0} max={item.quantity} step={1} required />
-          </label>)}
-        </>}
         {dialog.type === "credit" && <>
           <p className="text-sm text-muted">Available to credit {money(uncredited(dialog.doc))}</p>
           <label className="block text-xs font-semibold">Credit amount (INR)
@@ -383,7 +358,7 @@ function FinanceDialog({ dialog, orders, receiptOrders, onClose, onComplete }: {
         {error && <p role="alert" className="text-sm text-rose">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-          <button type="submit" className="btn-primary">{busy ? "Saving…" : dialog.type === "payment" ? "Record payment" : dialog.type === "receipt" ? "Save quantities" : dialog.type === "draft" ? "Save draft" : title}</button>
+          <button type="submit" className="btn-primary">{busy ? "Saving…" : dialog.type === "payment" ? "Record payment" : dialog.type === "draft" ? "Save draft" : title}</button>
         </div>
       </fieldset>
     </form>

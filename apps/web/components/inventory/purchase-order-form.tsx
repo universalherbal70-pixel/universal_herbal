@@ -61,11 +61,12 @@ function localDate() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-export function PurchaseOrderForm({ products, order, owner, embedded = false, onClose, onSaved }: {
+export function PurchaseOrderForm({ products, order, owner, embedded = false, workflow = false, onClose, onSaved }: {
   products: Product[];
   order?: PurchaseOrder;
   owner?: string;
   embedded?: boolean;
+  workflow?: boolean;
   onClose: () => void;
   onSaved: (order: PurchaseOrder) => void;
 }) {
@@ -88,7 +89,7 @@ export function PurchaseOrderForm({ products, order, owner, embedded = false, on
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving.current) return;
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
     const read = (name: string) => String(data.get(name) ?? "").trim() || undefined;
     const number = (name: string) => read(name) === undefined ? undefined : Number(read(name));
     function address(prefix: string): PurchaseOrderAddress {
@@ -114,7 +115,7 @@ export function PurchaseOrderForm({ products, order, owner, embedded = false, on
     try {
       const draft = {
         supplier,
-        status: data.get("status") as PurchaseOrderStatus,
+        status: (read("status") ?? order?.status ?? "draft") as PurchaseOrderStatus,
         expectedOn: read("expectedOn"),
         notes: read("notes"),
         details: {
@@ -166,11 +167,11 @@ export function PurchaseOrderForm({ products, order, owner, embedded = false, on
             <Field label="Carrier"><input name="carrier" className={input} maxLength={200} defaultValue={details?.carrier} /></Field>
             <Field label="Excise duty (INR)"><input name="exciseDuty" type="number" min={0} max={2_147_483_647} step="0.01" className={input} defaultValue={details?.exciseDuty} /></Field>
             <Field label="Sales commission (INR)"><input name="salesCommission" type="number" min={0} max={2_147_483_647} step="0.01" className={input} defaultValue={details?.salesCommission} /></Field>
-            <Field label="Status">
+            {!workflow && <Field label="Status">
               <select name="status" className="select rounded-lg" defaultValue={order?.status ?? "draft"}>
                 <option value="draft">Draft</option><option value="ordered">Ordered</option>
               </select>
-            </Field>
+            </Field>}
           </div>
         </section>
 
@@ -235,10 +236,13 @@ export function PurchaseOrderForm({ products, order, owner, embedded = false, on
         </section>
       </fieldset>
       {error && <p role="alert" className="rounded-xl border border-line bg-surface p-3 text-sm font-semibold text-clay">{error}</p>}
-      <div className="flex justify-end">
-        <button type="submit" className="btn-primary" disabled={pending || !products.length}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="submit" className={workflow ? "btn-secondary" : "btn-primary"} disabled={pending || !products.length}>
           {pending ? "Saving..." : order ? "Save Changes" : "Create Purchase Order"}
         </button>
+        {workflow && <button type="submit" name="status" value="ordered" className="btn-primary" disabled={pending || !products.length}>
+          Send for approval
+        </button>}
       </div>
     </form>
   );

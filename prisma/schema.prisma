@@ -12,6 +12,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model JobWorkDispatch {
+  id           String   @id
+  number       Int      @unique @default(autoincrement())
+  processor    String
+  material     String
+  quantity     String
+  dispatchedOn String
+  courier      String?
+  tracking     String?
+  receivedAt   DateTime?
+  createdBy    String
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -338,7 +351,36 @@ model Invoice {
   @@map("invoices")
 }
 
+model VendorSupply {
+  id String @id @default(cuid())
+  vendorId String
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  product String
+  pricePaise Int
+  unit String
+
+  @@unique([vendorId, product, unit])
+  @@map("vendor_supplies")
+}
+
+model VendorDocument {
+  id String @id @default(cuid())
+  vendorId String
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  kind String
+  name String
+  mime String
+  content Bytes
+  createdAt DateTime @default(now())
+
+  @@index([vendorId])
+  @@map("vendor_documents")
+}
+
 model Vendor {
+  number Int @unique @default(autoincrement())
+  supplies VendorSupply[]
+  documents VendorDocument[]
   id          String   @id @default(cuid())
   name        String
   contactName String?
@@ -370,6 +412,7 @@ model PurchaseOrder {
   approvedAt  DateTime?
   approvedBy  String?
   financeDocument FinanceDocument?
+  shipment PurchaseShipment?
   goodsReceipts GoodsReceipt[]
   sourceQuotationId String? @unique
   sourceQuotation   PurchasingRecord? @relation(fields: [sourceQuotationId], references: [id], onDelete: Restrict)
@@ -399,6 +442,8 @@ model GoodsReceipt {
 }
 
 model PurchaseOrderItem {
+  inspections QualityRecord[]
+  arrivals WarehouseArrival[]
   id         String        @id @default(cuid())
   orderId    String
   productId  String
@@ -486,6 +531,7 @@ model Order {
   total         Int
   city          String
   channel       String   @default("web")
+  courierPartner String?
   expectedAt    DateTime
   ownerId       String?
   note          String?
@@ -991,7 +1037,47 @@ model PurchasingRecord {
   @@map("purchasing_records")
 }
 
+model TransporterConnection {
+  id String @id
+  deployment String
+  encryptedKey String
+
+  @@map("transporter_connections")
+}
+
+model TransporterReceipt {
+  id String @id
+  submittedAt DateTime
+  answers Json
+  review String?
+  reviewedBy String?
+  reviewedAt DateTime?
+
+  @@index([submittedAt])
+  @@map("transporter_receipts")
+}
+
+model PurchaseShipment {
+  orderId String @id
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  grn String @unique
+  arrangement String?
+  carrier String?
+  lr String?
+  vehicle String?
+  document Bytes?
+  mime String?
+  dispatchedAt DateTime?
+  transitAt DateTime?
+  tracking String?
+
+  @@map("purchase_shipments")
+}
+
 model QualityRecord {
+  arrival WarehouseArrival?
+  purchaseItemId String?
+  purchaseItem PurchaseOrderItem? @relation(fields: [purchaseItemId], references: [id], onDelete: Restrict)
   id               String   @id @default(cuid())
   number           Int      @unique @default(autoincrement())
   kind             String
@@ -1012,7 +1098,27 @@ model QualityRecord {
   @@map("quality_records")
 }
 
+model WarehouseArrival {
+  id String @id @default(cuid())
+  itemId String
+  item PurchaseOrderItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  receiptId String?
+  warehouse String
+  quantity Int
+  receivedOn String
+  lotId String?
+  lot BatchLot? @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  inspectionId String? @unique
+  inspection QualityRecord? @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  releasedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([itemId])
+  @@map("warehouse_arrivals")
+}
+
 model BatchLot {
+  arrivals WarehouseArrival[]
   id          String    @id @default(cuid())
   productId   String
   productName String

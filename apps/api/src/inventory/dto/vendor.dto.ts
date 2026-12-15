@@ -1,8 +1,38 @@
-import { Transform } from "class-transformer";
-import { IsBoolean, IsEmail, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { Transform, Type } from "class-transformer";
+import { ArrayMaxSize, IsArray, ValidateNested, IsBoolean, IsEmail, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import type { VendorInput } from "@herbal/types";
 
+class SupplyDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(200)
+  product!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  pricePaise!: number;
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(30)
+  unit!: string;
+}
+
 export class CreateVendorDto implements VendorInput {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => SupplyDto)
+  supplies?: SupplyDto[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  removeDocumentIds?: string[];
+
+
   @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
   @IsString()
   @MinLength(1)

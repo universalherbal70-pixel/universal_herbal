@@ -2,21 +2,27 @@
 
 import { useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Truck } from "lucide-react";
 import type { Order } from "@herbal/types";
 import { orderStatuses } from "@herbal/config";
+import { orderStatusLabels } from "@herbal/shared";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
 import type { OrderChanges } from "@/lib/api";
+import { CourierDrawer } from "./courier-drawer";
 
-export function AdminOrderActions({ order, onDeleted, compact = false }: { order: Order; onDeleted?: () => void; compact?: boolean }) {
+export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatched, compact = false }: {
+  order: Order; onDeleted?: () => void; onAssignCourier?: () => void; onDispatched?: () => void; compact?: boolean;
+}) {
   const { user, editOrder, deleteOrder } = useCrm();
   const { toast } = useToast();
   const [mode, setMode] = useState<"edit" | "delete" | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [assigning, setAssigning] = useState(false);
   if (user?.role !== "admin") return null;
+  const openCourier = onAssignCourier ?? (() => setAssigning(true));
 
   const paymentEditable = ["pending", "overdue"].includes(order.paymentStatus);
   const deleteRestriction = !paymentEditable
@@ -54,6 +60,8 @@ export function AdminOrderActions({ order, onDeleted, compact = false }: { order
           ...(note === (order.note ?? "") ? {} : { note }),
         };
         if (Object.keys(patch).length) await editOrder(order.id, patch);
+        if (status === "packed" && order.status !== "packed") openCourier();
+        if (status === "shipped" && order.status !== "shipped") onDispatched?.();
       }
       toast({ title: mode === "delete" ? "Order deleted" : "Order saved", description: order.number });
       setMode(null);
@@ -66,6 +74,10 @@ export function AdminOrderActions({ order, onDeleted, compact = false }: { order
 
   return (
     <div className={compact ? "flex w-max items-center gap-1.5" : "flex flex-wrap gap-2"}>
+      {order.status === "packed" && <button type="button" className={compact ? "icon-btn size-8" : "btn-secondary"}
+        aria-label={`Assign courier for ${order.number}`} title={order.courierPartner ?? "Assign courier"} onClick={openCourier}>
+        <Truck aria-hidden="true" className="size-4" /> {!compact && (order.courierPartner ? "Change courier" : "Assign courier")}
+      </button>}
       <button type="button" onClick={() => open("edit")} className={compact ? "icon-btn size-8" : "btn-secondary"}
         aria-label={`Edit ${order.number}`} title={compact ? "Edit order" : undefined}>
         <Pencil className="size-3.5" /> {compact ? null : "Edit"}
@@ -91,7 +103,10 @@ export function AdminOrderActions({ order, onDeleted, compact = false }: { order
                     Status
                     <select name="status" className="select mt-1 w-full capitalize" defaultValue={order.status}>
                       {orderStatuses.map((status) => (
-                        <option key={status} value={status} disabled={order.status === "cancelled" && status !== "cancelled"}>{status}</option>
+                        <option key={status} value={status} disabled={
+                          (order.status === "cancelled" && status !== "cancelled") ||
+                          (status === "shipped" && order.status !== "shipped" && (order.status !== "packed" || !order.courierPartner))
+                        }>{orderStatusLabels[status]}</option>
                       ))}
                     </select>
                   </label>
@@ -134,6 +149,7 @@ export function AdminOrderActions({ order, onDeleted, compact = false }: { order
         </Modal>,
         document.body,
       ) : null}
+      {assigning && <CourierDrawer order={order} onClose={() => setAssigning(false)} />}
     </div>
   );
 }

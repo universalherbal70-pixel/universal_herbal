@@ -167,6 +167,7 @@ export const mapOrder = (row: OrderWithRelations): Order => ({
   total: row.total,
   city: row.city,
   channel: row.channel as Order["channel"],
+  courierPartner: row.courierPartner ?? undefined,
   createdAt: row.createdAt.toISOString(),
   expectedAt: row.expectedAt.toISOString(),
   ownerId: row.ownerId ?? "",

@@ -2,12 +2,14 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, FilePlus2, FileText, MoreHorizontal, Search, Upload } from "lucide-react";
+import { Download, FilePlus2, FileText, MoreHorizontal, Upload } from "lucide-react";
 import { formatDate } from "@herbal/shared";
 import type { BusinessAccount, CrmDocument, DocumentLink, Paginated } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { Tabs } from "@/components/ui/tabs";
 import { documentFileUrl, listBusinessAccounts, listDocuments } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { documentCategories, documentRecordHref, recordKinds } from "@/lib/documents";
@@ -103,61 +105,51 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
         </div>
       ) : (
         <PageHeader eyebrow="Sales" title="Documents" description="Manage files linked to deals, companies, and contacts."
-          actions={<><Link href="/finance/invoices/saved" className="btn-secondary">Order invoices</Link>{canUpload && <>{generate}{upload}</>}</>}
+          actions={<><Link href="/finance/invoices/saved" className="btn-secondary">Sales Invoices</Link>{canUpload && <>{generate}{upload}</>}</>}
         />
       )}
-      {!scope && (
-        <div className="flex gap-4 border-b border-line" aria-label="Document views">
-          {tabs.map((item) => (
-            <button key={item} type="button" aria-pressed={tab === item}
-              className={`border-b-2 px-1 pb-2.5 text-sm font-semibold focus-visible:outline-emerald ${tab === item ? "border-emerald text-forest" : "border-transparent text-muted hover:text-ink"}`}
-              onClick={() => { setTab(item); setRecord(noRecord); setPage(1); setNotice(""); }}
-            >{item}</button>
-          ))}
+      <section className="card" aria-label={template ? "Templates" : "Documents"}>
+        <div className="flex flex-col gap-3 rounded-t-2xl border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={(value) => { setSearch(value); setPage(1); }}
+            label="Search documents" placeholder="Search file or record name" maxLength={180}>
+            <select aria-label="Document type" className="select w-auto max-w-full py-2 text-[11.5px]"
+              value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
+              <option value="">All types</option>
+              <CategoryOptions />
+            </select>
+            {!scope && !template && <RecordFields filter value={record} onChange={(value) => { setRecord(value); setPage(1); }}
+              records={records} loadingCompanies={!companies && !companyError} />}
+            <input aria-label="Upload date" type="date" className="input w-auto max-w-full py-2 text-[11.5px]"
+              value={uploadedOn} onChange={(event) => {
+                setUploadedOn(event.target.validity.valid ? event.target.value : ""); setPage(1);
+              }} />
+            {filtered && <button type="button" className="btn-ghost text-xs" onClick={() => {
+              setSearch(""); setCategory(""); setRecord(noRecord); setUploadedOn(""); setPage(1);
+            }}>Clear filters</button>}
+          </SearchFilters>
+          {!scope && <nav aria-label="Document views">
+            <Tabs items={tabs.map((item) => ({ id: item, label: item }))}
+              value={tab} onChange={(item) => { setTab(item as typeof tab); setRecord(noRecord); setPage(1); setNotice(""); }}
+              layoutId="document-view-tabs" />
+          </nav>}
         </div>
-      )}
-      <div className="card flex flex-wrap items-end gap-3 p-3 sm:p-4">
-        <label className="grid w-full gap-1 text-xs font-medium text-ink sm:w-auto sm:min-w-52 sm:flex-1">
-          Search documents
-          <span className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <input type="search" className="input pl-9" placeholder="File or record name" maxLength={180} value={search}
-              onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-          </span>
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-ink">
-          Document type
-          <select className="select" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
-            <option value="">All types</option>
-            <CategoryOptions />
-          </select>
-        </label>
-        {!scope && !template && <RecordFields filter value={record} onChange={(value) => { setRecord(value); setPage(1); }} records={records} loadingCompanies={!companies && !companyError} />}
-        <label className="grid gap-1 text-xs font-medium text-ink">
-          Upload date
-          <input type="date" className="input" value={uploadedOn} onChange={(event) => {
-            setUploadedOn(event.target.validity.valid ? event.target.value : ""); setPage(1);
-          }} />
-        </label>
-        {filtered && <button type="button" className="btn-ghost" onClick={() => { setSearch(""); setCategory(""); setRecord(noRecord); setUploadedOn(""); setPage(1); }}>Clear filters</button>}
-      </div>
-      {companyError && needsCompanies && (
-        <p role="alert" className="text-sm text-clay">{companyError} <button type="button" className="font-semibold underline" onClick={() => { setCompanyError(""); setCompanyAttempt(companyAttempt + 1); }}>Retry companies</button></p>
-      )}
-      {notice && <p role="status" className="text-sm text-forest">{notice}</p>}
-      {!current ? (
-        <p role="status" className="card p-5 text-sm text-muted">Loading documents...</p>
-      ) : current.error ? (
-        <div role="alert" className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm text-clay">
-          <p>{current.error}</p>
-          <button type="button" className="btn-secondary" onClick={() => setVersion(version + 1)}>Retry</button>
-        </div>
-      ) : !data?.data.length ? (
-        <EmptyState title={filtered ? "No files match these filters" : template ? "No templates yet" : "No documents yet"}
-          description={filtered ? "Try a different search or clear the filters." : undefined}
-        />
-      ) : (
-        <section className="card" aria-label={template ? "Templates" : "Documents"}>
+        {companyError && needsCompanies && (
+          <p role="alert" className="px-4 py-2 text-sm text-clay">{companyError} <button type="button" className="font-semibold underline" onClick={() => { setCompanyError(""); setCompanyAttempt(companyAttempt + 1); }}>Retry companies</button></p>
+        )}
+        {notice && <p role="status" className="px-4 py-2 text-sm text-forest">{notice}</p>}
+        {!current ? (
+          <p role="status" className="p-5 text-sm text-muted">Loading documents...</p>
+        ) : current.error ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm text-clay">
+            <p>{current.error}</p>
+            <button type="button" className="btn-secondary" onClick={() => setVersion(version + 1)}>Retry</button>
+          </div>
+        ) : !data?.data.length ? (
+          <div className="p-4">
+            <EmptyState title={filtered ? "No files match these filters" : template ? "No templates yet" : "No documents yet"}
+              description={filtered ? "Try a different search or clear the filters." : undefined} />
+          </div>
+        ) : <>
           <table role="table" className="block w-full text-left text-sm md:table md:table-fixed">
             <thead role="rowgroup" className="sr-only bg-paper/60 text-xs text-muted md:not-sr-only md:table-header-group">
               <tr role="row">
@@ -208,9 +200,10 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
             </tbody>
           </table>
           <Pagination label="Document pages" page={data.page} pageCount={Math.ceil(data.total / data.pageSize)} total={data.total}
-            start={(data.page - 1) * data.pageSize + 1} end={(data.page - 1) * data.pageSize + data.data.length} onPageChange={setPage} />
-        </section>
-      )}
+            start={(data.page - 1) * data.pageSize + 1} end={(data.page - 1) * data.pageSize + data.data.length} onPageChange={setPage}
+            summary={<>Showing {(data.page - 1) * data.pageSize + 1}&ndash;{(data.page - 1) * data.pageSize + data.data.length} of {data.total} {template ? "templates" : "documents"}</>} />
+        </>}
+      </section>
       {preview && <DocumentPreview key={preview.id} document={preview} onClose={() => setPreview(undefined)} />}
       {form && <DocumentForm action={form.action} document={form.document} scope={form.action === "upload" || form.action === "generate" ? scope : undefined}
         organization={state.settings.businessName || state.settings.name || "Chemical Sample CRM"}

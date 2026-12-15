@@ -8,7 +8,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { SummaryCards } from "@/components/ui/summary-cards";
+import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { listCalls } from "@/lib/api";
 import { callDuration, callOutcome, callOutcomeLabels, summarizeCalls } from "@/lib/calls";
@@ -36,6 +38,10 @@ export function CallsPage() {
   const [attempt, setAttempt] = useState(0);
   const [form, setForm] = useState<{ entry?: SalesActivityEntry }>();
   const [now, setNow] = useState(() => new Date());
+  const [search, setSearch] = useState("");
+  const [direction, setDirection] = useState("");
+  const [owner, setOwner] = useState("");
+  const [outcome, setOutcome] = useState("");
 
   useEffect(() => {
     if (!user?.id) return;
@@ -61,7 +67,15 @@ export function CallsPage() {
     if (aScheduled !== bScheduled) return aScheduled ? -1 : 1;
     return aScheduled ? activityTimestamp(a).localeCompare(activityTimestamp(b)) : activityTimestamp(b).localeCompare(activityTimestamp(a));
   });
-  const pagination = usePagination(rows);
+  const owners = new Map(rows.map((entry) => [entry.actorId, entry.actor]));
+  const term = search.trim().toLowerCase();
+  const matching = rows.filter((entry) =>
+    (!outcome || callOutcome(entry) === outcome) &&
+    (!direction || (entry.call?.direction ?? "unknown") === direction) &&
+    (!owner || entry.actorId === owner) &&
+    (!term || [entry.title, entry.detail, entry.call?.contactName, entry.call?.company, entry.link?.name, entry.actor]
+      .some((value) => value?.toLowerCase().includes(term))));
+  const pagination = usePagination(matching, JSON.stringify([term, direction, owner, outcome]));
   const metrics = summarizeCalls(entries ?? [], now);
   const count = (value: number) => entries ? value.toLocaleString("en-IN") : noValue;
 
@@ -76,14 +90,37 @@ export function CallsPage() {
         { label: "Avg duration", value: metrics.average == null ? noValue : callDuration(metrics.average), hint: "Connected calls in the last 30 days", icon: <Clock3 className="size-4" />, accent: "#9b641d" },
         { label: "Demos booked", value: count(metrics.demos), hint: "Last 30 days", icon: <CalendarCheck className="size-4" />, accent: "#7659a7" },
       ]} />
-      <section className="card" aria-label="Call history">
+      <section className="card overflow-hidden" aria-label="Call history">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={setSearch} label="Search calls" placeholder="Search contact, company or notes">
+            <select aria-label="Call direction" className="select w-auto py-2 text-[11.5px]" value={direction} onChange={(event) => setDirection(event.target.value)}>
+              <option value="">All directions</option>
+              <option value="inbound">Inbound</option>
+              <option value="outbound">Outbound</option>
+              <option value="unknown">Direction unavailable</option>
+            </select>
+            <select aria-label="Call owner" className="select w-auto max-w-full py-2 text-[11.5px]" value={owner} onChange={(event) => setOwner(event.target.value)}>
+              <option value="">All owners</option>
+              {[...owners].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            {(search || direction || owner || outcome) && <button type="button" className="btn-ghost text-xs" onClick={() => {
+              setSearch(""); setDirection(""); setOwner(""); setOutcome("");
+            }}>Clear filters</button>}
+          </SearchFilters>
+          <Tabs items={[
+            { id: "", label: "All", count: entries ? rows.length : undefined },
+            ...Object.entries(callOutcomeLabels).map(([id, label]) => ({
+              id, label, count: entries ? rows.filter((entry) => callOutcome(entry) === id).length : undefined,
+            })),
+          ]} value={outcome} onChange={setOutcome} layoutId="call-outcome-tabs" />
+        </div>
         {error ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
             <p className="text-clay">{error}</p>
             <button type="button" className="btn-secondary" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Retry</button>
           </div>
-        ) : !entries ? <p role="status" className="p-5 text-sm text-muted">Loading calls...</p> : !rows.length ? (
-          <div className="p-4"><EmptyState title="No calls recorded yet" icon={<Phone aria-hidden="true" className="size-5" />} /></div>
+        ) : !entries ? <p role="status" className="p-5 text-sm text-muted">Loading calls...</p> : !matching.length ? (
+          <div className="p-4"><EmptyState title={rows.length ? "No calls match your filters" : "No calls recorded yet"} icon={<Phone aria-hidden="true" className="size-5" />} /></div>
         ) : (
           <>
             <table role="table" className="block w-full text-left text-sm lg:table lg:table-fixed">
@@ -140,9 +177,12 @@ export function CallsPage() {
                 })}
               </tbody>
             </table>
-            <Pagination label="Call history pages" {...pagination} />
           </>
         )}
+        {entries && !error && <Pagination label="Call history pages" {...pagination}
+          summary={pagination.total > 0
+            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching calls</>
+            : "0 matching calls"} />}
       </section>
       {form && <CallForm entry={form.entry} onClose={() => setForm(undefined)} onSaved={(entry) => {
         setEntries((current) => [...(current ?? []).filter(({ id }) => id !== entry.id), entry]);

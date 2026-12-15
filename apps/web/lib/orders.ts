@@ -1,4 +1,20 @@
-import { isChemicalCategory, type Order, type Product } from "@herbal/types";
+import { isChemicalCategory, type Order, type OrderStatus, type Product } from "@herbal/types";
+
+export type SalesOrderTab = "all" | OrderStatus;
+
+export function salesOrdersHref(tab: SalesOrderTab) {
+  const params = new URLSearchParams();
+  if (tab !== "all") params.set("tab", tab);
+  return params.size ? `/orders?${params}` : "/orders";
+}
+
+export function orderIsAwaitingDispatch(order: Pick<Order, "status" | "courierPartner">) {
+  return order.status === "packed" && Boolean(order.courierPartner);
+}
+
+export function orderMatchesTab(order: Pick<Order, "status">, tab: SalesOrderTab) {
+  return tab === "all" || order.status === tab;
+}
 
 /**
  * The Overview surfaces a snapshot of the latest orders, so links out of

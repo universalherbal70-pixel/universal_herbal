@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
-import { ArrowUpRight, CalendarDays, CheckCircle2, Download, LayoutGrid, MapPin, Pencil, Phone, Plus, Target, TrendingUp, Trash2, Upload, Users, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, Download, LayoutGrid, MapPin, Pencil, Phone, Plus, Target, TrendingUp, Trash2, Upload, Users, X } from "lucide-react";
 import { currency, formatDate, leadStageLabels } from "@herbal/shared";
 import type { Lead, LeadStage } from "@herbal/types";
 import { LeadPreview } from "@/components/leads/lead-preview";
@@ -13,6 +13,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { Tabs } from "@/components/ui/tabs";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -20,7 +21,7 @@ import { SummaryCards } from "@/components/ui/summary-cards";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
 import { leadSourceLabels } from "@/lib/lead-sources";
-import { cn, downloadCsv } from "@/lib/utils";
+import { downloadCsv } from "@/lib/utils";
 
 const stages = Object.entries(leadStageLabels) as [LeadStage, string][];
 const leadTabs: { id: LeadStage | "all"; label: string }[] = [
@@ -133,42 +134,29 @@ function LeadsList() {
     ]} />
 
     <section className="card overflow-hidden" aria-label="Lead directory">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 border-b border-line px-4 sm:px-5">
-        <nav aria-label="Lead quick filters" className="flex max-w-full gap-3 overflow-x-auto sm:gap-5">
-          {leadTabs.map(({ id, label }) => <button type="button" key={id} aria-pressed={stage === id}
-            onClick={() => setStage(id)} className={cn(
-              "flex shrink-0 items-center gap-1.5 border-b-2 px-1 py-3 text-sm font-semibold transition-colors",
-              stage === id ? "border-forest text-forest" : "border-transparent text-muted hover:text-ink",
-            )}>
-            {label}
-            {hydrated && <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] tabular-nums", stage === id ? "bg-mint text-forest" : "bg-paper text-muted")}>
-              {count.format(id === "all" ? state.leads.length : stageCounts.get(id) ?? 0)}
-            </span>}
-          </button>)}
-        </nav>
-        <Link href={{ pathname: "/leads", query: { view: "pipeline", ...(source !== "all" ? { source } : {}) } }}
-          className="my-2 inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-forest hover:bg-paper">
-          <LayoutGrid aria-hidden="true" className="size-4" /> Lead pipeline
-        </Link>
-      </div>
-      <div className="border-b border-line px-4 py-4 sm:px-5">
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
         <SearchFilters search={query} onSearch={setQuery} label="Search leads" placeholder="Search name, email, company or item">
-          <select className="select w-auto" aria-label="Lead source" value={source} onChange={(event) => setSourceFilter(event.target.value)}>
+          <select className="select w-auto py-2 text-[11.5px]" aria-label="Lead source" value={source} onChange={(event) => setSourceFilter(event.target.value)}>
             <option value="all">All sources</option>
             {Object.entries(leadSourceLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
           </select>
-          <select className="select w-auto" aria-label="Lead owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
+          <select className="select w-auto py-2 text-[11.5px]" aria-label="Lead owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
             <option value="all">All owners</option>
             {[...team].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
-          </select>
-          <select className="select w-auto" aria-label="Lead status" value={stage} onChange={(event) => setStage(event.target.value as LeadStage | "all")}>
-            <option value="all">All statuses</option>
-            {stages.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
           </select>
           {(query || source !== "all" || owner !== "all" || stage !== "all") && <button type="button" className="btn-ghost text-xs" onClick={() => {
             setQuery(""); setSourceFilter("all"); setOwner("all"); setStage("all");
           }}><X aria-hidden="true" className="size-3.5" /> Clear</button>}
+          <Link href={{ pathname: "/leads", query: { view: "pipeline", ...(source !== "all" ? { source } : {}) } }}
+            className="btn-secondary whitespace-nowrap">
+            <LayoutGrid aria-hidden="true" className="size-4" /> Lead pipeline
+          </Link>
         </SearchFilters>
+        <Tabs items={leadTabs.map(({ id, label }) => ({
+          id,
+          label,
+          count: hydrated ? (id === "all" ? state.leads.length : stageCounts.get(id) ?? 0) : undefined,
+        }))} value={stage} onChange={(value) => setStage(value as typeof stage)} layoutId="lead-status-tabs" />
       </div>
       {!hydrated ? <p role="status" className="px-5 py-8 text-sm text-muted">Loading leads...</p>
         : error && !state.leads.length ? <p role="alert" className="px-5 py-8 text-sm text-clay">{error}</p>
@@ -185,9 +173,9 @@ function LeadsList() {
                       {lead.details?.title && <p className="mt-0.5 text-xs text-muted">{lead.details.title}</p>}
                     </div>
                   </div></td>
-                  <td className="break-all">{lead.email || "—"}</td>
-                  <td className="whitespace-nowrap">{lead.phone ? <a className="inline-flex items-center gap-1.5 hover:text-forest hover:underline"
-                    href={`tel:${lead.phone.replace(/[^+\d]/g, "")}`}>{lead.phone}<Phone aria-hidden="true" className="size-3.5 text-muted" /></a> : "—"}</td>
+                  <td className="[overflow-wrap:anywhere]">{lead.email || "—"}</td>
+                  <td className="whitespace-nowrap">{lead.phone ? <a className="hover:text-forest hover:underline"
+                    href={`tel:${lead.phone.replace(/[^+\d]/g, "")}`}>{lead.phone}</a> : "—"}</td>
                   <td><div className="min-w-28">
                     <span className="font-medium">{lead.company || "—"}</span>
                     {lead.city && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><MapPin aria-hidden="true" className="size-3" /> {lead.city}</p>}

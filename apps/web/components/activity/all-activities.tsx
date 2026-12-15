@@ -8,7 +8,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { SummaryCards } from "@/components/ui/summary-cards";
+import { Tabs } from "@/components/ui/tabs";
 import { TaskPriorityBadge, TaskStatusBadge } from "@/components/tasks/task-badges";
 import { getSalesActivity, listMail, listTasks } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
@@ -157,19 +159,22 @@ export function AllActivities() {
         { label: "Emails", value: metric("email"), icon: <Mail className="size-4" />, accent: typeStyles.email.color },
         { label: "Meetings", value: metric("meeting"), icon: <CalendarDays className="size-4" />, accent: typeStyles.meeting.color },
       ]} />
-      <section className="card" aria-label="Activity list">
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-4 py-3">
-          <input className="input w-full sm:max-w-72" type="search" aria-label="Search activities" placeholder="Search activities" value={search} onChange={(event) => setSearch(event.target.value)} />
-          <select className="select w-auto text-xs" aria-label="Activity type" value={type} onChange={(event) => setType(event.target.value)}>
-            <option value="">All types</option>
-            {Object.entries(typeStyles).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
-          </select>
-          <select className="select max-w-full text-xs sm:w-auto" aria-label="Owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
-            <option value="">All owners</option>
-            {[...owners].sort((a, b) => a[1].localeCompare(b[1])).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-            {rows.some((row) => !row.ownerId) && <option value="unassigned">Unassigned</option>}
-          </select>
-          {(search || type || owner) && <button type="button" className="btn-ghost text-xs" onClick={() => { setSearch(""); setType(""); setOwner(""); }}>Clear filters</button>}
+      <section className="card overflow-hidden" aria-label="Activity list">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          <SearchFilters search={search} onSearch={setSearch} label="Search activities" placeholder="Search activities or related records">
+            <select className="select w-auto max-w-full py-2 text-[11.5px]" aria-label="Activity owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
+              <option value="">All owners</option>
+              {[...owners].sort((a, b) => a[1].localeCompare(b[1])).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+              {rows.some((row) => !row.ownerId) && <option value="unassigned">Unassigned</option>}
+            </select>
+            {(search || type || owner) && <button type="button" className="btn-ghost text-xs" onClick={() => { setSearch(""); setType(""); setOwner(""); }}>Clear filters</button>}
+          </SearchFilters>
+          <Tabs items={[
+            { id: "", label: "All", count: current ? rows.length : undefined },
+            ...Object.entries(typeStyles).map(([id, { label }]) => ({
+              id, label: `${label}s`, count: current ? rows.filter((row) => row.type === id).length : undefined,
+            })),
+          ]} value={type} onChange={setType} layoutId="activity-type-tabs" />
         </div>
         {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
@@ -232,9 +237,12 @@ export function AllActivities() {
                 })}
               </tbody>
             </table>
-            <Pagination label="Activity pages" {...pagination} />
           </>
         )}
+        {current && <Pagination label="Activity pages" {...pagination}
+          summary={pagination.total > 0
+            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching activities</>
+            : "0 matching activities"} />}
       </section>
       {logging && <LogActivityModal full onClose={() => setLogging(false)} onSaved={(entry) => {
         setData((current) => current && { ...current, entries: [entry, ...current.entries], now: entry.createdAt });

@@ -17,19 +17,20 @@ export function RecordFields({ value, onChange, records, filter = false, loading
   filter?: boolean;
   loadingCompanies?: boolean;
 }) {
+  const selectClass = filter ? "select w-auto max-w-full py-2 text-[11.5px]" : "select";
   return (
     <>
       <label className="grid gap-1 text-xs font-medium text-ink">
-        Linked record type
-        <select className="select" value={value.kind} onChange={(event) => onChange({ kind: event.target.value as RecordChoice["kind"], id: "" })}>
+        <span className={filter ? "sr-only" : undefined}>Linked record type</span>
+        <select className={selectClass} value={value.kind} onChange={(event) => onChange({ kind: event.target.value as RecordChoice["kind"], id: "" })}>
           <option value="">{filter ? "All record types" : "No linked record"}</option>
           {Object.entries(recordKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
         </select>
       </label>
       {value.kind && (
         <label className="grid min-w-0 gap-1 text-xs font-medium text-ink">
-          {recordKinds[value.kind]}
-          <select className="select" value={value.id} required={!filter} onChange={(event) => onChange({ ...value, id: event.target.value })}>
+          <span className={filter ? "sr-only" : undefined}>{recordKinds[value.kind]}</span>
+          <select className={selectClass} value={value.id} required={!filter} onChange={(event) => onChange({ ...value, id: event.target.value })}>
             <option value="">{filter ? "Any record" : "Select a record"}</option>
             {loadingCompanies && value.kind === "company" && <option disabled>Loading companies...</option>}
             {records[value.kind].map(({ id, name }) => <option key={id} value={id}>{name}</option>)}

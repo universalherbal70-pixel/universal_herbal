@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { FilesInterceptor } from "@nestjs/platform-express";
+import { cleanDocumentName, identifyFile } from "../documents/document-files";
+import { BadRequestException, Header, StreamableFile, UploadedFiles, UseInterceptors, ValidationPipe, Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
@@ -42,6 +44,46 @@ export class InventoryController {
   @Get("supplier-directory")
   supplierDirectory() {
     return this.inventory.supplierDirectory();
+  }
+
+  @Get("vendors/:id/documents/:fileId")
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Content-Type-Options", "nosniff")
+  async vendorFile(@Param("id") id: string, @Param("fileId") fileId: string) {
+    const file = await this.inventory.vendorDocument(id, fileId);
+    return new StreamableFile(file.content, {
+      type: file.mime, disposition: "attachment; filename*=UTF-8''" + encodeURIComponent(file.name),
+    });
+  }
+
+  @Post("supplier-profile")
+  @UseInterceptors(FilesInterceptor("documents", 12, { limits: { fileSize: 10 * 1024 * 1024, fields: 3, fieldSize: 128 * 1024 } }))
+  async saveSupplier(@CurrentUser() user: SessionUser, @Body("profile") profile: string, @Body("vendorId") id: string | undefined,
+    @Body("kinds") kinds: string, @UploadedFiles() uploads: { originalname: string; buffer: Buffer }[] = []) {
+    await this.users.requireAdmin(user.id);
+    let data: unknown;
+    let categories: unknown;
+    try { data = JSON.parse(profile); categories = JSON.parse(kinds); }
+    catch { throw new BadRequestException("Invalid supplier profile."); }
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(categories) ||
+        categories.length !== uploads.length || categories.some(kind => !["SDS", "TDS", "COA"].includes(kind))) {
+      throw new BadRequestException("Check the supplier details and document types.");
+    }
+    if (uploads.reduce((total, file) => total + file.buffer.length, 0) > 10 * 1024 * 1024) {
+      throw new BadRequestException("Supplier documents must total 10 MB or less.");
+    }
+    const dto: CreateVendorDto = await new ValidationPipe({ transform: true, whitelist: true }).transform(data, {
+      type: "body", metatype: CreateVendorDto,
+    });
+    const files = uploads.map((file, index) => {
+      const name = cleanDocumentName(file.originalname);
+      const mime = identifyFile(name, file.buffer);
+      if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mime)) {
+        throw new BadRequestException("Upload PDF, JPG, PNG or WebP supplier documents.");
+      }
+      return { kind: categories[index], name, mime, content: new Uint8Array(file.buffer) };
+    });
+    return id ? this.inventory.updateVendor(id, dto, files) : this.inventory.createVendor(dto, files);
   }
 
   @Post("vendors")
