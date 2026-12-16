@@ -63,6 +63,7 @@ function LoginForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   // `new Date()` is a runtime-only value; setting it after mount keeps this
@@ -78,6 +79,7 @@ function LoginForm() {
 
   const switchMode = (next: Mode) => {
     setMode(next);
+    setSubmitted(false);
     setError("");
     setPassword("");
     setConfirmPassword("");
@@ -96,6 +98,7 @@ function LoginForm() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSubmitted(false);
     setError("");
 
     if (isSignup) {
@@ -111,13 +114,10 @@ function LoginForm() {
 
       setLoading(true);
       try {
-        await signupWithApi(
-          parsed.data.name,
-          parsed.data.email,
-          parsed.data.password,
-          parsed.data.remember ?? true,
-        );
-        finishAuth();
+        await signupWithApi(parsed.data.name, parsed.data.email, parsed.data.password);
+        switchMode("login");
+        setSubmitted(true);
+        setLoading(false);
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : "Could not create your account.");
         setLoading(false);
@@ -198,7 +198,7 @@ function LoginForm() {
                 {adminSignIn
                   ? "Use your administrator email and password to open the admin dashboard."
                   : isSignup
-                  ? "Create an account to manage customer enquiries, the sample catalogue, and orders."
+                  ? "An admin must approve your request before you can sign in."
                   : "Sign in to manage chemical samples, sales enquiries, and inventory."}
               </p>
 
@@ -333,7 +333,7 @@ function LoginForm() {
                 </div>
               ) : null}
 
-              <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-ink-soft">
+              {!isSignup && <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-ink-soft">
                 <span className="relative flex size-4 items-center justify-center">
                   <input
                     type="checkbox"
@@ -354,7 +354,12 @@ function LoginForm() {
                   </svg>
                 </span>
                 Keep me signed in for 7 days
-              </label>
+              </label>}
+              {submitted && (
+                <p role="status" className="rounded-xl bg-mint p-3 text-sm text-forest">
+                  Request sent. You can sign in with this email and password once an admin approves your account.
+                </p>
+              )}
 
               {error ? (
                 <motion.p
@@ -370,11 +375,11 @@ function LoginForm() {
                 {loading ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    {isSignup ? "Creating your account…" : "Opening workspace…"}
+                    {isSignup ? "Sending your request…" : "Opening workspace…"}
                   </>
                 ) : (
                   <>
-                    {adminSignIn ? "Open admin dashboard" : isSignup ? "Create account" : "Enter workspace"} <ArrowRight className="size-4" />
+                    {adminSignIn ? "Open admin dashboard" : isSignup ? "Request access" : "Enter workspace"} <ArrowRight className="size-4" />
                   </>
                 )}
               </button>

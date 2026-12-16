@@ -1,3 +1,4 @@
+import { managedRoles } from "./managed-roles";
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { User } from "@herbal/types";
 import { Prisma } from "@prisma/client";
@@ -29,8 +30,31 @@ export class UsersService {
     if (!(await this.isAdmin(userId))) throw new ForbiddenException("Administrator access is required");
   }
 
+  pendingRequests() {
+    return this.prisma.user.findMany({
+      where: { role: "pending" },
+      select: { id: true, name: true, email: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async approveRequest(id: string, role: string) {
+    if (!managedRoles.some(value => value === role && value !== "sales_finance")) {
+      throw new ForbiddenException("Choose a valid workspace role.");
+    }
+    const result = await this.prisma.user.updateMany({ where: { id, role: "pending" }, data: { role } });
+    if (!result.count) throw new NotFoundException("This request has already been reviewed.");
+    return { id };
+  }
+
+  async declineRequest(id: string) {
+    const result = await this.prisma.user.deleteMany({ where: { id, role: "pending" } });
+    if (!result.count) throw new NotFoundException("This request has already been reviewed.");
+    return { id };
+  }
+
   async listSalesAccounts(): Promise<User[]> {
-    const rows = await this.prisma.user.findMany({ where: { role: "sales" }, orderBy: { name: "asc" } });
+    const rows = await this.prisma.user.findMany({ where: { role: { in: managedRoles } }, orderBy: { name: "asc" } });
     return rows.map(mapUser);
   }
 
@@ -40,7 +64,7 @@ export class UsersService {
   }
 
   async findOne(id: string, managedOnly = false): Promise<User> {
-    const row = await this.prisma.user.findUnique({ where: { id, ...(managedOnly ? { role: "sales" } : {}) } });
+    const row = await this.prisma.user.findUnique({ where: { id, ...(managedOnly ? { role: { in: managedRoles } } : {}) } });
     if (!row) throw new NotFoundException("Team member not found");
     return mapUser(row);
   }
@@ -48,12 +72,13 @@ export class UsersService {
   async create(dto: CreateUserDto): Promise<User> {
     const count = await this.prisma.user.count();
     const name = dto.name.trim();
+    const role = dto.role ?? "sales";
     try {
       const row = await this.prisma.user.create({
         data: {
           name,
           email: dto.email.trim().toLowerCase(),
-          role: "sales",
+          role,
           phone: dto.phone,
           territory: dto.territory,
           initials: initialsOf(name),
@@ -68,6 +93,37 @@ export class UsersService {
       }
       throw error;
     }
+  }
+
+  async renameManaged(id: string, name: string): Promise<User> {
+    const result = await this.prisma.user.updateMany({
+      where: { id, role: { in: managedRoles } },
+      data: { name, initials: initialsOf(name) },
+    });
+    if (!result.count) throw new NotFoundException("Workspace account not found.");
+    return this.findOne(id, true);
+  }
+
+  async deleteManaged(id: string, adminId: string) {
+    return this.prisma.$transaction(async tx => {
+      // Lock the account so new linked work cannot be added during the transfer.
+      const [account] = await tx.$queryRaw<{ role: string }[]>`
+        SELECT role FROM users WHERE id = ${id} FOR UPDATE
+      `;
+      if (!account || !managedRoles.some(role => role === account.role)) {
+        throw new NotFoundException("Workspace account not found.");
+      }
+      const admin = await tx.user.findUnique({ where: { id: adminId }, select: { role: true } });
+      if (admin?.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+
+      await tx.mailCampaign.updateMany({ where: { ownerId: id }, data: { ownerId: adminId } });
+      await tx.mailSignature.updateMany({
+        where: { ownerId: id }, data: { ownerId: adminId, isDefault: false },
+      });
+      await tx.importJob.updateMany({ where: { userId: id }, data: { userId: adminId } });
+      await tx.exportJob.updateMany({ where: { userId: id }, data: { userId: adminId } });
+      return tx.user.delete({ where: { id }, select: { id: true } });
+    });
   }
 
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<User> {

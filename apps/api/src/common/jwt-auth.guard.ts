@@ -1,6 +1,8 @@
+import { managedRoles } from "../users/managed-roles";
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -34,7 +36,7 @@ export class JwtAuthGuard implements CanActivate {
 
     const request = context
       .switchToHttp()
-      .getRequest<{ headers: Record<string, string | undefined>; user?: SessionUser }>();
+      .getRequest<{ method: string; headers: Record<string, string | undefined>; user?: SessionUser }>();
     const header = request.headers.authorization;
     const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
 
@@ -51,10 +53,13 @@ export class JwtAuthGuard implements CanActivate {
     }
     const current = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { role: true, name: true } });
     if (!current) throw new UnauthorizedException("Your account is unavailable");
-    if (current.role !== "admin" && current.role !== "sales") {
+    if (!["admin", ...managedRoles].includes(current.role)) {
       throw new UnauthorizedException("Your account role is unavailable");
     }
-    request.user = { ...payload.user, name: current.name, role: current.role };
+    if (current.role !== "admin" && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      throw new ForbiddenException("Your account has view-only access. Contact an admin to make changes.");
+    }
+    request.user = { ...payload.user, name: current.name, role: current.role as SessionUser["role"] };
     return true;
   }
 }

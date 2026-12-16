@@ -21,6 +21,8 @@
     "start": "npm run start --workspace @herbal/web",
     "start:worker": "npm run start:worker --workspace @herbal/api",
     "start:chatbot": "python -m uvicorn app.main:app --app-dir services/chatbot --port 8001",
+    "test:marketing": "node apps/api/test/marketing.integration.cjs",
+    "test:marketing:browser": "node apps/api/test/marketing.integration.cjs --browser",
     "test:chatbot": "python -m unittest discover -s services/chatbot/tests -v",
     "lint": "npm run lint --workspace @herbal/web",
     "typecheck": "npm run typecheck:web",

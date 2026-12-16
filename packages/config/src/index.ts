@@ -132,11 +132,6 @@ export const activityNavigation: NavItem[] = [
   { label: "Email", href: "/activity/email", icon: "mail" },
 ];
 
-export const sampleNavigation: NavSection = {
-  label: "Sample",
-  items: [{ label: "Chemical Samples", href: "/samples", icon: "flask-conical" }],
-};
-
 export const inventoryStockSections = {
   "stock-in": "Stock In",
   "stock-out": "Stock Out",
@@ -275,9 +270,9 @@ export const navigation: NavSection[] = [
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Accounts", href: "/accounts", icon: "building" },
       { label: "Deals", href: "/deals", icon: "briefcase" },
+      { label: "Sample Order", href: "/samples", icon: "flask-conical" },
       { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
       { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },
-      { label: "Transporter Receipts", href: "/transporter-receipts", icon: "receipt" },
       { label: "Forecast", href: "/forecasts", icon: "trending-up" },
       { label: "Documents", href: "/documents", icon: "file-text" },
     ],

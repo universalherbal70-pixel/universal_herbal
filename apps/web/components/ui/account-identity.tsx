@@ -1,10 +1,11 @@
+import { managedRoleLabels } from "@/lib/managed-roles";
 import { ShieldCheck } from "lucide-react";
 import type { SessionUser } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 
 const labels: Record<SessionUser["role"], string> = {
   admin: "Administrator",
-  sales: "Sales",
+  ...managedRoleLabels,
 };
 
 export function AccountIdentity({ account, size = "md" }: {

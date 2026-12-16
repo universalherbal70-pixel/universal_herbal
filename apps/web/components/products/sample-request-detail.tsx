@@ -85,7 +85,7 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
   const nextStatus = sampleTrialStatuses[currentStep + 1];
   const nextLabel = nextStatus ? nextActions[request.trialStatus as keyof typeof nextActions] : undefined;
   const workflow = sampleWorkflow(request);
-  const canAdvance = user?.role === "admin" || user?.role === "sales";
+  const canAdvance = user?.role === "admin";
   const conversionActions = request.conversionStatus === "Pending" ? ["Converted", "Rejected"] as const : ["Pending"] as const;
 
   return <div className="space-y-5">

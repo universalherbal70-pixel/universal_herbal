@@ -159,10 +159,19 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   }, [loadWorkspace, router]);
 
   useEffect(() => {
-    if (booted.current) return;
+    if (booted.current || window.location.pathname === "/login") return;
     booted.current = true;
     void bootstrap();
   }, [bootstrap]);
+
+  // Recheck the account when a workspace is restored from the browser's back/forward cache.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted && window.location.pathname !== "/login") window.location.reload();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
 
   /** Reports failures in the workspace banner without rejecting for UI actions. */
   const guard = useCallback(async (task: () => Promise<void>) => {

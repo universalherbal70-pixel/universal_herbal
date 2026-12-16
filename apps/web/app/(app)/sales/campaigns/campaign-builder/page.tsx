@@ -1,5 +1,5 @@
-import { CampaignBuilder } from "@/components/campaigns/campaign-builder";
+import { redirect } from "next/navigation";
 
-export default function CampaignBuilderPage() {
-  return <CampaignBuilder />;
+export default function CampaignsPage() {
+  redirect("/marketing/campaigns?new=1");
 }

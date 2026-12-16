@@ -1,4 +1,5 @@
 "use client";
+import { useCrm } from "@/lib/crm-store";
 import Link from "next/link";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -25,7 +26,8 @@ type Dialog =
   | { type: "draft"; doc?: FinanceDocument }
   | { type: "payment" | "finalize" | "details" | "credit"; doc: FinanceDocument };
 
-export function FinanceWorkspace({ section, title, canManage }: { section: string; title: string; canManage: boolean }) {
+export function FinanceWorkspace({ section, title }: { section: string; title: string }) {
+  const canManage = useCrm().user?.role === "admin";
   const [result, setResult] = useState<FinanceOverview>();
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);

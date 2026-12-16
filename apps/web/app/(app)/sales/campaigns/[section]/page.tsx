@@ -20,7 +20,9 @@ export default function CampaignSectionPage({ params }: { params: Promise<{ sect
 
 async function CampaignSection({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
-  if (section === "all-campaigns") redirect("/sales/campaigns");
+  if (section === "all-campaigns") redirect("/marketing/campaigns");
+  if (section === "active-campaigns") redirect("/marketing/campaigns?status=Active");
+  if (section === "scheduled-campaigns") redirect("/marketing/campaigns?status=Scheduled");
   if (!isCampaignSection(section)) notFound();
 
   return (

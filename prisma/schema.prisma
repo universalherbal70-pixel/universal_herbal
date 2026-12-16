@@ -808,6 +808,17 @@ model Campaign {
   spend30d   Int
   roas        Int?
 
+  plan        Json?
+  version     Int @default(0)
+  startAt     DateTime?
+  endAt       DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  links       MarketingLink[]
+  deliveries  MarketingDelivery[]
+  events      MarketingEvent[]
+
+  @@index([status, startAt])
   @@map("campaigns")
 }
 
@@ -1160,4 +1171,53 @@ model AutomationRun {
   @@index([createdAt])
   @@index([actorId, createdAt])
   @@map("automation_runs")
+}
+
+model MarketingLink {
+  campaignId String
+  kind String
+  recordId String
+  createdAt DateTime @default(now())
+  campaign Campaign @relation(fields: [campaignId], references: [id])
+  @@id([kind, recordId])
+  @@index([campaignId])
+  @@map("marketing_links")
+}
+
+model MarketingEvent {
+  id String @id @default(cuid())
+  campaignId String?
+  actor String
+  action String
+  createdAt DateTime @default(now())
+  campaign Campaign? @relation(fields: [campaignId], references: [id])
+  @@index([campaignId, createdAt])
+  @@map("marketing_events")
+}
+
+model MarketingConsent {
+  channel String
+  address String
+  state String
+  evidence String
+  updatedAt DateTime @updatedAt
+  @@id([channel, address])
+  @@map("marketing_consent")
+}
+
+model MarketingDelivery {
+  id String @id @default(cuid())
+  campaignId String
+  channel String
+  address String
+  token String @unique @default(uuid())
+  status String @default("Queued")
+  providerId String? @unique
+  attempts Int @default(0)
+  error String?
+  updatedAt DateTime @updatedAt
+  campaign Campaign @relation(fields: [campaignId], references: [id])
+  @@unique([campaignId,channel,address])
+  @@index([status, updatedAt])
+  @@map("marketing_deliveries")
 }

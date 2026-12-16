@@ -43,8 +43,8 @@ export async function POST(request: Request) {
     if (adminSignIn && auth.user.role !== "admin") {
       return Response.json({ statusCode: 403, message: "An administrator account is required." }, { status: 403 });
     }
-    await storeSession(auth, parsed.data.remember ?? true);
-    return Response.json({ user: auth.user });
+    const slot = await storeSession(auth, parsed.data.remember ?? true);
+    return Response.json({ user: auth.user, slot });
   } catch (error) {
     console.error("Sign-in request failed:", error);
     return Response.json(

@@ -1,3 +1,6 @@
+import { MarketingController } from "./marketing.controller";
+import { MarketingRuntime } from "./marketing-runtime";
+import { MailTransport } from "../mail/mail-transport";
 import { Controller, Get, Module } from "@nestjs/common";
 import type { CampaignOverviewData } from "@herbal/types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -43,5 +46,5 @@ class CampaignsController {
   }
 }
 
-@Module({ controllers: [CampaignsController] })
+@Module({ controllers: [CampaignsController, MarketingController], providers: [MarketingRuntime, MailTransport] })
 export class CampaignsModule {}

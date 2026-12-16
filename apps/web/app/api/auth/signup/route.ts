@@ -1,6 +1,5 @@
-import type { AuthResponse } from "@herbal/types";
 import { signupSchema } from "@herbal/validations";
-import { apiUrl, storeSession } from "@/lib/server/api";
+import { apiUrl } from "@/lib/server/api";
 
 export async function POST(request: Request) {
   let payload: unknown;
@@ -38,9 +37,8 @@ export async function POST(request: Request) {
       });
     }
 
-    const auth = JSON.parse(text) as AuthResponse;
-    await storeSession(auth, parsed.data.remember ?? true);
-    return Response.json({ user: auth.user });
+    if (JSON.parse(text).pending !== true) throw new Error("Approval request was not confirmed.");
+    return Response.json({ pending: true }, { status: 202 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "CRM API is unavailable.";
     return Response.json(

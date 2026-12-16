@@ -1,5 +1,7 @@
 "use client";
 
+import { managedRoleLabels } from "@/lib/managed-roles";
+
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -46,6 +48,7 @@ import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { NotificationInbox } from "@/components/settings/notification-inbox";
 import { SalesAccountModal } from "@/components/settings/sales-account-modal";
+import { AccountRequests } from "@/components/settings/account-requests";
 import { TeamRoles } from "@/components/settings/team-roles";
 import { DataJobPanel } from "@/components/settings/data-job-panel";
 import { cn } from "@/lib/utils";
@@ -74,9 +77,8 @@ const roleLabels: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   manager: "Manager",
-  sales: "Sales",
+  ...managedRoleLabels,
   fulfillment: "Fulfilment",
-  finance: "Finance",
 };
 
 const metricPanels: Array<{ key: MetricKey; title: string; description: string }> = [
@@ -133,6 +135,7 @@ function SettingsContent() {
   const [form, setForm] = useState<WorkspaceSettings>(state.settings);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [approvedCount, setApprovedCount] = useState(0);
   const [createSalesOpen, setCreateSalesOpen] = useState(false);
   const [reloadOpen, setReloadOpen] = useState(false);
 
@@ -578,7 +581,7 @@ function SettingsContent() {
               </motion.div>
             ) : null}
 
-            {tab === "team" ? (
+            {isAdmin && tab === "team" ? (
               <motion.div
                 key="team"
                 initial={{ opacity: 0, y: 8 }}
@@ -587,12 +590,16 @@ function SettingsContent() {
                 className="space-y-4 p-5"
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <SectionHeading icon={<Users className="size-4" />} title="Sales accounts" description="Manage Sales access." />
+                  <SectionHeading icon={<Users className="size-4" />} title="Workspace accounts" description="Add, rename or delete workspace accounts." />
                   <button type="button" onClick={() => setCreateSalesOpen(true)} className="btn-primary shrink-0 text-[11.5px]">
-                    <Plus className="size-3.5" /> Add sales account
+                    <Plus className="size-3.5" /> Add account
                   </button>
                 </div>
-                <TeamRoles key={String(createSalesOpen)} />
+                <AccountRequests onApproved={() => {
+                  setApprovedCount(count => count + 1);
+                  void reloadWorkspace();
+                }} />
+                <TeamRoles onChanged={reloadWorkspace} key={String(createSalesOpen) + approvedCount} />
               </motion.div>
             ) : null}
 
@@ -600,15 +607,15 @@ function SettingsContent() {
               <div className="space-y-4 p-5">
                 <SectionHeading icon={<ShieldCheck className="size-4" />} title="Workspace roles" description="Permissions are assigned by account role." />
                 <dl className="space-y-3 text-sm">
-                  <div><dt className="font-semibold">Admin</dt><dd className="text-muted">Manage Sales accounts and company settings.</dd></div>
-                  <div><dt className="font-semibold">Sales</dt><dd className="text-muted">Use the Sales workspace and manage personal notification preferences.</dd></div>
+                  <div><dt className="font-semibold">Admin</dt><dd className="text-muted">Manage workspace accounts and company settings.</dd></div>
+                  <div><dt className="font-semibold">All other roles</dt><dd className="text-muted">View the shared dashboard and workspace records. Only admins can make changes.</dd></div>
                 </dl>
               </div>
             ) : null}
 
             {tab === "teams" ? (
               <div className="space-y-4 p-5">
-                <SectionHeading icon={<Users className="size-4" />} title="Sales team" description="View the Sales accounts in this workspace." />
+                <SectionHeading icon={<Users className="size-4" />} title="Workspace team" description="View accounts and their roles." />
                 <TeamRoles />
               </div>
             ) : null}

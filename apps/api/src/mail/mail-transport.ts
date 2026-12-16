@@ -35,10 +35,20 @@ export class MailTransport implements OnModuleDestroy {
     return !!this.transport;
   }
 
+  async verifyConnection(): Promise<boolean> {
+    if (!this.transport) return false;
+    try {
+      return await this.transport.verify();
+    } catch {
+      return false;
+    }
+  }
+
   async send(to: string, subject: string, text: string, html?: string) {
     if (!this.transport || !this.from) throw new ServiceUnavailableException("SMTP delivery is not configured.");
     const receipt = await this.transport.sendMail({ from: this.from, to, subject, text, html });
     if (!receipt.accepted?.length) throw new Error("SMTP did not accept the address.");
+    return receipt.messageId;
   }
 
   onModuleDestroy() {

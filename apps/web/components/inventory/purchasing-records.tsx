@@ -63,7 +63,7 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
       .some((value) => value?.toLowerCase().includes(query)),
   );
   const pagination = usePagination([...readySources, ...visible], JSON.stringify([kind, query]));
-  const canCreate = !!user && (user.role === "admin" || requests);
+  const canCreate = user?.role === "admin";
   const isAdmin = user?.role === "admin";
   const canEdit = !!user && (isAdmin || (requests && dialog?.item?.createdBy === user.id));
   const headings = requests

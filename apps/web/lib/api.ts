@@ -122,6 +122,24 @@ async function parse<T>(response: Response, fallback: string): Promise<T> {
   }
 }
 
+// Only a routing key is stored here. Credentials stay in path-scoped HttpOnly cookies.
+const slotKey = "uh.workspace.slot";
+function selectSlot(slot: string | undefined, remember: boolean) {
+  if (!slot || !/^[a-f0-9]{32}$/.test(slot)) throw new Error("Invalid session response.");
+  sessionStorage.setItem(slotKey, slot);
+  if (remember) localStorage.setItem(slotKey, slot);
+}
+
+export function workspaceApi() {
+  if (typeof window === "undefined") return "/api";
+  let slot = sessionStorage.getItem(slotKey);
+  if (slot === null) {
+    slot = localStorage.getItem(slotKey) ?? "";
+    sessionStorage.setItem(slotKey, slot);
+  }
+  return /^[a-f0-9]{32}$/.test(slot) ? "/api/t/" + slot : "/api";
+}
+
 function redirectToLogin() {
   if (typeof window === "undefined") return;
   const next = `${window.location.pathname}${window.location.search}`;
@@ -131,7 +149,7 @@ function redirectToLogin() {
   window.location.assign(loginUrl);
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const isForm =
     (typeof FormData !== "undefined" && init.body instanceof FormData) ||
@@ -142,7 +160,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(`/api/crm/${path.replace(/^\/+/, "")}`, {
+    response = await fetch(`${workspaceApi()}/crm/${path.replace(/^\/+/, "")}`, {
       ...init,
       cache: "no-store",
       headers,
@@ -178,7 +196,7 @@ function send<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body
 export async function getSession(): Promise<SessionUser | null> {
   let response: Response;
   try {
-    response = await fetch("/api/auth/session", { cache: "no-store" });
+    response = await fetch(workspaceApi() + "/auth/session", { cache: "no-store" });
   } catch {
     throw new Error("Cannot reach the CRM API. Check that the API server is running.");
   }
@@ -203,47 +221,52 @@ export async function loginWithApi(email: string, password: string, remember: bo
     throw new Error("Cannot reach the CRM API. Check that the API server is running.");
   }
 
-  const payload = await parse<{ user?: SessionUser; message?: unknown }>(
+  const payload = await parse<{ user?: SessionUser; slot?: string; message?: unknown }>(
     response,
     "Invalid sign-in response.",
   );
   if (!response.ok) throw new Error(messageFrom(payload, "Email or password is incorrect."));
   if (!payload.user) throw new Error("The API did not return a user.");
+  selectSlot(payload.slot, remember);
   return payload.user;
 }
 
-export async function signupWithApi(name: string, email: string, password: string, remember: boolean) {
+export async function signupWithApi(name: string, email: string, password: string) {
   let response: Response;
   try {
     response = await fetch("/api/auth/signup", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, email, password, remember }),
+      body: JSON.stringify({ name, email, password }),
     });
   } catch {
     throw new Error("Cannot reach the CRM API. Check that the API server is running.");
   }
 
-  const payload = await parse<{ user?: SessionUser; message?: unknown }>(
-    response,
-    "Invalid sign-up response.",
-  );
-  if (!response.ok) throw new Error(messageFrom(payload, "Could not create your account."));
-  if (!payload.user) throw new Error("The API did not return a user.");
-  return payload.user;
+  const payload = await parse<{ pending?: boolean; message?: unknown }>(response, "Invalid sign-up response.");
+  if (!response.ok || !payload.pending) throw new Error(messageFrom(payload, "Could not submit your request."));
 }
 
 export async function logoutWithApi() {
-  try {
-    await fetch("/api/auth/logout", { method: "POST" });
-  } catch {
-    /* Clearing the local redirect is enough if the API is unreachable. */
-  }
+  const response = await fetch(workspaceApi() + "/auth/logout", { method: "POST" });
+  if (!response.ok) throw new Error("Sign out failed.");
+  if (localStorage.getItem(slotKey) === sessionStorage.getItem(slotKey)) localStorage.removeItem(slotKey);
 }
 
-/** Sign-in history stored in the MongoDB `users` audit collection. */
-export const createManagedAccount = (input: { name: string; email: string; password: string }) =>
+export type AccountRequest = { id: string; email: string; name: string; createdAt: string };
+export const listAccountRequests = () => get<AccountRequest[]>("users/requests/pending");
+export const approveAccountRequest = (id: string, role: string) =>
+  send<{ id: string }>("POST", "users/requests/" + encodeURIComponent(id) + "/approve", { role });
+export const declineAccountRequest = (id: string) =>
+  send<{ id: string }>("DELETE", "users/requests/" + encodeURIComponent(id));
+
+export const createManagedAccount = (input: { name: string; email: string; password: string; role: import("@herbal/types").ManagedRole }) =>
   send<User>("POST", "users", input);
+
+export const renameManagedAccount = (id: string, name: string) =>
+  send<User>("PATCH", "users/" + encodeURIComponent(id), { name });
+export const deleteManagedAccount = (id: string) =>
+  send<{ id: string }>("DELETE", "users/" + encodeURIComponent(id));
 
 export const listManagedAccounts = () => get<User[]>("users");
 
@@ -359,7 +382,7 @@ export const listGoodsReceipts = (orderId: string, signal?: AbortSignal) =>
   request<GoodsReceipt[]>(goodsReceiptPath(orderId), { signal });
 
 export const goodsReceiptPhotoUrl = (orderId: string, receiptId: string) =>
-  `/api/crm/${goodsReceiptPath(orderId)}/${encodeURIComponent(receiptId)}/photo`;
+  `${workspaceApi()}/crm/${goodsReceiptPath(orderId)}/${encodeURIComponent(receiptId)}/photo`;
 export const editGoodsReceipt = (orderId: string, receiptId: string, details: Omit<GoodsReceiptInput, "lines">) =>
   send<GoodsReceipt>("PATCH", `${goodsReceiptPath(orderId)}/${encodeURIComponent(receiptId)}`, details);
 export const deleteGoodsReceipt = (orderId: string, receiptId: string) =>
@@ -756,7 +779,7 @@ export const removeExportJob = (id: string) =>
 async function downloadFile(path: string, fallbackName: string) {
   let response: Response;
   try {
-    response = await fetch(`/api/crm/${path.replace(/^\/+/, "")}`, {
+    response = await fetch(`${workspaceApi()}/crm/${path.replace(/^\/+/, "")}`, {
       cache: "no-store",
     });
   } catch {
@@ -801,7 +824,7 @@ export const askCrmAssistant = (message: string, history: AssistantMessage[], mo
 export const listDocuments = (query: URLSearchParams) => get<Paginated<CrmDocument>>(`documents?${query}`);
 
 export const documentFileUrl = (id: string, preview = false) =>
-  `/api/crm/documents/${encodeURIComponent(id)}/file${preview ? "?preview=true" : ""}`;
+  `${workspaceApi()}/crm/documents/${encodeURIComponent(id)}/file${preview ? "?preview=true" : ""}`;
 
 export const updateDocument = (id: string, changes: Record<string, string>) =>
   send<CrmDocument>("PATCH", `documents/${encodeURIComponent(id)}`, changes);
@@ -811,7 +834,7 @@ export const deleteDocument = (id: string) => send<void>("DELETE", `documents/${
 export function uploadDocument(form: FormData, onProgress: (percent: number) => void) {
   return new Promise<CrmDocument>((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", "/api/crm/documents");
+    request.open("POST", workspaceApi() + "/crm/documents");
     request.responseType = "json";
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100));
@@ -928,7 +951,7 @@ export const deleteProductReturn = (id: string) =>
   send<{ id: string }>("DELETE", `inventory/returns/${encodeURIComponent(id)}`);
 
 export const productReturnAttachmentUrl = (id: string, attachmentId: string) =>
-  `/api/crm/inventory/returns/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
+  `${workspaceApi()}/crm/inventory/returns/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
 
 export const listJobWorkDispatches = (signal?: AbortSignal) =>
   request<JobWorkDispatch[]>("logistics/job-work", { method: "GET", signal });

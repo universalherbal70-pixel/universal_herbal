@@ -4,7 +4,7 @@ import Link from "next/link";
 import { warehouseLink, inboundLink } from "@/lib/purchase-links";
 import { useState, type FormEvent } from "react";
 import type { PurchaseOrder } from "@herbal/types";
-import { shipmentPath, updateShipment } from "@/lib/api";
+import { workspaceApi, shipmentPath, updateShipment } from "@/lib/api";
 
 const steps = [
   ["Pending", "bg-amber-100 text-amber-900"],
@@ -95,7 +95,7 @@ export function ShipmentPanel({ order, admin, refresh, openGrn }: {
         {i < index ? "✓" : i + 1} {label}</li>)}
     </ol>
     {s?.arrangement && <p>{s.arrangement}-arranged · {s.carrier}</p>}
-    {s?.dispatchedAt && <p>LR {s.lr} · Vehicle {s.vehicle} · Dispatched {new Date(s.dispatchedAt).toLocaleString()} · <a className="underline" target="_blank" rel="noreferrer" href={`/api/crm/${shipmentPath(order.id)}/document`}>Shipment document</a></p>}
+    {s?.dispatchedAt && <p>LR {s.lr} · Vehicle {s.vehicle} · Dispatched {new Date(s.dispatchedAt).toLocaleString()} · <a className="underline" target="_blank" rel="noreferrer" href={`${workspaceApi()}/crm/${shipmentPath(order.id)}/document`}>Shipment document</a></p>}
     {s?.transitAt && <p className="break-words">In transit since {new Date(s.transitAt).toLocaleString()} {s.tracking && " · " + s.tracking}</p>}
     <div className="flex flex-wrap gap-3 text-xs font-semibold text-forest">
       <Link className="underline" href={"/suppliers?section=documents&search=" + encodeURIComponent(order.supplier)}>Supplier documents</Link>

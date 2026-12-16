@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import type { AuthResponse } from "@herbal/types";
 
 const API_BASE_URL = (process.env.API_BASE_URL ?? "http://localhost:4000/api").replace(/\/+$/, "");
@@ -11,12 +11,27 @@ const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 const ACCESS_MAX_AGE = 60 * 60 * 12;
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
 
-function cookieOptions(maxAge: number) {
+async function currentSlot() {
+  const value = (await requestHeaders()).get("x-workspace-slot");
+  return value && /^[a-f0-9]{32}$/.test(value) ? value : "";
+}
+
+function sessionCookies(slot: string) {
+  const suffix = slot ? "_" + slot : "";
+  return {
+    presence: SESSION_COOKIE + suffix,
+    access: ACCESS_COOKIE + suffix,
+    refresh: REFRESH_COOKIE + suffix,
+    path: slot ? "/api/t/" + slot : "/",
+  };
+}
+
+function cookieOptions(maxAge: number, path = "/") {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
     secure: process.env.NODE_ENV === "production",
-    path: "/",
+    path,
     maxAge,
   };
 }
@@ -40,25 +55,29 @@ export function upstreamError(error: unknown) {
   );
 }
 
-export async function storeSession(auth: AuthResponse, remember = true) {
+export async function storeSession(auth: AuthResponse, remember = true, slot = crypto.randomUUID().replaceAll("-", "")) {
+  const names = sessionCookies(slot);
   const jar = await cookies();
   const sessionMaxAge = remember ? SESSION_MAX_AGE : 60 * 60 * 8;
 
-  jar.set(SESSION_COOKIE, "1", cookieOptions(sessionMaxAge));
-  jar.set(ACCESS_COOKIE, auth.accessToken, cookieOptions(ACCESS_MAX_AGE));
-  jar.set(REFRESH_COOKIE, auth.refreshToken, cookieOptions(REFRESH_MAX_AGE));
+  jar.set(names.presence, "1", cookieOptions(sessionMaxAge));
+  jar.set(names.access, auth.accessToken, cookieOptions(ACCESS_MAX_AGE, names.path));
+  jar.set(names.refresh, auth.refreshToken, cookieOptions(REFRESH_MAX_AGE, names.path));
+  return slot;
 }
 
 export async function clearSession() {
   const jar = await cookies();
-  for (const name of [SESSION_COOKIE, ACCESS_COOKIE, REFRESH_COOKIE]) {
-    jar.set(name, "", { ...cookieOptions(0), maxAge: 0 });
-  }
+  const names = sessionCookies(await currentSlot());
+  jar.set(names.presence, "", cookieOptions(0));
+  jar.set(names.access, "", cookieOptions(0, names.path));
+  jar.set(names.refresh, "", cookieOptions(0, names.path));
 }
 
 async function refreshSession(): Promise<string | null> {
   const jar = await cookies();
-  const refreshToken = jar.get(REFRESH_COOKIE)?.value;
+  const slot = await currentSlot();
+  const refreshToken = jar.get(sessionCookies(slot).refresh)?.value;
   if (!refreshToken) return null;
 
   try {
@@ -71,7 +90,7 @@ async function refreshSession(): Promise<string | null> {
     if (!response.ok) return null;
 
     const auth = (await response.json()) as AuthResponse;
-    await storeSession(auth, true);
+    await storeSession(auth, true, slot);
     return auth.accessToken;
   } catch {
     return null;
@@ -88,7 +107,9 @@ export async function callApi(
   options: { retry?: boolean } = {},
 ): Promise<Response> {
   const jar = await cookies();
-  const accessToken = jar.get(ACCESS_COOKIE)?.value;
+  const names = sessionCookies(await currentSlot());
+  if (!jar.has(names.presence)) return unauthorized();
+  const accessToken = jar.get(names.access)?.value ?? (options.retry !== false ? await refreshSession() : null);
   if (!accessToken) return unauthorized();
 
   const headers = new Headers(init.headers);

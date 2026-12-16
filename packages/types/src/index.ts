@@ -4,7 +4,8 @@
 
 export type ISODate = string;
 
-export type UserRole = "admin" | "sales";
+export type ManagedRole = "sales" | "accountant" | "qc_executive" | "supplier" | "transporter" | "finance" | "sales_finance";
+export type UserRole = "admin" | ManagedRole;
 
 export interface User {
   id: string;

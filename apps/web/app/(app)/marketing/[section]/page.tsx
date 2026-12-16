@@ -1,3 +1,5 @@
+import { MarketingHub } from "@/components/marketing/hub";
+import { sections } from "@/components/marketing/model";
 ﻿import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { campaignNavigation } from "@/lib/campaign-navigation";
@@ -30,6 +32,12 @@ export default function MarketingSectionPage({ params }: MarketingSectionParams)
 
 async function MarketingSection({ params }: MarketingSectionParams) {
   const { section } = await params;
+  if (section === "marketing-calendar") redirect("/marketing/campaigns?view=calendar");
+  if (section === "automation-logs") redirect("/marketing/automation");
+  if (section === "all-audiences" || section === "marketing-lists") redirect("/marketing/audience");
+  if (section === "events-and-webinars") redirect("/marketing/events");
+  if (section === "lead-sources") redirect("/marketing/lead-generation");
+  if (Object.hasOwn(sections, section)) return <MarketingHub section={section as keyof typeof sections} />;
   if (campaignNavigation.items.some(([slug]) => slug === section)) redirect(`/sales/campaigns/${section}`);
 
   if (isMarketingSection(section)) {

@@ -49,7 +49,10 @@ export class BulkMailService {
       },
       select: { email: true },
     });
-    return new Set(leads.map(({ email }) => normalizeEmail(email)));
+    const suppressed = await this.prisma.marketingConsent.findMany({
+      where: { channel: "Email", state: "Suppressed" }, select: { address: true },
+    });
+    return new Set([...leads.map(({ email }) => normalizeEmail(email)), ...suppressed.map(row => row.address)]);
   }
 
   async recipients(): Promise<BulkMailRecipient[]> {

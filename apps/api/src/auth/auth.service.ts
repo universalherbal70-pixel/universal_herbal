@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Prisma, type User } from "@prisma/client";
 import type { AuthResponse, SessionUser } from "@herbal/types";
@@ -58,23 +58,22 @@ export class AuthService {
     return { accessToken, refreshToken, user: session };
   }
 
-  async signup(dto: SignupDto): Promise<AuthResponse> {
+  async signup(dto: SignupDto) {
     const email = dto.email.trim().toLowerCase();
     const name = dto.name.trim();
 
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException("An account with this email already exists");
 
-    let user: User;
     try {
-      user = await this.prisma.user.create({
+      await this.prisma.user.create({
         data: {
           name,
           email,
           passwordHash: await bcrypt.hash(dto.password, 12),
           initials: initialsFor(name, email),
           avatarColor: colorFor(email),
-          role: "sales",
+          role: "pending",
         },
       });
     } catch (error) {
@@ -84,7 +83,7 @@ export class AuthService {
       throw error;
     }
 
-    return this.issueTokens(user, this.sessionFor(user));
+    return { pending: true };
   }
 
   async login(dto: LoginDto, metadata: LoginMetadata = {}): Promise<AuthResponse> {
@@ -94,6 +93,10 @@ export class AuthService {
 
     if (!user || !valid) {
       throw new UnauthorizedException("Email or password is incorrect");
+    }
+
+    if (user.role === "pending") {
+      throw new ForbiddenException("Your request is waiting for admin approval.");
     }
 
     await this.prisma.user.update({
@@ -112,7 +115,7 @@ export class AuthService {
       if (payload.type !== "refresh") throw new Error("Not a refresh token");
 
       const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-      if (!user) throw new Error("User not found");
+      if (!user || user.role === "pending") throw new Error("User not found");
 
       return this.issueTokens(user, this.sessionFor(user));
     } catch {
@@ -122,7 +125,7 @@ export class AuthService {
 
   async me(userId: string): Promise<SessionUser> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new UnauthorizedException("Your account is no longer available");
+    if (!user || user.role === "pending") throw new UnauthorizedException("Your account is no longer available");
     return this.sessionFor(user);
   }
 }

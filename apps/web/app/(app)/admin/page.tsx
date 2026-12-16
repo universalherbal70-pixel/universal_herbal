@@ -1,6 +1,7 @@
 "use client";
 
 import { redirect } from "next/navigation";
+import { AccountRequests } from "@/components/settings/account-requests";
 import { WorkspaceDashboard } from "@/components/dashboard/workspace-dashboard";
 import { useCrm } from "@/lib/crm-store";
 import { useHasHydrated } from "@/lib/use-has-hydrated";
@@ -17,5 +18,5 @@ export default function AdminPage() {
   if (!user) return null;
   if (user.role !== "admin") redirect("/dashboard");
 
-  return <WorkspaceDashboard />;
+  return <><AccountRequests compact /><WorkspaceDashboard /></>;
 }

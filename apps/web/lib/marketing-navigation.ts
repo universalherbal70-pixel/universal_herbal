@@ -3,12 +3,14 @@ import type { NavSection } from "@herbal/config";
 export const marketingMenu: NavSection = {
   label: "Marketing",
   items: [
-    { label: "Campaigns", href: "/sales/campaigns", icon: "megaphone" },
+    { label: "Marketing Dashboard", href: "/marketing/dashboard", icon: "chart" },
+    { label: "Campaigns", href: "/marketing/campaigns", icon: "megaphone" },
+    { label: "Audience Management", href: "/marketing/audience", icon: "users" },
     { label: "Email Marketing", href: "/marketing/email-marketing", icon: "mail" },
     { label: "WhatsApp Marketing", href: "/marketing/whatsapp-marketing", icon: "megaphone" },
-    { label: "Website Inquiries", href: "/marketing/website-inquiries", icon: "target" },
-    { label: "Trade Shows", href: "/marketing/trade-shows", icon: "calendar-days" },
-    { label: "Customer Segments", href: "/marketing/customer-segments", icon: "users" },
+    { label: "Lead Generation", href: "/marketing/lead-generation", icon: "target" },
+    { label: "Events & Exhibitions", href: "/marketing/events", icon: "calendar-days" },
+    { label: "Marketing Automation", href: "/marketing/automation", icon: "sparkles" },
     { label: "Marketing Reports", href: "/marketing/reports", icon: "chart" },
   ],
 };

@@ -1,5 +1,5 @@
-import { CampaignWorkspace } from "@/components/campaigns/campaign-workspace";
+import { redirect } from "next/navigation";
 
 export default function CampaignsPage() {
-  return <CampaignWorkspace section="all-campaigns" />;
+  redirect("/marketing/campaigns");
 }

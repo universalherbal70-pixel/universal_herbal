@@ -159,7 +159,7 @@ export function SampleManagement() {
     const status = <span className={cn("chip whitespace-nowrap", sampleStatusStyles[label])}>{label}</span>;
     const followUp = dateOnly(item.followUpOn);
     const tracking = item.trackingNumber || "—";
-    const canEdit = isAdmin || (user?.role === "sales" && !["Requested", "Awaiting approval"].includes(item.trialStatus));
+    const canEdit = isAdmin;
     const actions = <div className="flex flex-wrap items-center gap-2">
       <Link href={href} className="icon-btn size-9" aria-label={`Open ${sampleNumber(item.number)}`} title="Open sample details">
         <ArrowRight aria-hidden="true" className="size-4" />
@@ -188,7 +188,7 @@ export function SampleManagement() {
     <Link href="/dashboard" className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-muted hover:text-forest">
       <ArrowLeft aria-hidden="true" className="size-4" /> Overview
     </Link>
-    <PageHeader eyebrow="ERP / Sample" title="Sample Dashboard"
+    <PageHeader eyebrow="Sales / Samples" title="Sample Order"
       actions={<button type="button" className="btn-primary" disabled={!data || !hydrated} onClick={() => setForm({})}>
         <Plus className="size-4" /> New request
       </button>} />

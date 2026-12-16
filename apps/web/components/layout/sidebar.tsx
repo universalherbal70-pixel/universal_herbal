@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, BarChart3, ChevronDown, Cog, FlaskConical, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, Store, TrendingUp, Truck, Wallet, Warehouse, X } from "lucide-react";
-import { automationNavigation, brand, type NavSection, financeNavigation, inventoryNavigation, logisticsNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, qualityControlNavigation, sampleNavigation, suppliersNavigation, supportNavigation } from "@herbal/config";
+import { Activity, BarChart3, ChevronDown, Cog, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, Store, TrendingUp, Truck, Wallet, Warehouse, X } from "lucide-react";
+import { automationNavigation, brand, type NavSection, financeNavigation, inventoryNavigation, logisticsNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, qualityControlNavigation, suppliersNavigation, supportNavigation } from "@herbal/config";
 import { businessReportNavigation } from "@/lib/report-navigation";
 import { administrationNavigation } from "@/lib/administration-navigation";
 import { marketingMenu } from "@/lib/marketing-navigation";
@@ -51,7 +51,6 @@ const moduleIcons: Record<string, typeof TrendingUp> = {
   "Reports & Analytics": BarChart3,
   Administration: ShieldCheck,
   Product: Package,
-  Sample: FlaskConical,
   Marketing: Megaphone,
 };
 
@@ -94,7 +93,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     const activePanel = selectedPanel === "administration" && !isAdmin ? null : selectedPanel;
     const panelSections = activePanel === "finance"
       ? [financeNavigation]
-      : activePanel === "erp" ? [productManagementNavigation, sampleNavigation, purchasingNavigation, suppliersNavigation, logisticsNavigation, qualityControlNavigation, inventoryFolder]
+      : activePanel === "erp" ? [productManagementNavigation, purchasingNavigation, suppliersNavigation, logisticsNavigation, qualityControlNavigation, inventoryFolder]
         : activePanel === "marketing" ? [marketingMenu]
           : activePanel === "automation" ? [automationNavigation]
             : activePanel === "reports" ? [businessReportNavigation]
@@ -250,7 +249,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                     (section === suppliersNavigation && navigationPath === "/suppliers") ||
                     (section === qualityControlNavigation && navigationPath === "/quality-control") ||
                     section.items.some(({ href }) => navigationPath === href || (href !== "/inventory" && navigationPath.startsWith(`${href}/`)));
-                  if (section === productManagementNavigation || section === sampleNavigation ||
+                  if (section === productManagementNavigation ||
                     section === purchasingNavigation || section === suppliersNavigation ||
                     section === qualityControlNavigation || section === logisticsNavigation) {
                     return <Link

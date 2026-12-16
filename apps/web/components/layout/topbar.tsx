@@ -10,6 +10,7 @@ import {
   CircleUserRound,
   Command,
   LogOut,
+  UserPlus,
   Menu,
   Search,
 } from "lucide-react";
@@ -143,7 +144,12 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
   const section = navigation.find((group) => group.items.some((item) => item.href === current?.href));
 
   const signOut = async () => {
-    await logoutWithApi();
+    try {
+      await logoutWithApi();
+    } catch {
+      toast({ title: "Could not sign out. Please try again.", tone: "error" });
+      return;
+    }
     toast({ title: "Signed out", tone: "info" });
     window.location.assign(new URL("/login", window.location.origin));
   };
@@ -334,6 +340,17 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
                   >
                     <CircleUserRound className="size-3.5" /> Profile &amp; preferences
                   </Link>
+                  {account?.role === "admin" && (
+                    <a
+                      href="/login"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setUserOpen(false)}
+                      className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-ink-soft hover:bg-mint/40"
+                    >
+                      <UserPlus className="size-3.5 shrink-0" /> Sign in to another account
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={signOut}

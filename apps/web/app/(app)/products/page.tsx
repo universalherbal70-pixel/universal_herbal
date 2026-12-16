@@ -89,7 +89,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
     });
   };
   const isAdmin = user?.role === "admin";
-  const canAddSamples = isAdmin || user?.role === "sales";
+  const canAddSamples = isAdmin;
   const { toast } = useToast();
   const [search, setSearch] = useState(initialSearch);
   const [selectedCategory, setCategory] = useState(initialCategory);
