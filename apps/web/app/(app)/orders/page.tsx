@@ -16,6 +16,7 @@ import { currency, formatDate, orderStatusLabels } from "@herbal/shared";
 import { orderStatuses } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import type { OrderDraft } from "@/lib/crm-store-types";
+import { OverviewCards } from "@/components/ui/overview-cards";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
@@ -192,23 +193,12 @@ function OrdersPageContent() {
         </div>
       )}
 
-      <dl className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
-        {[
+      <OverviewCards hydrated={hydrated} items={[
           { label: "Total orders", value: String(stats.total), hint: "All catalogue types", icon: FlaskConical, color: "bg-mint text-forest" },
           { label: "Order value", value: currency(stats.revenue, true), hint: "Excluding cancellations", icon: IndianRupee, color: "bg-sky/15 text-sky" },
           { label: "Awaiting payment", value: currency(stats.awaitingValue, true), hint: `${stats.awaiting} orders to collect`, icon: Wallet, color: "bg-clay/10 text-clay" },
           { label: "In transit", value: String(stats.inTransit), hint: "Packed or dispatched", icon: Truck, color: "bg-gold-soft text-forest" },
-        ].map(({ label, value, hint, icon: Icon, color }) => (
-          <div key={label} className="card min-w-0 p-4 sm:p-5">
-            <dt className="flex items-center justify-between gap-2">
-              <span className="eyebrow">{label}</span>
-              <span className={`grid size-8 shrink-0 place-items-center rounded-full ${color}`}><Icon aria-hidden="true" className="size-4" /></span>
-            </dt>
-            <dd className="display mt-2 break-words text-[25px] leading-none text-ink tabular">{hydrated ? value : "?"}</dd>
-            <dd className="mt-1.5 text-[10.5px] text-muted">{hint}</dd>
-          </div>
-        ))}
-      </dl>
+        ]} />
 
       <section className="card overflow-hidden" aria-label="Sales order list">
         <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">

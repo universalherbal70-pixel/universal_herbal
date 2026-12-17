@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
@@ -54,8 +53,7 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
-  const next = useSearchParams().get("next");
-  const adminSignIn = next?.split(/[?#]/, 1)[0] === "/admin";
+  const adminSignIn = false;
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -75,7 +73,7 @@ function LoginForm() {
     setYear(new Date().getFullYear());
   }, []);
 
-  const isSignup = !adminSignIn && mode === "signup";
+  const isSignup = mode === "signup";
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -133,7 +131,7 @@ function LoginForm() {
 
     setLoading(true);
     try {
-      const account = await loginWithApi(parsed.data.email, parsed.data.password, parsed.data.remember ?? true, adminSignIn);
+      const account = await loginWithApi(parsed.data.email, parsed.data.password, parsed.data.remember ?? true);
       finishAuth(account.role);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign in failed. Please try again.");
@@ -184,7 +182,7 @@ function LoginForm() {
                 <Sparkles className="size-3" /> {isSignup ? "Join the workspace" : "Welcome back"}
               </span>
               <h1 className="display mt-4 text-[38px] leading-[1.03] text-ink sm:text-[44px]">
-                {adminSignIn ? "Admin sign-in" : isSignup ? (
+                {isSignup ? (
                   <>
                     Create your <span className="italic text-orange-ink">account.</span>
                   </>
@@ -195,14 +193,12 @@ function LoginForm() {
                 )}
               </h1>
               <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                {adminSignIn
-                  ? "Use your administrator email and password to open the admin dashboard."
-                  : isSignup
+                {isSignup
                   ? "An admin must approve your request before you can sign in."
                   : "Sign in to manage chemical samples, sales enquiries, and inventory."}
               </p>
 
-              {!adminSignIn ? <div
+              <div
                 role="tablist"
                 aria-label="Authentication mode"
                 className="mt-5 grid grid-cols-2 gap-1 rounded-2xl border border-line/70 bg-paper/70 p-1"
@@ -235,7 +231,7 @@ function LoginForm() {
                 >
                   Sign up
                 </button>
-              </div> : null}
+              </div>
             </motion.div>
 
             <motion.form
@@ -379,28 +375,23 @@ function LoginForm() {
                   </>
                 ) : (
                   <>
-                    {adminSignIn ? "Open admin dashboard" : isSignup ? "Request access" : "Enter workspace"} <ArrowRight className="size-4" />
+                    {isSignup ? "Request access" : "Enter workspace"} <ArrowRight className="size-4" />
                   </>
                 )}
               </button>
             </motion.form>
 
             <div className="mt-6 space-y-2 text-center text-[12px] text-muted">
-              {!adminSignIn ? (
-                <p>
-                  {isSignup ? "Already have an account?" : "Need a CRM account?"}{" "}
-                  <button
-                    type="button"
-                    onClick={() => switchMode(isSignup ? "login" : "signup")}
-                    className="font-semibold text-emerald transition hover:text-forest"
-                  >
-                    {isSignup ? "Sign in" : "Create an account"}
-                  </button>
-                </p>
-              ) : null}
-              <Link href={adminSignIn ? "/login" : "/login?next=/admin"} className="font-semibold text-emerald hover:text-forest">
-                {adminSignIn ? "Back to workspace sign-in" : "Admin sign-in"}
-              </Link>
+              <p>
+                {isSignup ? "Already have an account?" : "Need a CRM account?"}{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode(isSignup ? "login" : "signup")}
+                  className="font-semibold text-emerald transition hover:text-forest"
+                >
+                  {isSignup ? "Sign in" : "Create an account"}
+                </button>
+              </p>
             </div>
 
             <div className="mt-8 flex items-center justify-between border-t border-line/70 pt-4 text-[10.5px] text-muted">

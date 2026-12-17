@@ -29,7 +29,9 @@ import {
 import { CampaignDetail } from "./detail";
 import { Audiences } from "./audiences";
 import { Editor } from "./editor";
-import { Performance } from "./performance";
+import { Tabs } from "@/components/ui/tabs";
+import { SearchFilters } from "@/components/ui/search-filters";
+import { Performance, CampaignOverviewCards } from "./performance";
 import type { Run } from "./connections";
 
 type Section = keyof typeof sections;
@@ -61,19 +63,32 @@ function EmailConnection({ configured }: { configured: boolean }) {
     <section className="card space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">{configured ? "Email delivery configured" : "Email setup required"}</h2>
+          <h2 className="font-semibold">
+            {configured ? "Email delivery configured" : "Email setup required"}
+          </h2>
           <p className="text-muted">Check SMTP and the public unsubscribe page without sending a message.</p>
         </div>
         <button className="btn-secondary" disabled={check.isPending} onClick={() => check.mutate()}>
           {check.isPending ? "Checking?" : "Check email connection"}
         </button>
       </div>
-      {check.error && <p role="alert" className="text-clay">{check.error.message}</p>}
-      {check.data && (check.data.issues.length ? (
-        <ul role="status" className="list-disc space-y-1 pl-5 text-clay">
-          {check.data.issues.map(issue => <li key={issue}>{issue}</li>)}
-        </ul>
-      ) : <p role="status" className="text-forest">SMTP and the unsubscribe page passed verification. Delivery is enabled.</p>)}
+      {check.error && (
+        <p role="alert" className="text-clay">
+          {check.error.message}
+        </p>
+      )}
+      {check.data &&
+        (check.data.issues.length ? (
+          <ul role="status" className="list-disc space-y-1 pl-5 text-clay">
+            {check.data.issues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status" className="text-forest">
+            SMTP and the unsubscribe page passed verification. Delivery is enabled.
+          </p>
+        ))}
     </section>
   );
 }
@@ -190,6 +205,9 @@ function Workspace({ section }: { section: Section }) {
               </>
             }
           />
+          {!["audience", "lead-generation"].includes(section) && (
+            <CampaignOverviewCards rows={preset ? rows.filter((r) => r.channel === preset) : rows} />
+          )}
           {admin && preset === "Email" && <EmailConnection configured={data.ready.Email} />}
           {preset === "WhatsApp" && data.ready[preset] === false && (
             <p className="card p-4 text-sm text-clay">
@@ -197,7 +215,7 @@ function Workspace({ section }: { section: Section }) {
               authorized provider and unsubscribe URL before scheduling.
             </p>
           )}
-          {(section === "dashboard" || section === "reports") && <Performance data={data} rows={rows} />}
+          {section === "reports" && <Performance data={data} rows={rows} />}
           {section === "audience" ? (
             <Audiences
               admin={admin}
@@ -218,6 +236,7 @@ function Workspace({ section }: { section: Section }) {
               status={params.get("status") ?? ""}
             />
           )}
+          {section === "dashboard" && <Performance data={data} rows={rows} />}
         </>
       )}
       {editor !== undefined && admin && (
@@ -272,66 +291,65 @@ function Listing({
     refetchInterval: 30000,
   });
   const total = query.data?.total ?? 0;
-  const upcoming = rows.filter(
+  const candidates = rows.filter(
     (r) =>
-      r.startAt &&
-      r.endAt &&
-      r.startAt.slice(0, 7) <= month &&
-      r.endAt.slice(0, 7) >= month &&
       (!channel || r.channel === channel) &&
-      (status ? r.status === status : r.status !== "Archived") &&
-      r.name.toLowerCase().includes(q.toLowerCase()),
+      r.name.toLowerCase().includes(q.trim().toLowerCase()) &&
+      (!calendar || (r.startAt && r.endAt && r.startAt.slice(0, 7) <= month && r.endAt.slice(0, 7) >= month)),
   );
+  const upcoming = candidates.filter((r) => (status ? r.status === status : r.status !== "Archived"));
   return (
-    <section className="card space-y-4 p-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          className="input min-w-48 flex-1"
+    <section className="card overflow-hidden" aria-label="Campaign list">
+      <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters
+          label="Search campaigns"
           placeholder="Search campaigns"
-          value={q}
-          onChange={(e) => {
-            search(e.target.value);
-            setPage(1);
-          }}
-        />
-        <select
-          className="select"
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            filter(e.target.value);
+          search={q}
+          onSearch={(value) => {
+            search(value);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
-          {["Draft", "Pending", "Approved", "Scheduled", "Active", "Completed", "Archived"].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        {!preset && (
-          <select
-            className="select"
-            aria-label="Channel"
-            value={channel}
-            onChange={(e) => {
-              select(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All types</option>
-            {channels.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        )}
-        <button className="btn-secondary" onClick={() => toggle(!calendar)}>
-          <CalendarDays className="size-4" />
-          {calendar ? "List view" : "Campaign calendar"}
-        </button>
+          {!preset && (
+            <select
+              className="select w-auto py-2 text-[11.5px]"
+              aria-label="Channel"
+              value={channel}
+              onChange={(e) => {
+                select(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All types</option>
+              {channels.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          )}
+          <button className="btn-secondary" onClick={() => toggle(!calendar)}>
+            <CalendarDays className="size-4" />
+            {calendar ? "List view" : "Campaign calendar"}
+          </button>
+        </SearchFilters>
+        <Tabs
+          className="max-w-full"
+          layoutId="marketing-status"
+          value={status}
+          onChange={(next) => {
+            filter(next);
+            setPage(1);
+          }}
+          items={["", "Draft", "Pending", "Approved", "Scheduled", "Active", "Completed", "Archived"].map(
+            (id) => ({
+              id,
+              label: id || "All campaigns",
+              count: candidates.filter((r) => (id ? r.status === id : r.status !== "Archived")).length,
+            }),
+          )}
+        />
       </div>
       {calendar ? (
-        <>
+        <div className="space-y-3 p-4">
           <input
             type="month"
             aria-label="Calendar month"
@@ -348,11 +366,11 @@ function Listing({
             </Link>
           ))}
           {!upcoming.length && <p className="text-sm text-muted">No matching campaigns this month.</p>}
-        </>
+        </div>
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="data-table min-w-[760px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3">
               <thead>
                 <tr>
                   {["Campaign", "Type", "Status", "Owner", "Start", "End", "Spend"].map((h) => (
@@ -366,14 +384,18 @@ function Listing({
                 {query.data?.rows.map((r) => (
                   <tr className="border-t border-line hover:bg-mint/20" key={r.id}>
                     <td className="min-w-44 p-3">
-                      <Link className="font-semibold text-forest hover:underline" href={pathFor(r.id)}>
+                      <Link className="font-bold text-ink hover:text-emerald" href={pathFor(r.id)}>
                         {r.name}
                       </Link>
                       {r.plan?.venue && <p className="text-xs text-muted">{r.plan.venue}</p>}
                     </td>
                     <td className="p-3">{r.channel}</td>
                     <td className="p-3">
-                      <span className="chip bg-mint text-forest">{r.status}</span>
+                      <span
+                        className={`chip ${r.status === "Active" ? "bg-emerald-50 text-emerald-800" : r.status === "Pending" ? "bg-amber-50 text-amber-900" : r.status === "Scheduled" ? "bg-mint text-forest" : "bg-paper text-ink-soft"}`}
+                      >
+                        {r.status}
+                      </span>
                     </td>
                     {[
                       data.owners.find((o) => o.id === r.plan?.ownerId)?.name ?? "—",
@@ -391,7 +413,7 @@ function Listing({
             </table>
           </div>
           {!query.data?.rows.length && (
-            <p className="text-sm text-muted">
+            <p className="p-4 text-sm text-muted">
               {query.error?.message ?? (query.isLoading ? "Loading…" : "No matching campaigns.")}
             </p>
           )}
@@ -424,23 +446,24 @@ function Leads({ data, rows }: { data: Catalogue; rows: Row[] }) {
     q,
   );
   return (
-    <section className="card space-y-3 p-5 text-sm">
-      <p>Create or link leads from the Leads tab of a campaign.</p>
-      <div className="flex gap-3">
-        <input
-          className="input flex-1"
+    <section className="card overflow-hidden text-sm">
+      <div className="border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters
+          label="Search leads"
           placeholder="Search leads, source or campaign"
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
-        <Link className="btn-secondary" href="/leads">
-          CRM leads
-        </Link>
+          search={q}
+          onSearch={search}
+        >
+          <Link className="btn-secondary" href="/leads">
+            CRM leads
+          </Link>
+        </SearchFilters>
       </div>
+      <p className="px-4 py-3 text-xs text-muted">Create or link leads from the Leads tab of a campaign.</p>
       {pages.items.map((l) => {
         const row = links.get(l.id);
         return (
-          <div key={l.id} className="flex flex-wrap justify-between gap-2 border-t border-line py-2">
+          <div key={l.id} className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3">
             <span>
               {l.name} · {l.company} · {l.source} · {l.stage}
             </span>

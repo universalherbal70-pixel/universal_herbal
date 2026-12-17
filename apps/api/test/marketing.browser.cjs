@@ -204,7 +204,7 @@ module.exports = async ({ base, token, other, call, plan }) => {
       }
     }
     await page.getByPlaceholder("Search campaigns").fill("Browser exhibition");
-    await page.getByLabel("Status", { exact: true }).selectOption("Archived");
+    await page.getByRole("button", { name: /^Archived/ }).click();
     await page.getByRole("link", { name: "Browser exhibition" }).first().waitFor();
     await click("Campaign calendar");
     await page.getByLabel("Calendar month").waitFor();

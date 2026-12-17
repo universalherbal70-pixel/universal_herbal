@@ -150,6 +150,7 @@ export function AllActivities() {
       <PageHeader eyebrow="Activity / All" title="All Activities" description="Browse your CRM calls, emails, meetings, tasks, and notes."
         actions={<>
           <Link className="btn-secondary" href="/dashboard/activity">Activity Dashboard</Link>
+          <Link className="btn-secondary" href="/activity/email/compose"><Mail className="size-4" /> Compose email</Link>
           <button type="button" className="btn-primary" disabled={!user || !current} onClick={() => setLogging(true)}><Plus aria-hidden="true" className="size-4" /> Log Activity</button>
         </>}
       />

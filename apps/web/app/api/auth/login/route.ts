@@ -39,10 +39,6 @@ export async function POST(request: Request) {
     }
 
     const auth = JSON.parse(text) as AuthResponse;
-    const adminSignIn = typeof payload === "object" && payload !== null && "admin" in payload && payload.admin === true;
-    if (adminSignIn && auth.user.role !== "admin") {
-      return Response.json({ statusCode: 403, message: "An administrator account is required." }, { status: 403 });
-    }
     const slot = await storeSession(auth, parsed.data.remember ?? true);
     return Response.json({ user: auth.user, slot });
   } catch (error) {

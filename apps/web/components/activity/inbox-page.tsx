@@ -109,16 +109,16 @@ export function InboxPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow={`Email / ${title}`} title={title} titleBadge={folder === "inbox" && unread > 0 ? <span className="ml-2 inline-block rounded-full bg-mint px-2 py-1 align-middle font-sans text-xs font-semibold text-forest">{unread} new</span> : undefined} description="Browse CRM email activity and saved drafts."
+      <PageHeader eyebrow="Activity / Email" title={title} titleBadge={folder === "inbox" && unread > 0 ? <span className="ml-2 inline-block rounded-full bg-mint px-2 py-1 align-middle font-sans text-xs font-semibold text-forest">{unread} new</span> : undefined} description="Manage conversations, drafts and sent mail."
         actions={<><Link href="/activity/email/signatures" className="btn-secondary"><PenLine aria-hidden="true" className="size-4" /> Signatures</Link><Link href="/activity/email/tracking" className="btn-secondary"><BarChart3 aria-hidden="true" className="size-4" /> Tracking</Link><Link href="/activity/email/compose" className="btn-primary"><SquarePen aria-hidden="true" className="size-4" /> Compose</Link></>} />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
-        <nav aria-label="Email folders" className="card scroll-thin flex gap-1 overflow-x-auto p-2 lg:block lg:divide-y lg:divide-line lg:px-4">
+        <nav aria-label="Email folders" className="card scroll-thin flex gap-1 overflow-x-auto p-2 lg:block lg:space-y-1 lg:p-3">
           {folders.map(({ id, label, icon: Icon }) => {
             const active = folder === id;
             const count = folderCounts.get(id) ?? 0;
             return (
               <button key={id} type="button" aria-pressed={active}
-                className={cn("flex shrink-0 items-center gap-2 rounded-lg px-2 py-3 text-left text-sm focus-visible:outline-emerald lg:w-full", active ? "bg-mint/40 font-bold text-forest" : "text-ink-soft hover:bg-paper")}
+                className={cn("flex shrink-0 items-center gap-2 rounded-lg px-2 py-3 text-left text-sm focus-visible:outline-emerald lg:w-full", active ? "bg-mint font-bold text-forest" : "text-ink-soft hover:bg-paper")}
                 onClick={() => { setFolder(id); setSelected([]); setSearch(""); }}>
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 <span className="flex-1 whitespace-nowrap">{label}</span>
@@ -188,7 +188,7 @@ export function InboxPage() {
         setSelected([]);
         setSearch("");
         setForm(undefined);
-        toast({ title: saved.folder === "drafts" ? "Draft saved" : saved.folder === "scheduled" ? "Planned draft saved" : "Email logged" });
+        toast({ title: saved.folder === "drafts" ? "Draft saved" : saved.folder === "scheduled" ? "Planned draft saved" : saved.folder === "sent" ? "Email sent" : "Email logged" });
       }} />}
     </div>
   );

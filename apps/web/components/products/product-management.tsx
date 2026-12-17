@@ -102,7 +102,7 @@ export function ProductManagement({ section, title, sectionTabs }: { section: st
   const isAdmin = user?.role === "admin";
   const { settings, error: settingsError, retry, saved } = useProductCategorySettings();
   const categorySettings = new Map(settings.map((setting) => [setting.id, setting]));
-  const canAdd = isAdmin;
+  const canAdd = isAdmin || user?.role === "sales";
   const columns = productColumns[section] ?? [];
   const headers = isCategories ? ["Category", "Products", "Active", ...(isAdmin ? ["Actions"] : [])] : [
     "Product", ...(isDetails ? ["Details"] : ["SKU", ...columns.map(({ label }) => label)]), ...(isAdmin ? ["Actions"] : []),

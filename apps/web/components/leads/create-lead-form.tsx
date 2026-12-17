@@ -11,12 +11,10 @@ import { AddressFields, Field, readAddress } from "@/components/ui/address-field
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
-import { LeadInventoryLookup } from "@/components/leads/lead-inventory-lookup";
-import { notificationsChanged } from "@/lib/api";
 import { leadSourceLabels } from "@/lib/lead-sources";
 
 const industries = ["Healthcare", "Pharmaceuticals", "Wellness", "Retail", "Wholesale", "Manufacturing", "Distribution", "Other"];
-const schemaFields: Record<string, string> = { name: "lastName", city: "address-city" };
+const schemaFields: Record<string, string> = { name: "fullName", city: "address-city" };
 const invalidControlStyle = "[&_[aria-invalid=true]]:border-clay [&_[aria-invalid=true]]:bg-clay/5";
 
 function formErrors(form: HTMLFormElement) {
@@ -50,19 +48,18 @@ export function CreateLeadForm() {
     const optionalNumber = (key: string) => optional(key) === undefined ? undefined : Number(read(key));
     const address = readAddress(read, "address");
     const company = read("company");
-    const lastName = read("lastName");
+    const fullName = read("fullName");
     const invalid = formErrors(form);
-    if (optional("requestedQuantity") && !optional("requestedItem")) invalid.requestedItem = "Enter the requested item.";
     if (!company) invalid.company = "Enter the company name.";
-    if (!lastName) invalid.lastName = "Enter the lead’s last name.";
-    for (const key of ["phone", "mobile", "fax"]) {
+    if (!fullName) invalid.fullName = "Enter the lead’s full name.";
+    for (const key of ["phone", "mobile"]) {
       const phone = read(key);
       if (phone && (!/^\+?[0-9().\s-]+$/.test(phone) || phone.replace(/\D/g, "").length < 8)) {
         invalid[key] = "Enter a number with at least 8 digits.";
       }
     }
     const parsed = leadSchema.safeParse({
-      name: [read("firstName"), lastName].filter(Boolean).join(" "),
+      name: fullName,
       company,
       email: read("email"),
       phone: read("phone"),
@@ -97,23 +94,11 @@ export function CreateLeadForm() {
       return;
     }
     const details: LeadDetails = {
-      requestedItem: optional("requestedItem"),
-      requestedProductId: optional("requestedProductId"),
-      requestedQuantity: optionalNumber("requestedQuantity"),
       salutation: optional("salutation"),
-      firstName: optional("firstName"),
-      lastName,
       title: optional("title"),
-      fax: optional("fax"),
       mobile: optional("mobile"),
       website,
       industry: optional("industry"),
-      employees: optionalNumber("employees"),
-      annualRevenue: optionalNumber("annualRevenue"),
-      rating: optional("rating"),
-      emailOptOut: formData.has("emailOptOut"),
-      skypeId: optional("skypeId"),
-      secondaryEmail: optional("secondaryEmail"),
       address: Object.values(address).some((value) => value !== undefined && value !== "") ? address : undefined,
     };
     submitting.current = true;
@@ -125,7 +110,6 @@ export function CreateLeadForm() {
         ownerId: optional("ownerId"),
         details,
       });
-      if (details.requestedItem) window.dispatchEvent(new Event(notificationsChanged));
       toast({ title: "Lead created successfully", description: lead.name, tone: "success" });
       router.replace("/leads");
     } catch (caught) {
@@ -171,15 +155,11 @@ export function CreateLeadForm() {
             </select>
           </Field>
           <Field label="Company *" error={errors.company}><input name="company" className="input" autoComplete="organization" required /></Field>
-          <div className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-2">
-            <Field label="Salutation" error={errors.salutation}><select name="salutation" className="select"><option value="">None</option>{["Mr.", "Ms.", "Mrs.", "Dr.", "Prof."].map((label) => <option key={label}>{label}</option>)}</select></Field>
-            <Field label="First name" error={errors.firstName}><input name="firstName" className="input" maxLength={100} autoComplete="given-name" /></Field>
-          </div>
-          <Field label="Last name *" error={errors.lastName}><input name="lastName" className="input" maxLength={100} autoComplete="family-name" required /></Field>
+          <Field label="Salutation" error={errors.salutation}><select name="salutation" className="select"><option value="">None</option>{["Mr.", "Ms.", "Mrs.", "Dr.", "Prof."].map((label) => <option key={label}>{label}</option>)}</select></Field>
+          <Field label="Full name *" error={errors.fullName}><input name="fullName" className="input" maxLength={200} autoComplete="name" required /></Field>
           <Field label="Title" error={errors.title}><input name="title" className="input" maxLength={120} /></Field>
           <Field label="Email" error={errors.email}><input name="email" className="input" type="email" autoComplete="email" /></Field>
           <Field label="Phone" error={errors.phone}><input name="phone" className="input" type="tel" minLength={8} maxLength={40} /></Field>
-          <Field label="Fax" error={errors.fax}><input name="fax" className="input" type="tel" maxLength={40} /></Field>
           <Field label="Mobile" error={errors.mobile}><input name="mobile" className="input" type="tel" maxLength={40} /></Field>
           <Field label="Website" error={errors.website}><input name="website" className="input" type="url" placeholder="https://example.com" /></Field>
           <Field label="Lead source" error={errors.source}><select name="source" className="select" defaultValue="unknown">
@@ -189,25 +169,14 @@ export function CreateLeadForm() {
             {Object.entries(leadStageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></Field>
           <Field label="Industry" error={errors.industry}><select name="industry" className="select"><option value="">None</option>{industries.map((label) => <option key={label}>{label}</option>)}</select></Field>
-          <Field label="Number of employees" error={errors.employees}><input name="employees" className="input" type="number" min={0} max={2147483647} step={1} /></Field>
-          <Field label="Annual revenue (INR)" error={errors.annualRevenue}><input name="annualRevenue" className="input" type="number" min={0} max={999999999999999} step="0.01" /></Field>
-          <Field label="Rating" error={errors.rating}><select name="rating" className="select"><option value="">None</option>{["Hot", "Warm", "Cold"].map((label) => <option key={label}>{label}</option>)}</select></Field>
-          <label className="flex items-center gap-2 self-center text-sm font-semibold text-ink"><input name="emailOptOut" type="checkbox" className="size-4 accent-forest" /> Email opt out</label>
-          <Field label="Skype ID" error={errors.skypeId}><input name="skypeId" className="input" maxLength={120} /></Field>
-          <Field label="Secondary email" error={errors.secondaryEmail}><input name="secondaryEmail" className="input" type="email" /></Field>
         </div>
       </section>
       <section aria-labelledby="lead-address" className="card p-5 sm:p-6">
         <h2 id="lead-address" className="mb-4 text-lg font-bold text-ink">Address information</h2>
-        <div className="max-w-xl"><AddressFields variant="address" label="Address" clearable errors={errors} /></div>
+        <div className="max-w-xl"><AddressFields variant="address" label="Address" clearable showCoordinates={false} errors={errors} /></div>
       </section>
-      <section aria-labelledby="lead-opportunity" className="card space-y-4 p-5 sm:p-6">
-        <h2 id="lead-opportunity" className="text-lg font-bold text-ink">Opportunity details</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Estimated deal value (INR)" error={errors.value}><input name="value" className="input" type="number" min={0} max={2147483647} step={1} /></Field>
-          <Field label="Win probability (%)" error={errors.probability}><input name="probability" className="input" type="number" min={0} max={100} step={1} defaultValue={20} /></Field>
-        </div>
-        <LeadInventoryLookup errors={errors} products={state.products} />
+      <section aria-labelledby="lead-notes" className="card p-5 sm:p-6">
+        <h2 id="lead-notes" className="mb-4 text-lg font-bold text-ink">Notes</h2>
         <Field label="Notes" error={errors.notes}><textarea name="notes" className="textarea" maxLength={600} /></Field>
       </section>
       {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">{error}</p> : null}

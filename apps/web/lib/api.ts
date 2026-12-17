@@ -892,7 +892,7 @@ export const saveMail = (input: SaveMailInput, id?: string) =>
 
 export const changeMail = (changes: MailChanges) => send<MailMessage[]>("PATCH", "mail", changes);
 
-export const listBulkMail = () => get<{ deliveryAvailable: boolean; trackingAvailable: boolean; campaigns: BulkMailCampaign[] }>("mail/bulk");
+export const listBulkMail = () => get<{ deliveryAvailable: boolean; deliveryIssue?: string; trackingAvailable: boolean; campaigns: BulkMailCampaign[] }>("mail/bulk");
 export const bulkMailRecipients = () => get<BulkMailRecipient[]>("mail/bulk/recipients");
 export const saveBulkMail = (input: BulkMailDraft, id?: string) =>
   id ? send<BulkMailCampaign>("PUT", `mail/bulk/${encodeURIComponent(id)}`, input)

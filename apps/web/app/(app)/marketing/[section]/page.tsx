@@ -64,7 +64,7 @@ async function MarketingSection({ params }: MarketingSectionParams) {
 }
 
 function MarketingSectionContent({ section }: { section: string }) {
-  if (section === "email-marketing") return <BulkComposePage title="Email Marketing" embedded />;
+  if (section === "email-marketing") return <BulkComposePage />;
   if (section === "whatsapp-marketing") return <CampaignOverview title="WhatsApp Marketing" channel="WhatsApp" embedded />;
   if (section === "website-inquiries") return <SourceInquiries title="Website Inquiries" source="website" embedded />;
   if (section === "trade-shows") return <SourceInquiries title="Trade Shows" source="expo" embedded />;

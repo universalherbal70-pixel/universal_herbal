@@ -46,7 +46,7 @@ export function CustomerReminderModal({ customerId, customerName, onClose }: {
   };
 
   return (
-    <Modal open size="sm" title="Add customer reminder" description={customerName} onClose={() => {
+    <Modal open size="sm" title="Add contact reminder" description={customerName} onClose={() => {
       if (!saving) onClose();
     }}>
       <form className="space-y-4" onSubmit={submit}>

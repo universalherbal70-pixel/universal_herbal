@@ -408,7 +408,7 @@ export function CustomerDetail({ id }: { id: string }) {
 
           <div className="space-y-3.5">
             <div className="card p-5">
-              <p className="eyebrow">Contact</p>
+              <p className="eyebrow">Customer</p>
               <ul className="mt-3 space-y-3 text-[11.5px]">
                 <li className="flex items-center gap-2.5">
                   <Mail className="size-3.5 text-muted" /> {customer.email}

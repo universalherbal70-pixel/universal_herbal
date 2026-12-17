@@ -113,7 +113,7 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
     <Modal
       open={open}
       onClose={close}
-      title={customer ? "Edit customer" : accountMode ? "Create account" : "Add a customer"}
+      title={customer ? "Edit customer" : accountMode ? "Create account" : "Add Customer"}
       description={customer?.name}
       size="md"
       footer={
@@ -145,7 +145,7 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
           <Field label={accountMode ? "Contact name" : "Full name"} error={errors.name}>
             <input name="name" className="input" placeholder="Full name" defaultValue={customer?.name} autoFocus />
           </Field>
-          <Field label={accountMode ? "Account name" : "Company / clinic"} error={errors.company}>
+          <Field label={accountMode ? "Company name" : "Company / clinic"} error={errors.company}>
             <input name="company" className="input" placeholder="Company or clinic" defaultValue={customer?.company} required={accountMode} />
           </Field>
           <Field label="Website" error={errors.website}>

@@ -222,16 +222,18 @@ export class LeadsService {
         : await tx.lead.create({ ...args, data: { ...args.data, ownerId: assignee?.id ?? ownerId } });
       if (!dealsOnly && dto.details?.requestedItem) await this.notifyInventory(tx, row, dto.details);
 
-      await tx.activity.create({
-        data: {
-          kind: "lead",
-          title: dealsOnly ? "New deal created" : "New lead captured",
-          detail: [row.name, row.city, dto.source === "unknown" ? "" : dto.source].filter(Boolean).join(" · "),
-          actor: "API",
-          actorId: userId,
-          href: `/${dealsOnly ? "deals" : "leads"}/${row.id}`,
-        },
-      });
+      if (!dealsOnly) {
+        await tx.activity.create({
+          data: {
+            kind: "lead",
+            title: "New lead captured",
+            detail: [row.name, row.city, dto.source === "unknown" ? "" : dto.source].filter(Boolean).join(" · "),
+            actor: "API",
+            actorId: userId,
+            href: `/leads/${row.id}`,
+          },
+        });
+      }
       if (rule) {
         await tx.automationRun.create({ data: {
           workflowId: rule.id, workflowName: rule.name, leadId: row.id, actorId: userId,

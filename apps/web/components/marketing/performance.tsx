@@ -1,5 +1,6 @@
 "use client";
 import {
+  CircleCheck,
   BarChart3,
   Target,
   Users,
@@ -9,7 +10,7 @@ import {
   Megaphone,
   TrendingUp,
 } from "lucide-react";
-import { SummaryCards } from "@/components/ui/summary-cards";
+import { OverviewCards } from "@/components/ui/overview-cards";
 import { money, summarize, type Catalogue, type Row } from "./model";
 
 function Bars({ title, items }: { title: string; items: [string, number][] }) {
@@ -32,6 +33,43 @@ function Bars({ title, items }: { title: string; items: [string, number][] }) {
     </div>
   );
 }
+export function CampaignOverviewCards({ rows }: { rows: Row[] }) {
+  const count = (status: string) => rows.filter((r) => r.status === status).length;
+  return (
+    <OverviewCards
+      items={[
+        {
+          label: "Total campaigns",
+          value: String(rows.length),
+          hint: "Excluding archived campaigns",
+          icon: Megaphone,
+          color: "bg-mint text-forest",
+        },
+        {
+          label: "Active",
+          value: String(count("Active")),
+          hint: "Currently running",
+          icon: TrendingUp,
+          color: "bg-sky/15 text-sky",
+        },
+        {
+          label: "Scheduled",
+          value: String(count("Scheduled")),
+          hint: "Waiting to start",
+          icon: CalendarDays,
+          color: "bg-clay/10 text-clay",
+        },
+        {
+          label: "Completed",
+          value: String(count("Completed")),
+          hint: "Finished campaigns",
+          icon: CircleCheck,
+          color: "bg-gold-soft text-forest",
+        },
+      ]}
+    />
+  );
+}
 export function Performance({ rows, data }: { rows: Row[]; data: Catalogue }) {
   const s = summarize(rows, data);
   const sources = new Map<string, number>();
@@ -43,9 +81,6 @@ export function Performance({ rows, data }: { rows: Row[]; data: Catalogue }) {
       months.set(key, [...(months.get(key) ?? []), row]);
     }
   const stats = [
-    ["Total campaigns", rows.length, Megaphone],
-    ["Active", rows.filter((r) => r.status === "Active").length, TrendingUp],
-    ["Scheduled", rows.filter((r) => r.status === "Scheduled").length, CalendarDays],
     ["Generated leads", s.counts.leads, Target],
     ["Sample requests", s.counts.samples, FlaskConical],
     ["Converted customers", s.counts.customers, Users],
@@ -54,17 +89,30 @@ export function Performance({ rows, data }: { rows: Row[]; data: Catalogue }) {
     ["Cost per lead", s.cpl, Target],
     ["Customer acquisition cost", s.cac, Users],
     ["Marketing ROI", s.roi, BarChart3],
-    ["Won deals", s.deals.filter((d) => d.stage === "won").length, Wallet],
   ] as const;
   return (
     <div className="space-y-4">
-      <SummaryCards
-        className="sm:grid-cols-3 xl:grid-cols-4"
-        stats={stats.map(([label, value, Icon], i) => ({
+      <OverviewCards
+        items={stats.map(([label, value, icon], i) => ({
           label,
           value: String(value),
-          icon: <Icon className="size-4" />,
-          accent: ["#155ca8", "#1f6a45", "#4e7a8a", "#a56428"][i % 4],
+          icon,
+          hint: [
+            "Linked to campaigns",
+            "Linked sample requests",
+            "Unique customers",
+            "Campaign expenses",
+            s.deals.filter((d) => d.stage === "won").length + " won deals",
+            "Spend per generated lead",
+            "Spend per new customer",
+            "Return on investment",
+          ][i],
+          color: [
+            "bg-mint text-forest",
+            "bg-sky/15 text-sky",
+            "bg-clay/10 text-clay",
+            "bg-gold-soft text-forest",
+          ][i % 4],
         }))}
       />
       <div className="grid gap-4 md:grid-cols-2">
@@ -73,7 +121,7 @@ export function Performance({ rows, data }: { rows: Row[]; data: Catalogue }) {
       </div>
       <section className="card overflow-x-auto p-5">
         <h3 className="font-semibold">Monthly performance by campaign start</h3>
-        <table className="w-full text-left text-sm">
+        <table className="data-table">
           <thead>
             <tr>
               {["Month", "Campaigns", "Leads", "Samples", "Spend", "Revenue", "ROI"].map((k) => (

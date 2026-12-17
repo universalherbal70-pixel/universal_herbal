@@ -1221,3 +1221,35 @@ model MarketingDelivery {
   @@index([status, updatedAt])
   @@map("marketing_deliveries")
 }
+
+model ProjectGroup {
+  id String @id @default(cuid())
+  name String
+  company String
+  categories String[] @default([])
+  contactIds String[] @default([])
+  projects CrmProject[]
+  @@unique([company,name])
+  @@map("project_groups")
+}
+
+model CrmProject {
+  id String @id @default(cuid())
+  number Int @unique @default(autoincrement())
+  title String
+  ownerId String
+  groupId String?
+  group ProjectGroup? @relation(fields:[groupId], references:[id])
+  schedule String
+  start String
+  end String
+  strict Boolean
+  description String
+  work Json
+  isPublic Boolean
+  template Boolean
+  archived Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("crm_projects")
+}

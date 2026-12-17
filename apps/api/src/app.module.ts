@@ -10,6 +10,7 @@ import { AccountsModule } from "./accounts/accounts.module";
 import { JwtAuthGuard } from "./common/jwt-auth.guard";
 import { AutomationModule } from "./automation/automation.controller";
 import { AuthModule } from "./auth/auth.module";
+import { ProjectsModule } from "./projects/projects.module";
 import { CampaignsModule } from "./campaigns/campaigns.module";
 import { CustomersModule } from "./customers/customers.module";
 import { DataJobsModule } from "./data-jobs/data-jobs.module";
@@ -86,6 +87,7 @@ function resolveJwtSecret(config: ConfigService): string {
     AuthModule,
     AutomationModule,
     CampaignsModule,
+    ProjectsModule,
     QuotesModule,
     UsersModule,
     CustomersModule,

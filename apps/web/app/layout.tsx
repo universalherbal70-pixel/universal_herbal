@@ -5,6 +5,7 @@ import { CrmProvider } from "@/lib/crm-store";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 import "./theme.css";
+import "./projects.css";
 
 const manrope = Manrope({
   variable: "--font-manrope",

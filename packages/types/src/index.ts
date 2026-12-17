@@ -184,15 +184,24 @@ export interface LeadDetails {
   firstName?: string;
   lastName?: string;
   title?: string;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
   fax?: string;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
+  latitude?: number;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
+  longitude?: number;
   mobile?: string;
   website?: string;
   industry?: string;
   employees?: number;
   annualRevenue?: number;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
   rating?: string;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
   emailOptOut?: boolean;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
   skypeId?: string;
+  /** @deprecated Kept for reading historical lead records; not exposed on new lead creation. */
   secondaryEmail?: string;
   address?: BusinessAddress;
 }
@@ -813,7 +822,7 @@ export interface SaveMailInput {
   body: string;
   address: string;
   senderName?: string;
-  action: "draft" | "schedule" | "log-sent" | "log-received";
+  action: "send" | "draft" | "schedule" | "log-sent" | "log-received";
   scheduledAt?: ISODate;
 }
 

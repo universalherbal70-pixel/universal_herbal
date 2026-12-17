@@ -1,6 +1,5 @@
 import {
   IsArray,
-  IsBoolean,
   IsDateString,
   IsEmail,
   IsIn,
@@ -18,8 +17,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
-import type { DealDetails, LeadSource, LeadStage } from "@herbal/types";
-import { ContactAddressDto } from "../../customers/dto/customer.dto";
+import type { BusinessAddress, DealDetails, LeadSource, LeadStage } from "@herbal/types";
 
 const STAGES: LeadStage[] = [
   "new",
@@ -60,6 +58,38 @@ class DealDetailsDto {
   @IsString()
   @MaxLength(160)
   contactName?: string;
+}
+
+class LeadAddressDto implements Omit<BusinessAddress, "latitude" | "longitude"> {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  country?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  building?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  line1?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  postalCode?: string;
 }
 
 class LeadDetailsDto {
@@ -108,11 +138,6 @@ class LeadDetailsDto {
   @IsOptional()
   @IsString()
   @MaxLength(40)
-  fax?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
   mobile?: string;
 
   @IsOptional()
@@ -121,22 +146,8 @@ class LeadDetailsDto {
   industry?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  rating?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  skypeId?: string;
-
-  @IsOptional()
   @IsUrl({ protocols: ["http", "https"], require_protocol: true, require_tld: false })
   website?: string;
-
-  @IsOptional()
-  @IsEmail()
-  secondaryEmail?: string;
 
   @IsOptional()
   @IsInt()
@@ -151,14 +162,10 @@ class LeadDetailsDto {
   annualRevenue?: number;
 
   @IsOptional()
-  @IsBoolean()
-  emailOptOut?: boolean;
-
-  @IsOptional()
   @IsObject()
   @ValidateNested()
-  @Type(() => ContactAddressDto)
-  address?: ContactAddressDto;
+  @Type(() => LeadAddressDto)
+  address?: LeadAddressDto;
 }
 
 export class CreateLeadDto {

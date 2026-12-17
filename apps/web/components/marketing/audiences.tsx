@@ -1,4 +1,5 @@
 "use client";
+import { SearchFilters } from "@/components/ui/search-filters";
 import { useState } from "react";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import type { Catalogue } from "./model";
@@ -33,43 +34,44 @@ export function Audiences({
     );
   const pages = usePagination(rows, q + channel + state);
   return (
-    <section className="card space-y-4 p-5">
-      <div className="flex flex-wrap gap-3">
-        <input
-          className="input min-w-48 flex-1"
+    <section className="card overflow-hidden">
+      <div className="border-b border-line/70 bg-paper/40 p-4">
+        <SearchFilters
+          label="Search contacts"
           placeholder="Search contacts, tags, city or type"
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
-        <select
-          aria-label="Marketing channel"
-          className="select"
-          value={channel}
-          onChange={(e) => select(e.target.value)}
+          search={q}
+          onSearch={search}
         >
-          <option>Email</option>
-          <option>WhatsApp</option>
-        </select>
-        <select
-          aria-label="Consent filter"
-          className="select"
-          value={state}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="">All contacts</option>
-          <option>Granted</option>
-          <option>Unknown</option>
-          <option>Suppressed</option>
-        </select>
+          <select
+            aria-label="Marketing channel"
+            className="select w-auto py-2 text-[11.5px]"
+            value={channel}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option>Email</option>
+            <option>WhatsApp</option>
+          </select>
+          <select
+            aria-label="Consent filter"
+            className="select w-auto py-2 text-[11.5px]"
+            value={state}
+            onChange={(e) => filter(e.target.value)}
+          >
+            <option value="">All contacts</option>
+            <option>Granted</option>
+            <option>Unknown</option>
+            <option>Suppressed</option>
+          </select>
+        </SearchFilters>
       </div>
-      <p className="text-sm text-muted">
+      <p className="px-4 py-3 text-xs text-muted">
         Consent applies to the displayed address and channel. Unknown and suppressed contacts are excluded.
         Record fresh permission before restoring consent.
       </p>
       {pages.items.map((c) => (
         <div
           key={channel + c.id + c.state}
-          className="flex flex-wrap items-center gap-3 border-t border-line py-3 text-sm"
+          className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 text-sm"
         >
           <div className="min-w-52 flex-1 break-words">
             <strong>
@@ -97,7 +99,13 @@ export function Audiences({
                 });
               }}
             >
-              <select className="select" aria-label="Update consent" name="state" required defaultValue="">
+              <select
+                className="select w-auto py-2 text-[11.5px]"
+                aria-label="Update consent"
+                name="state"
+                required
+                defaultValue=""
+              >
                 <option disabled value="">
                   Choose action
                 </option>

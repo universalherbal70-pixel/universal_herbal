@@ -27,11 +27,12 @@ export function Field({ label, children, error }: { label: string; children: Rea
   );
 }
 
-export function AddressFields({ variant, label, primary = false, clearable = false, errors, defaultValues }: {
+export function AddressFields({ variant, label, primary = false, clearable = false, showCoordinates = true, errors, defaultValues }: {
   variant: string;
   label: string;
   primary?: boolean;
   clearable?: boolean;
+  showCoordinates?: boolean;
   errors?: Record<string, string>;
   defaultValues?: Record<string, string | number | undefined>;
 }) {
@@ -48,10 +49,12 @@ export function AddressFields({ variant, label, primary = false, clearable = fal
           </Field>
         );
       })}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Latitude" error={errors?.[`${variant}-latitude`]}><input name={`${variant}-latitude`} className="input" type="number" step="any" min={-90} max={90} defaultValue={defaultValues?.latitude} /></Field>
-        <Field label="Longitude" error={errors?.[`${variant}-longitude`]}><input name={`${variant}-longitude`} className="input" type="number" step="any" min={-180} max={180} defaultValue={defaultValues?.longitude} /></Field>
-      </div>
+      {showCoordinates ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Latitude" error={errors?.[`${variant}-latitude`]}><input name={`${variant}-latitude`} className="input" type="number" step="any" min={-90} max={90} defaultValue={defaultValues?.latitude} /></Field>
+          <Field label="Longitude" error={errors?.[`${variant}-longitude`]}><input name={`${variant}-longitude`} className="input" type="number" step="any" min={-180} max={180} defaultValue={defaultValues?.longitude} /></Field>
+        </div>
+      ) : null}
       {clearable ? (
         <button
           type="button"

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { MailMessage, MailSignature, SaveMailInput } from "@herbal/types";
+import { Send, Clock3 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { listMailSignatures, saveMail } from "@/lib/api";
 import { localDay } from "@/lib/tasks";
@@ -13,14 +14,14 @@ function localDateTime(value?: string) {
   return `${localDay(date)}T${clock}`;
 }
 
-export function ComposeMail({ draft, received = false, onClose, onSaved }: {
+export function ComposeMail({ inline = false, draft, received = false, onClose, onSaved }: {
+  inline?: boolean;
   draft?: MailMessage;
   received?: boolean;
   onClose: () => void;
   onSaved: (message: MailMessage) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [opened, setOpened] = useState(false);
   const [showSchedule, setShowSchedule] = useState(draft?.folder === "scheduled");
   const [error, setError] = useState("");
   const [signatures, setSignatures] = useState<MailSignature[]>([]);
@@ -57,11 +58,7 @@ export function ComposeMail({ draft, received = false, onClose, onSaved }: {
       ? [message, signatureText].filter(Boolean).join("\n\n") : message;
     if (body.length > 12000) { setError("The message and signature must total at most 12,000 characters."); return; }
     if (!subject) { setError("Enter a subject."); return; }
-    if (action === "open") {
-      window.location.href = `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      setOpened(true);
-      return;
-    }
+    if (action === "send" && !message) { setError("Enter a message."); return; }
     if (action === "schedule" && !field("scheduledAt")) {
       setError("Choose a planned date and time.");
       return;
@@ -87,16 +84,15 @@ export function ComposeMail({ draft, received = false, onClose, onSaved }: {
     }
   }
 
-  return (
-    <Modal open title={received ? "Log received email" : "Compose email"} onClose={() => { if (!busy) onClose(); }}>
-      <form className="space-y-4" onSubmit={submit}>
+  const form = (
+      <form className={inline ? "card space-y-5 p-5 sm:p-7" : "space-y-4"} onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-3">
           <label className="grid gap-1 text-sm font-medium">{received ? "From" : "To"}
-            <input autoFocus name="address" type="email" className="input" required maxLength={254} defaultValue={draft?.address} />
+            <input autoFocus placeholder="recipient@example.com" name="address" type="email" className="input" required maxLength={254} defaultValue={draft?.address} />
           </label>
           {received && <label className="grid gap-1 text-sm font-medium">Sender name<input className="input" name="senderName" maxLength={140} /></label>}
-          <label className="grid gap-1 text-sm font-medium">Subject<input className="input" name="subject" required maxLength={180} defaultValue={draft?.subject} /></label>
-          <label className="grid gap-1 text-sm font-medium">Message<textarea className="textarea" name="body" rows={6} maxLength={12000} defaultValue={draft?.body} /></label>
+          <label className="grid gap-1 text-sm font-medium">Subject<input className="input" placeholder="What is this email about?" name="subject" required maxLength={180} defaultValue={draft?.subject} /></label>
+          <label className="grid gap-1 text-sm font-medium">Message<textarea className="textarea" name="body" placeholder="Write your message..." rows={inline ? 11 : 6} maxLength={12000} defaultValue={draft?.body} /></label>
           {!received && signatures.length > 0 && (
             <label className="grid gap-1 text-sm font-medium">Signature
               <select className="select" value={chosenSignatureId} onChange={(event) => setSignatureId(event.target.value)}>
@@ -108,7 +104,7 @@ export function ComposeMail({ draft, received = false, onClose, onSaved }: {
           {!received && (
             <div className="space-y-2">
               <button type="button" className="btn-ghost text-xs" aria-expanded={showSchedule} onClick={() => setShowSchedule(!showSchedule)}>
-                {showSchedule ? "Hide planned time" : "Plan for later"}
+                <Clock3 className="size-4" /> {showSchedule ? "Hide planned time" : "Plan for later"}
               </button>
               {showSchedule && <label className="grid gap-1 text-sm font-medium">Planned date and time
                 <input type="datetime-local" name="scheduledAt" className="input" defaultValue={localDateTime(draft?.scheduledAt)} />
@@ -117,18 +113,20 @@ export function ComposeMail({ draft, received = false, onClose, onSaved }: {
             </div>
           )}
         </fieldset>
-        {!received && <p className="text-xs text-muted">{opened ? "After sending in your email app, you can log it in the CRM." : "Send from your email app, or save the message as a CRM draft."}</p>}
         {error && <p role="alert" className="text-sm text-clay">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
           <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>Cancel</button>
           {received ? <button type="submit" value="log-received" className="btn-primary" disabled={busy}>Save to Inbox</button> : <>
             <button type="submit" value="draft" className="btn-secondary" disabled={busy}>Save draft</button>
             {showSchedule && <button type="submit" value="schedule" className="btn-secondary" disabled={busy}>Save planned draft</button>}
-            <button type="submit" value="log-sent" className="btn-secondary" disabled={busy}>Log as sent</button>
-            <button type="submit" value="open" className="btn-primary" disabled={busy}>Open in email app</button>
+            <button type="submit" value="send" className="btn-primary" disabled={busy}><Send className="size-4" />{busy ? "Working..." : "Send email"}</button>
           </>}
         </div>
       </form>
+  );
+  return inline ? form : (
+    <Modal open title={received ? "Log received email" : "Compose email"} onClose={() => { if (!busy) onClose(); }}>
+      {form}
     </Modal>
   );
 }

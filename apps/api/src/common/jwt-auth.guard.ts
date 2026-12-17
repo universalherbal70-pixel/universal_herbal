@@ -1,3 +1,4 @@
+import { SALES_CRM_WRITE } from "./sales-crm-write";
 import { managedRoles } from "../users/managed-roles";
 import {
   CanActivate,
@@ -56,7 +57,9 @@ export class JwtAuthGuard implements CanActivate {
     if (!["admin", ...managedRoles].includes(current.role)) {
       throw new UnauthorizedException("Your account role is unavailable");
     }
-    if (current.role !== "admin" && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    const salesCrmWrite = current.role === "sales" &&
+      this.reflector.get<boolean>(SALES_CRM_WRITE, context.getHandler());
+    if (current.role !== "admin" && !salesCrmWrite && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
       throw new ForbiddenException("Your account has view-only access. Contact an admin to make changes.");
     }
     request.user = { ...payload.user, name: current.name, role: current.role as SessionUser["role"] };

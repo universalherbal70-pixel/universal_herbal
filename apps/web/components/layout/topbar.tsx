@@ -178,7 +178,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
           </span>
           <span className="text-muted/50">/</span>
           <span className="truncate text-[12.5px] font-bold text-ink">
-            {pathname === "/admin" && account?.role === "admin" ? "Admin dashboard" : current?.label ?? "Overview"}
+            {pathname === "/admin" && account?.role === "admin" ? "Admin dashboard" : pathname === "/projects" ? "Projects" : current?.label ?? "Overview"}
           </span>
         </div>
 

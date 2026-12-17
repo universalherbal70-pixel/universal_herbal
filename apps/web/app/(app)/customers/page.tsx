@@ -135,7 +135,7 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
               <Download className="size-3.5" /> Export
             </button>
             <Link href="/customers/new" className="btn-primary">
-              <Plus className="size-3.5" /> Add customer
+              <Plus className="size-3.5" /> Add Customer
             </Link>
           </>
         }
@@ -144,7 +144,7 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
       <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {[
           { label: "Total customers", value: stats.total.toString(), hint: `${stats.active} active, VIP or new`, accent: "#2f7a54", icon: <Users className="size-4" /> },
-          { label: "VIP accounts", value: stats.vip.toString(), hint: "Flagged as VIP in the workspace", accent: "#c9a24b", icon: <ArrowUpRight className="size-4" /> },
+          { label: "VIP customers", value: stats.vip.toString(), hint: "Flagged as VIP in the workspace", accent: "#c9a24b", icon: <ArrowUpRight className="size-4" /> },
           { label: "Need attention", value: stats.atRisk.toString(), hint: "At risk of drifting away", accent: "#b06a7a", icon: <Mail className="size-4" /> },
           { label: "Avg. lifetime value", value: stats.total > 0 ? currency(stats.avg, true) : "—", hint: "Across all customers", accent: "#4e7a8a", icon: <SlidersHorizontal className="size-4" /> },
         ].map((stat, index) => (
@@ -205,7 +205,7 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
               description="Try a different search, or add the person you had in mind."
               action={
                 <Link href="/customers/new" className="btn-primary">
-                  <Plus className="size-3.5" /> Add customer
+                  <Plus className="size-3.5" /> Add Customer
                 </Link>
               }
             />

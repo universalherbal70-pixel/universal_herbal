@@ -89,7 +89,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
     });
   };
   const isAdmin = user?.role === "admin";
-  const canAddSamples = isAdmin;
+  const canAddSamples = isAdmin || user?.role === "sales";
   const { toast } = useToast();
   const [search, setSearch] = useState(initialSearch);
   const [selectedCategory, setCategory] = useState(initialCategory);
@@ -242,11 +242,6 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
     toast({ title: "Catalogue exported", description: `${products.length} products saved as CSV.`, tone: "info" });
   };
 
-  const downloadImportTemplate = () => downloadCsv("chemical-sample-import-template.csv",
-    ["sku", "name", "chemicalName", "casNumber", "grade", "lotNumber", "sdsUrl", "category", "form", "unit", "price", "cost", "stock", "reorderLevel", "warehouse", "description"],
-    [["EXAMPLE-001", "Sodium chloride sample", "Sodium chloride", "7647-14-5", "", "", "", "inorganics", "solid", "100 g", 0, 0, 0, 0, "Sample store", "Example row. Replace it with your own sample details before importing."]],
-  );
-
   return (
     <div className="space-y-5">
       <section className={orderMode ? "chemical-catalogue-hero rounded-[26px] border border-line px-5 py-5 shadow-card sm:px-7 sm:py-6" : "card px-4 py-4 sm:px-5"}>
@@ -263,12 +258,11 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
               <Link href="/orders?new=1&resume=1" className="btn-primary">Review order ({orderQuantity}) <ArrowUpRight className="size-3.5" /></Link>
             </> :
             <>
-              {canAddSamples && <>
+              {canAddSamples && (
                 <Link href="/settings?tab=data&import=products" className="btn-secondary">
                   <FileSpreadsheet aria-hidden="true" className="size-3.5" /> Import
                 </Link>
-                <button type="button" className="btn-secondary" onClick={downloadImportTemplate}>Import template</button>
-              </>}
+              )}
               <button
                 type="button"
                 className="btn-secondary"

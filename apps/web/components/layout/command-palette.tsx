@@ -50,7 +50,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       title: customer.name,
       subtitle: `${customer.company ?? customer.type} · ${customer.city}`,
       href: `/customers/${customer.id}`,
-      group: "Customers",
+      group: "Contacts",
       icon: <Users className="size-4" />,
     }));
 
@@ -155,7 +155,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                   setQuery(event.target.value);
                   setActive(0);
                 }}
-                placeholder="Search customers, orders, products or jump to…"
+                placeholder="Search contacts, orders, products or jump to…"
                 className="h-14 w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-muted/70"
                 aria-label="Search CRM"
               />
@@ -166,7 +166,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               {results.length === 0 ? (
                 <div className="px-4 py-10 text-center">
                   <p className="text-sm font-semibold text-ink">No matches for “{query}”</p>
-                  <p className="mt-1 text-[12px] text-muted">Try a customer name, order number or SKU.</p>
+                  <p className="mt-1 text-[12px] text-muted">Try a contact name, order number or SKU.</p>
                 </div>
               ) : (
                 Object.entries(groups).map(([group, items]) => (

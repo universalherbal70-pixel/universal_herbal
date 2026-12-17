@@ -59,7 +59,7 @@ export function SalesAccountModal({ onClose, onCreated }: {
           <select className="input mt-1 block w-full" name="role" defaultValue="sales">
             {roleOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <span className="mt-1 block text-xs font-normal text-muted">All roles have view-only access to the shared workspace.</span>
+          <span className="mt-1 block text-xs font-normal text-muted">Sales Executives can create leads and deals, move stages, update notes and add or import new products. Other listed roles are view-only.</span>
         </label>
         <label className="block text-sm font-semibold">
           Initial password

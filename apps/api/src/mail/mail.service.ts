@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { MailTransport } from "./mail-transport";
+import { BulkMailService } from "./bulk-mail.service";
+import { ServiceUnavailableException, BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Activity } from "@prisma/client";
 import type { MailFolder, MailMessage, SessionUser } from "@herbal/types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -8,7 +10,7 @@ import type { SaveMailDto, UpdateMailDto } from "./mail.dto";
 const personalMail = "crm-email";
 const sentActivity = "sales-activity:email";
 const kinds = [personalMail, sentActivity];
-const folderByAction = { draft: "drafts", schedule: "scheduled", "log-sent": "sent", "log-received": "inbox" } as const;
+const folderByAction = { send: "sent", draft: "drafts", schedule: "scheduled", "log-sent": "sent", "log-received": "inbox" } as const;
 
 function mapMail(row: Activity): MailMessage {
   const details = row.emailDetails as { address?: string; name?: string; scheduledAt?: string } | null;
@@ -30,7 +32,8 @@ function mapMail(row: Activity): MailMessage {
 
 @Injectable()
 export class MailService {
-  constructor(private readonly prisma: PrismaService, private readonly tracking: MailTrackingService) {}
+  constructor(private readonly prisma: PrismaService, private readonly tracking: MailTrackingService,
+    private readonly smtp: MailTransport, private readonly bulk: BulkMailService) {}
 
   private ownedMail(userId: string) {
     return { actorId: userId, kind: { in: kinds } };
@@ -66,19 +69,33 @@ export class MailService {
       href: contact ? `/customers/${contact.id}` : null,
       createdAt: new Date(),
     };
-    if (id) {
-      const [row] = await this.prisma.activity.updateManyAndReturn({
-        where: { id, ...this.ownedMail(user.id), emailFolder: { in: ["drafts", "scheduled"] }, emailTrashed: false },
-        data,
-      });
-      if (!row) throw new NotFoundException("Draft not found.");
-      return mapMail(row);
+    if (dto.action === "send") {
+      if (!data.detail) throw new BadRequestException("Enter a message.");
+      if ((await this.bulk.excludedEmails()).has(address)) {
+        throw new BadRequestException("This recipient has opted out of email.");
+      }
+      const issue = await this.smtp.deliveryProblem();
+      if (issue) throw new ServiceUnavailableException(issue);
     }
+
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.activity.create({ data: { ...data, actor: user.name, actorId: user.id } });
+      const row = id
+        ? (await tx.activity.updateManyAndReturn({
+            where: { id, ...this.ownedMail(user.id), emailFolder: { in: ["drafts", "scheduled"] }, emailTrashed: false },
+            data,
+          }))[0]
+        : await tx.activity.create({ data: { ...data, actor: user.name, actorId: user.id } });
+      if (!row) throw new NotFoundException("Draft not found.");
       if (folder === "inbox") await this.tracking.recordReply(user.id, address, data.title, tx);
+      if (dto.action === "send") {
+        try {
+          await this.smtp.send(address, data.title, data.detail);
+        } catch {
+          throw new ServiceUnavailableException("Could not confirm delivery. Check Brevo before retrying.");
+        }
+      }
       return mapMail(row);
-    });
+    }, { timeout: 60000 });
   }
 
   async change(userId: string, dto: UpdateMailDto) {

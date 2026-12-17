@@ -42,7 +42,7 @@ export class BulkMailService {
     return this.smtp.available;
   }
 
-  private async excludedEmails() {
+  async excludedEmails() {
     const leads = await this.prisma.lead.findMany({
       where: {
         details: { path: ["emailOptOut"], equals: true },
@@ -96,7 +96,8 @@ export class BulkMailService {
     const campaigns = await this.prisma.mailCampaign.findMany({
       where: { ownerId }, orderBy: { updatedAt: "desc" }, include: { deliveries: statuses },
     });
-    return { deliveryAvailable: this.deliveryAvailable(), trackingAvailable: this.tracking.available, campaigns: campaigns.map(snapshot) };
+    const deliveryIssue = await this.smtp.deliveryProblem();
+    return { deliveryAvailable: !deliveryIssue, deliveryIssue, trackingAvailable: this.tracking.available, campaigns: campaigns.map(snapshot) };
   }
 
   async save(user: SessionUser, dto: BulkMailDto, id?: string) {
@@ -120,7 +121,8 @@ export class BulkMailService {
   }
 
   async queue(ownerId: string, id: string) {
-    if (!this.deliveryAvailable()) throw new ServiceUnavailableException("SMTP delivery is not configured. You can still save a draft.");
+    const issue = await this.smtp.deliveryProblem();
+    if (issue) throw new ServiceUnavailableException(issue);
     const campaign = await this.prisma.mailCampaign.findFirst({ where: { id, ownerId }, include: { deliveries: statuses } });
     if (!campaign) throw new NotFoundException("Campaign not found.");
     if (campaign.status !== "draft") return snapshot(campaign);

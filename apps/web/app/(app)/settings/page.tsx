@@ -608,7 +608,8 @@ function SettingsContent() {
                 <SectionHeading icon={<ShieldCheck className="size-4" />} title="Workspace roles" description="Permissions are assigned by account role." />
                 <dl className="space-y-3 text-sm">
                   <div><dt className="font-semibold">Admin</dt><dd className="text-muted">Manage workspace accounts and company settings.</dd></div>
-                  <div><dt className="font-semibold">All other roles</dt><dd className="text-muted">View the shared dashboard and workspace records. Only admins can make changes.</dd></div>
+                  <div><dt className="font-semibold">Sales Executive</dt><dd className="text-muted">Create leads and deals, move stages, update notes and add or import new products.</dd></div>
+                  <div><dt className="font-semibold">All other roles</dt><dd className="text-muted">View the shared dashboard and workspace records.</dd></div>
                 </dl>
               </div>
             ) : null}

@@ -86,9 +86,9 @@ export function DataJobPanel({ initialImportResource }: { initialImportResource?
   const { user } = useCrm();
   const fileInput = useRef<HTMLInputElement>(null);
   const isAdmin = user?.role === "admin";
-  const importResources = IMPORT_RESOURCES.filter((item) => isAdmin || item === "leads" || (user?.role === "sales" && item === "products"));
+  const importResources = IMPORT_RESOURCES.filter((item) => isAdmin || (user?.role === "sales" ? item === "products" : item === "leads"));
   const [requestedImportResource, setImportResource] = useState<ImportResource>(initialImportResource ?? "customers");
-  const importResource = importResources.includes(requestedImportResource) ? requestedImportResource : "leads";
+  const importResource = importResources.includes(requestedImportResource) ? requestedImportResource : importResources[0];
   const [exportResource, setExportResource] = useState<ExportResource>("customers");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("csv");
   const [file, setFile] = useState<File | null>(null);

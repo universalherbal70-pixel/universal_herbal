@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { ArrowLeft, Send, Sparkles } from "lucide-react";
+import { Send, Sparkles } from "lucide-react";
 import type { BulkMailCampaign, BulkMailDraft, BulkMailRecipient, MailSignature } from "@herbal/types";
 import { Modal } from "@/components/ui/modal";
-import { PageHeader } from "@/components/ui/page-header";
 import { askCrmAssistant, bulkMailRecipients, listBulkMail, listMailSignatures, queueBulkMail, saveBulkMail } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { localDay } from "@/lib/tasks";
@@ -24,17 +22,18 @@ function localDateTime(value: string) {
   return `${localDay(date)}T${time}`;
 }
 
-export function BulkComposePage({ title = "Bulk Compose", embedded = false }: { title?: string; embedded?: boolean }) {
+export function BulkComposePage() {
   const { user } = useCrm();
   const [records, setRecords] = useState<BulkMailRecipient[]>();
   const [signatures, setSignatures] = useState<MailSignature[]>([]);
   const [signatureId, setSignatureId] = useState<string | null>();
   const [campaigns, setCampaigns] = useState<BulkMailCampaign[]>([]);
+  const [deliveryIssue, setDeliveryIssue] = useState<string>();
   const [available, setAvailable] = useState(false);
   const [trackingAvailable, setTrackingAvailable] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [attempt, retry] = useState(0);
-  const [mode, setMode] = useState<RecipientMode>("recent");
+  const [mode, setMode] = useState<RecipientMode>("custom");
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("");
@@ -66,6 +65,7 @@ export function BulkComposePage({ title = "Bulk Compose", embedded = false }: { 
         setSignatures(savedSignatures);
         setCampaigns(result.campaigns);
         setAvailable(result.deliveryAvailable);
+        setDeliveryIssue(result.deliveryIssue);
         setTrackingAvailable(result.trackingAvailable);
       },
       (caught: Error) => { if (active) setLoadError(caught.message); },
@@ -74,17 +74,18 @@ export function BulkComposePage({ title = "Bulk Compose", embedded = false }: { 
   }, [user?.id, attempt]);
 
   const activeDelivery = campaigns.some(({ status }) => status === "queued" || status === "sending");
+  const blockedByBrevo = !!deliveryIssue?.startsWith("Brevo blocked");
   useEffect(() => {
-    if (!activeDelivery || busy) return;
+    if ((!activeDelivery && !blockedByBrevo) || busy || !user?.id) return;
     let active = true;
     const interval = window.setInterval(() => {
       listBulkMail().then(
-        ({ campaigns, deliveryAvailable, trackingAvailable }) => { if (active && !running.current) { setCampaigns(campaigns); setAvailable(deliveryAvailable); setTrackingAvailable(trackingAvailable); } },
+        ({ campaigns, deliveryAvailable, deliveryIssue, trackingAvailable }) => { if (active && !running.current) { setCampaigns(campaigns); setAvailable(deliveryAvailable); setDeliveryIssue(deliveryIssue); setTrackingAvailable(trackingAvailable); } },
         () => {},
       );
-    }, 5000);
+    }, activeDelivery ? 5000 : 31000);
     return () => { active = false; window.clearInterval(interval); };
-  }, [activeDelivery, busy]);
+  }, [activeDelivery, blockedByBrevo, busy, user?.id]);
 
   const chosenSignatureId = signatureId === undefined ? signatures.find(({ isDefault }) => isDefault)?.id ?? null : signatureId;
   const recent = (records ?? []).filter(({ segment }) => segment === "recent-lead");
@@ -191,12 +192,7 @@ export function BulkComposePage({ title = "Bulk Compose", embedded = false }: { 
 
   return (
     <div className="@container space-y-5">
-      {!embedded && <PageHeader eyebrow="Marketing" title={title} description="Send personalized email to up to 96 CRM recipients."
-        actions={<>
-          <Link href="/activity/email" className="btn-secondary"><ArrowLeft aria-hidden="true" className="size-4" /> Inbox</Link>
-          <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setAiError(""); setAiOpen(true); }}><Sparkles aria-hidden="true" className="size-4" /> AI Draft</button>
-        </>} />}
-      {embedded && <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-secondary" disabled={busy} onClick={() => { setAiError(""); setAiOpen(true); }}><Sparkles aria-hidden="true" className="size-4" /> AI Draft</button></div>}
+      <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-secondary" disabled={busy} onClick={() => { setAiError(""); setAiOpen(true); }}><Sparkles aria-hidden="true" className="size-4" /> AI Draft</button></div>
       {loadError && <div role="alert" className="card flex items-center justify-between gap-3 p-4 text-sm"><p className="text-clay">{loadError}</p><button type="button" className="btn-secondary" onClick={() => { setLoadError(""); retry(attempt + 1); }}>Retry</button></div>}
       <div className="grid items-start gap-4 @min-[40rem]:grid-cols-[minmax(0,2.05fr)_minmax(16rem,1fr)]">
         <section className="card min-w-0 space-y-4 p-4 sm:p-6" aria-label="Message">
@@ -258,7 +254,10 @@ export function BulkComposePage({ title = "Bulk Compose", embedded = false }: { 
               <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-emerald" checked={alternate} onChange={(event) => setAlternate(event.target.checked)} /> Split delivery between two subjects</label>
             </fieldset>
           </section>
-          {records && !available && <p className="rounded-xl border border-line bg-paper px-3 py-2 text-xs text-muted">SMTP delivery is not configured. You can save drafts now.</p>}
+          {records && !available && <p className="rounded-xl border border-line bg-paper px-3 py-2 text-xs text-muted">
+            {deliveryIssue ?? "Check the SMTP connection settings and sender address."} You can still save drafts.
+            {blockedByBrevo && <> <a className="underline" href="https://app.brevo.com/security/authorised_ips" target="_blank" rel="noopener noreferrer">Open Brevo Authorized IPs</a>. This page checks again automatically.</>}
+          </p>}
           <button type="button" className="btn-primary w-full justify-center" disabled={!canSend} onClick={() => setConfirm(true)}>
             <Send aria-hidden="true" className="size-4" /> {schedule ? "Schedule for" : "Send to"} {keys.length} {keys.length === 1 ? "recipient" : "recipients"}
           </button>

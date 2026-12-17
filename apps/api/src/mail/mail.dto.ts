@@ -14,7 +14,7 @@ export class SaveMailDto implements SaveMailInput {
   @IsOptional() @IsString() @MaxLength(140)
   senderName?: string;
 
-  @IsIn(["draft", "schedule", "log-sent", "log-received"])
+  @IsIn(["send", "draft", "schedule", "log-sent", "log-received"])
   action!: SaveMailInput["action"];
 
   @IsOptional() @IsISO8601({ strict: true })

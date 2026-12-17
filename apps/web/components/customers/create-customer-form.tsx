@@ -110,13 +110,13 @@ export function CreateCustomerForm() {
         <Link href="/customers" aria-label="Back to Customers" title="Back to Customers" className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
-        <PageHeader eyebrow="Sales / Customers" title="Create Customer" />
+        <PageHeader eyebrow="Sales / Customers" title="Add Customer" />
       </div>
       <form ref={form} onSubmit={(event) => void save(event)} className="space-y-4">
         <section aria-labelledby="contact-information" className="card p-5 sm:p-6">
           <h2 id="contact-information" className="mb-5 flex items-center gap-2 text-lg font-bold text-ink"><UserRound aria-hidden="true" className="size-5 text-emerald" /> Contact information</h2>
           <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-            <Field label="Contact owner">
+            <Field label="Customer owner">
               <select name="ownerId" className="select" defaultValue="">
                 <option value="">{user?.name ?? "Current user"}</option>
                 {user?.role === "admin" ? team.map((member) => <option key={member.id} value={member.id}>{member.name}</option>) : null}
@@ -128,7 +128,7 @@ export function CreateCustomerForm() {
               <Field label="First name"><input name="firstName" maxLength={100} className="input" autoComplete="given-name" /></Field>
             </div>
             <Field label="Last name *"><input name="lastName" maxLength={100} className="input" required autoComplete="family-name" /></Field>
-            <Field label="Account name"><input name="company" list="customer-account-options" className="input" autoComplete="organization" /><datalist id="customer-account-options">{companies.map((company) => <option key={company} value={company} />)}</datalist></Field>
+            <Field label="Company name"><input name="company" list="customer-account-options" className="input" autoComplete="organization" /><datalist id="customer-account-options">{companies.map((company) => <option key={company} value={company} />)}</datalist></Field>
             <Field label="Vendor name"><input name="vendorName" maxLength={140} className="input" /></Field>
             <Field label="Email *"><input name="email" type="email" className="input" autoComplete="email" required /></Field>
             <Field label="Title"><input name="title" maxLength={120} className="input" autoComplete="organization-title" /></Field>
@@ -164,7 +164,7 @@ export function CreateCustomerForm() {
         {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm font-medium text-clay">{error}</p> : null}
         <div className="flex justify-end">
           <button type="submit" className="btn-primary" disabled={saving || !user}>
-            {saving ? "Creating…" : "Create Customer"}
+            {saving ? "Creating…" : "Add Customer"}
           </button>
         </div>
       </form>

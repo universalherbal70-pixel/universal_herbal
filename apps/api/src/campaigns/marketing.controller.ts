@@ -36,7 +36,7 @@ import {
 import { MarketingRuntime } from "./marketing-runtime";
 
 const account = (user: SessionUser) => {
-  if (user.role !== "admin") throw new ForbiddenException("Administrator access required.");
+  if (user.role !== "admin" && user.role !== "sales") throw new ForbiddenException("Administrator or sales access required.");
   return user.name + " (" + user.id + ")";
 };
 const transitions: Record<string, Record<string, string>> = {
@@ -66,7 +66,7 @@ export class MarketingController {
     const issues: string[] = [];
     const origin = marketingOrigin();
     if (!this.runtime.smtp.available) {
-      issues.push("Set CRM_SMTP_URL and CRM_SMTP_FROM to the authorized SMTP connection and sender address.");
+      issues.push("Set EMAIL_ENABLED=true and configure the SMTP credentials and sender address for the API and worker.");
     } else if (!(await this.runtime.smtp.verifyConnection())) {
       issues.push("SMTP verification failed. Check the host, port, TLS and provider credentials.");
     }
