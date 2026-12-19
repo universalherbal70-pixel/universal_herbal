@@ -337,7 +337,7 @@ export class InsightsService {
         where: { status: { not: "cancelled" } },
         _count: true,
       }),
-      this.prisma.customer.count(),
+      this.prisma.customer.count({ where: { status: { not: "archived" } } }),
     ]);
 
     const conversion = won + lost === 0 ? 0 : (won / (won + lost)) * 100;

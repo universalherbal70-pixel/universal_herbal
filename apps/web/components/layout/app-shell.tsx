@@ -25,11 +25,8 @@ function PageTransition({ children, pathname }: { children: ReactNode; pathname:
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const onFinanceRoute = pathname === "/finance" || pathname.startsWith("/finance/");
-  const [sidebarSelection, setSidebarSelection] = useState<{ panel: SidebarPanel; onFinanceRoute: boolean }>();
-  const activeSidebarPanel = sidebarSelection?.onFinanceRoute === onFinanceRoute
-    ? sidebarSelection.panel
-    : onFinanceRoute ? "finance" : null;
+  const [sidebarSelection, setSidebarSelection] = useState<{ panel: SidebarPanel; pathname: string }>();
+  const activeSidebarPanel = sidebarSelection?.pathname === pathname ? sidebarSelection.panel : null;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
 
@@ -58,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Suspense fallback={<div aria-hidden="true" className="app-sidebar w-[var(--workspace-sidebar-width)] shrink-0 workspace-sidebar-surface" />}>
         <Sidebar
           panel={activeSidebarPanel}
-          onPanelChange={(panel) => setSidebarSelection({ panel, onFinanceRoute })}
+          onPanelChange={(panel) => setSidebarSelection({ panel, pathname })}
           mobileOpen={mobileOpen}
           onCloseMobile={() => setMobileOpen(false)}
         />

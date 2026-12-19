@@ -52,9 +52,9 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
     return () => { current = false; };
   }, [id, dealView]);
 
-  const back = <Link href={dealView ? "/deals" : "/leads"} className="btn-secondary">{dealView ? "Back to Deals" : "Lead pipeline"}</Link>;
-  if (error) return <div className="space-y-4"><PageHeader eyebrow={dealView ? "Sales / Deals" : "Sales / Leads"} title={dealView ? "Deal" : "Lead"} actions={back} /><p role="alert" className="text-sm text-clay">{error}</p></div>;
-  if (!lead) return <p role="status" className="text-sm text-muted">Loading lead…</p>;
+  const back = <Link href="/deals" className="btn-secondary">Back to Deals</Link>;
+  if (error) return <div className="space-y-4"><PageHeader eyebrow="Sales / Deals" title="Deal" actions={back} /><p role="alert" className="text-sm text-clay">{error}</p></div>;
+  if (!lead) return <p role="status" className="text-sm text-muted">Loading deal...</p>;
 
   const details = lead.details;
   const deal = details?.deal;
@@ -64,7 +64,7 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
   const coordinates = [address?.latitude, address?.longitude].filter((value) => value !== undefined).join(", ");
   const owner = lead.ownerId === user?.id ? user.name : state.insights.team.find(({ id }) => id === lead.ownerId)?.name;
   const fields = [
-    ["Lead owner", owner ?? (lead.ownerId ? "Owner unavailable" : "Unassigned")],
+    ["Deal owner", owner ?? (lead.ownerId ? "Owner unavailable" : "Unassigned")],
     ["Company", lead.company],
     ["Title", details?.title],
     ["Email", lead.email],
@@ -72,8 +72,8 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
     ["Fax", details?.fax],
     ["Mobile", details?.mobile],
     ["Website", details?.website && /^https?:\/\//i.test(details.website) ? <a href={details.website} target="_blank" rel="noreferrer" className="text-forest hover:underline">{details.website}</a> : details?.website],
-    ["Lead source", leadSourceLabels[lead.source]],
-    ["Lead status", leadStageLabels[lead.stage]],
+    ["Source", leadSourceLabels[lead.source]],
+    ["Stage", leadStageLabels[lead.stage]],
     ["Industry", details?.industry],
     ["Employees", details?.employees?.toLocaleString("en-IN")],
     ["Annual revenue", details?.annualRevenue === undefined ? undefined : currency(details.annualRevenue)],
@@ -95,21 +95,21 @@ export function LeadDetails({ id, dealView = false }: { id: string; dealView?: b
     ["Weighted forecast value", lead.stage === "won" ? currency(lead.value) : lead.stage === "lost" ? currency(0) : lead.probability == null ? "Probability missing" : currency(lead.value * lead.probability / 100)],
     ["Next step", deal?.nextStep],
     ["Campaign source", deal?.campaignSource],
-    ["Lead source", leadSourceLabels[lead.source]],
+    ["Source", leadSourceLabels[lead.source]],
     ["Contact name", deal?.contactName],
   ] as const;
 
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow={showDeal ? "Sales / Deals" : "Sales / Leads"}
+        eyebrow="Sales / Deals"
         title={showDeal ? lead.name : [details?.salutation, lead.name].filter(Boolean).join(" ")}
-        actions={showDeal ? <Link href="/deals" className="btn-secondary">Back to Deals</Link> : back}
+        actions={back}
       />
       <RecordDocumentTabs activityKind={dealView ? "deal" : "lead"} record={{ kind: "deal", id: lead.id, name: showDeal ? lead.name : lead.company?.trim() || lead.name }}>
         <section className="card p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="section-title">{showDeal ? "Deal information" : "Lead information"}</h2>
+            <h2 className="section-title">Deal information</h2>
             {dealView && !editingValue && <button type="button" className="btn-secondary" onClick={() => setEditingValue(true)}>Edit deal value</button>}
           </div>
           {dealView && editingValue && (

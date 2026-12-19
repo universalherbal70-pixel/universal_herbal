@@ -8,14 +8,16 @@ import { listBusinessAccounts, logSalesActivity } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { callOutcomes } from "@/lib/sales-activity";
 
-export function LogActivityModal({ onClose, onSaved, full = false }: {
+export function LogActivityModal({ onClose, onSaved, full = false, company, initialKind }: {
   full?: boolean;
+  initialKind?: SalesActivityKind;
+  company?: BusinessAccount;
   onClose: () => void;
   onSaved: (entry: Awaited<ReturnType<typeof logSalesActivity>>) => void;
 }) {
   const { state } = useCrm();
-  const [record, setRecord] = useState<RecordChoice>({ kind: "", id: "" });
-  const [companies, setCompanies] = useState<BusinessAccount[]>();
+  const [record, setRecord] = useState<RecordChoice>(company ? { kind: "company", id: company.id } : { kind: "", id: "" });
+  const [companies, setCompanies] = useState<BusinessAccount[] | undefined>(company ? [company] : undefined);
   const [companyError, setCompanyError] = useState("");
   const [companyAttempt, setCompanyAttempt] = useState(0);
   useEffect(() => {
@@ -61,7 +63,7 @@ export function LogActivityModal({ onClose, onSaved, full = false }: {
     <Modal open title="Log Activity" onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <label className="block"><span className="label">Activity</span>
-          <select name="kind" className="select">
+          <select name="kind" defaultValue={initialKind} className="select">
             {callOutcomes.map(({ key, label }) => <option key={key} value={key}>Call · {label}</option>)}
             <option value="email">Email sent</option>
             <option value="meeting">Meeting held</option>
@@ -71,7 +73,8 @@ export function LogActivityModal({ onClose, onSaved, full = false }: {
         </label>
         <label className="block"><span className="label">Title</span><input name="title" className="input" required maxLength={140} autoFocus /></label>
         <label className="block"><span className="label">Notes</span><textarea name="detail" className="textarea" maxLength={1000} /></label>
-        {full && <RecordFields value={record} onChange={setRecord} records={records} loadingCompanies={!companies && !companyError} />}
+        {company && <p className="text-sm text-muted">Company · {company.name}</p>}
+        {full && !company && <RecordFields value={record} onChange={setRecord} records={records} loadingCompanies={!companies && !companyError} />}
         {full && record.kind === "company" && companyError && <p role="alert" className="text-sm text-clay">{companyError} <button type="button" className="underline" onClick={() => { setCompanyError(""); setCompanyAttempt(companyAttempt + 1); }}>Retry</button></p>}
         {error ? <p className="text-sm text-clay" role="alert">{error}</p> : null}
         <div className="flex justify-end gap-2">

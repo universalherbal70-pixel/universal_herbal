@@ -115,8 +115,7 @@ function MovementTable({ type, toolbar, filters: { search, warehouse } }: {
   const pagination = data && data.total > 0 && (
     <Pagination label={type === "in" ? "Stock In pages" : type === "out" ? "Stock Out pages" : "Stock movement pages"}
       page={page} pageCount={Math.ceil(data.total / data.pageSize)} onPageChange={(next) => setPosition({ scope, page: next })}
-      start={start} end={end} total={data.total}
-      summary={<>Showing {start}&ndash;{end} of {data.total} stock entries</>} />
+      start={start} end={end} total={data.total} />
   );
   return <section className="card overflow-hidden">
     {toolbar}
@@ -179,7 +178,7 @@ function StockTable({ section, toolbar, filters: { search, warehouse } }: { sect
               {canEditStock && <td><StockActions product={{ id: item.productId, name: item.productName, stock: item.onHand, warehouse: item.warehouse }} /></td>}
             </tr>)}
           </InventoryTable>
-          <Pagination label="Stock pages" {...count} summary={<>Showing {count.start}&ndash;{count.end} of {count.total} stock items</>} />
+          <Pagination label="Stock pages" {...count} />
         </>}
   </section>;
 }
@@ -218,7 +217,7 @@ function QuarantineTable({ toolbar, search }: { toolbar: ReactNode; search: stri
                 onDeleted={() => setResult((current) => ({ returns: current?.returns?.filter(({ id }) => id !== item.id) }))} /></td>}
             </tr>)}
           </InventoryTable>
-          <Pagination label="Quarantine stock pages" {...count} summary={<>Showing {count.start}&ndash;{count.end} of {count.total} stock items</>} />
+          <Pagination label="Quarantine stock pages" {...count} />
         </>}
   </section>;
 }

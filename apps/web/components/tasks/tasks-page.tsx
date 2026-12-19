@@ -196,10 +196,7 @@ export function TasksPage() {
         ) : (
           <>
             <TaskListTable tasks={pagination.items} actions={rowActions} emptyTitle={emptyTitle} />
-            <Pagination label="Task pages" {...pagination}
-              summary={pagination.total > 0
-                ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching tasks</>
-                : "0 matching tasks"} />
+            <Pagination label="Task pages" {...pagination} />
           </>
         )}
       </section>

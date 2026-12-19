@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
   eyebrow: string;
-  title: string;
+  title: ReactNode;
   titleAs?: "h1" | "h2";
   titleBadge?: ReactNode;
   description?: string;

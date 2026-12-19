@@ -179,10 +179,7 @@ export function CallsPage() {
             </table>
           </>
         )}
-        {entries && !error && <Pagination label="Call history pages" {...pagination}
-          summary={pagination.total > 0
-            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching calls</>
-            : "0 matching calls"} />}
+        {entries && !error && <Pagination label="Call history pages" {...pagination} />}
       </section>
       {form && <CallForm entry={form.entry} onClose={() => setForm(undefined)} onSaved={(entry) => {
         setEntries((current) => [...(current ?? []).filter(({ id }) => id !== entry.id), entry]);

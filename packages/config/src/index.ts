@@ -266,10 +266,9 @@ export const navigation: NavSection[] = [
   {
     label: "Sales",
     items: [
-      { label: "Leads", href: "/leads", icon: "target", badge: "leads" },
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Accounts", href: "/accounts", icon: "building" },
-      { label: "Deals", href: "/deals", icon: "briefcase" },
+      { label: "Deals", href: "/deals", icon: "briefcase", badge: "leads" },
       { label: "Sample Order", href: "/samples", icon: "flask-conical" },
       { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
       { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },

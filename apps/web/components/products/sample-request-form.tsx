@@ -8,9 +8,10 @@ import { sampleErrorText as errorText, sampleNumber } from "@/lib/sample-request
 
 type Assignee = { id: string; name: string };
 
-export function SampleRequestForm({ item, customers, products, assignees, defaultAssignee, catalogueError, onClose, onSaved }: {
+export function SampleRequestForm({ item, customers, products, assignees, companyName, defaultAssignee, catalogueError, onClose, onSaved }: {
   item?: SampleRequest;
   customers: Customer[];
+  companyName?: string;
   products: Product[];
   assignees: Assignee[];
   defaultAssignee: string;
@@ -65,21 +66,21 @@ export function SampleRequestForm({ item, customers, products, assignees, defaul
   }
 
   return <Modal open size="lg" title={item ? sampleNumber(item.number) : "New sample request"}
-    description={item ? `${item.customerName} | ${item.productName}` : undefined}
+    description={item ? `${item.customerName} | ${item.productName}` : companyName}
     onClose={() => { if (!active.current) onClose(); }}>
     <form className="space-y-4" onSubmit={submit}>
       {!item && !customers.length && <p className="text-sm text-muted">{catalogueError || "Add a customer before creating a sample request."}</p>}
       {!item && !productChoices.length && <p className="text-sm text-muted">{catalogueError || "Add a product before creating a sample request."}</p>}
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={busy}>
-        <label className="grid gap-1 text-xs font-semibold">Customer
+        <label className="grid gap-1 text-xs font-semibold">{companyName ? "Company contact" : "Customer"}
           <select className="select min-w-0" required value={customerId} onChange={(event) => {
             const id = event.target.value;
             setCustomer(id);
             setContact(customers.find((customer) => customer.id === id)?.name ?? "");
           }}>
-            <option value="">Select customer</option>
+            <option value="">{companyName ? "Select contact" : "Select customer"}</option>
             {item && !customers.some(({ id }) => id === item.customerId) && <option value={item.customerId}>{item.customerName}</option>}
-            {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.company || customer.name}</option>)}
+            {customers.map((customer) => <option key={customer.id} value={customer.id}>{companyName ? customer.name : customer.company ? `${customer.company} - ${customer.name}` : customer.name}</option>)}
           </select>
         </label>
         <label className="grid gap-1 text-xs font-semibold">Contact Person

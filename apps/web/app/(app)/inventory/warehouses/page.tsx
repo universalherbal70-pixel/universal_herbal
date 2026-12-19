@@ -226,8 +226,7 @@ function WarehouseOverview({ sectionTabs }: { sectionTabs: ReactNode }) {
             </li>)}
           </ul>
         </>}
-      {stock && !error && <Pagination label="Warehouse pages" {...pagination}
-        summary={pagination.total ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching warehouses</> : "0 matching warehouses"} />}
+      {stock && !error && <Pagination label="Warehouse pages" {...pagination} />}
     </section>
   </div>;
 }

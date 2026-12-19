@@ -36,6 +36,8 @@ export class CustomersService {
 
   private where(query: CustomerQuery): Prisma.CustomerWhereInput {
     return {
+      // Anonymized order references are excluded from the CRM directory.
+      NOT: { status: "archived" },
       ...(query.status ? { status: query.status } : {}),
       ...(query.type ? { type: query.type } : {}),
       ...(query.ownerId ? { ownerId: query.ownerId } : {}),
@@ -77,7 +79,7 @@ export class CustomersService {
   }
 
   async findOne(id: string): Promise<Customer> {
-    const row = await this.prisma.customer.findUnique({ where: { id }, include: customerOrderHistory });
+    const row = await this.prisma.customer.findUnique({ where: { id, status: { not: "archived" } }, include: customerOrderHistory });
     if (!row) throw new NotFoundException("Customer not found");
     return mapCustomer(row);
   }

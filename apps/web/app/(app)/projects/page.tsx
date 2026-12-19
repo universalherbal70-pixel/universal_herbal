@@ -1,4 +1,5 @@
 "use client";
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import Link from "next/link";
 import { useState, useRef, useEffect, type ReactNode } from "react";
@@ -187,8 +188,7 @@ export default function Projects() {
     [group, setGroup] = useState<Group | null>(null);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  if (!data) return <div className="p-6">{error?.message || "Loading projects…"}</div>;
-  const { contacts, groups, projects, owners } = data;
+  const { contacts, groups, projects, owners } = data ?? { contacts: [], groups: [], projects: [], owners: [] };
   const companies = new Map(contacts.map((c) => [c.key, c.company || "Unassigned"]));
   const company = (key: string) => companies.get(key) || key || "Unassigned";
   const groupLabel = (g: Group) => company(g.company) + " / " + g.name;
@@ -216,6 +216,8 @@ export default function Projects() {
       (!filter || filter === p.groupId) &&
       matches([p.title, owner(p), findGroup(p) && groupLabel(findGroup(p)!), "UN-" + p.number].join(" ")),
   );
+  const pagination = usePagination(visible, JSON.stringify([tab, search, filter]));
+  if (!data) return <div className="p-6">{error?.message || "Loading projects…"}</div>;
   function open(p?: Project, groupId: string | null = null) {
     setMessage("");
     setProject(
@@ -478,7 +480,7 @@ export default function Projects() {
           </div>
         ) : cards && visible.length ? (
           <div className="projects-grid">
-            {visible.map((a) => {
+            {pagination.items.map((a) => {
               const group = findGroup(a);
               const percent = progress(a);
               return (
@@ -621,7 +623,7 @@ export default function Projects() {
                     </td>
                   </tr>
                 )}
-                {visible.map((a) => (
+                {pagination.items.map((a) => (
                   <tr key={a.id}>
                     <td>UN-{a.number}</td>
                     <td>
@@ -664,6 +666,7 @@ export default function Projects() {
             </table>
           </div>
         )}
+        {tab !== 2 && <Pagination label="Project pages" {...pagination} />}
       </div>
       {p && (
         <Drawer

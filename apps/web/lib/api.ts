@@ -275,7 +275,12 @@ export const listLoginLogs = (limit = 50) =>
 
 /* ----------------------------- Collections --------------------------- */
 
-export const listCustomers = () => listAll<Customer>("customers");
+export async function listCustomers() {
+  // Older API builds may still return anonymous order references.
+  type CustomerRow = Customer | { id: string; status: "archived" };
+  const { data } = await listAll<CustomerRow>("customers");
+  return { data: data.filter((row): row is Customer => row.status !== "archived") };
+}
 export const listCompanies = () => get<import("@herbal/types").CompanyDirectoryEntry[]>("customers/companies");
 export const listBusinessAccounts = () => listAll<BusinessAccount>("accounts");
 export const getBusinessAccount = (id: string) => get<BusinessAccount>(`accounts/${encodeURIComponent(id)}`);

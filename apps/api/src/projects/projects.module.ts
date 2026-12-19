@@ -53,6 +53,7 @@ export class ProjectsController {
   constructor(private readonly db: PrismaService) {}
   private async contacts() {
     const rows = await this.db.customer.findMany({
+      where: { status: { not: "archived" } },
       select: { id: true, name: true, company: true, type: true, email: true, phone: true, city: true },
       orderBy: { name: "asc" },
     });

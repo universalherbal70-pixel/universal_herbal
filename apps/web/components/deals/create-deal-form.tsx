@@ -19,10 +19,13 @@ export function CreateDealForm() {
   const { user, state, reloadWorkspace } = useCrm();
   const { toast } = useToast();
   const router = useRouter();
-  const requestedStage = useSearchParams().get("stage");
+  const params = useSearchParams();
+  const requestedStage = params.get("stage");
+  const companyId = params.get("companyId");
+  const back = companyId ? `/accounts/${encodeURIComponent(companyId)}` : "/deals";
   const defaultStage = dealStages.find(({ id }) => id === requestedStage)?.id ?? "qualified";
   const submitting = useRef(false);
-  const [accounts, setAccounts] = useState<string[]>([]);
+  const [accounts, setAccounts] = useState<{ id: string; name: string }[]>();
   const [value, setValue] = useState("");
   const [probability, setProbability] = useState("");
   const [saving, setSaving] = useState(false);
@@ -33,16 +36,19 @@ export function CreateDealForm() {
     if (!user?.id) return;
     let current = true;
     listBusinessAccounts().then(({ data }) => {
-      if (current) setAccounts(data.map(({ name }) => name));
+      if (current) setAccounts(data);
     }).catch(() => {
-      // Company names from customer records remain available as suggestions.
+      if (current) setAccounts([]);
     });
     return () => { current = false; };
   }, [user?.id]);
 
-  const accountNames = [...new Set([...accounts, ...state.customers.flatMap(({ company }) => company?.trim() ? [company.trim()] : [])])]
+  const selectedCompany = accounts?.find((account) => account.id === companyId);
+  if (companyId && !accounts) return <p role="status">Loading company...</p>;
+  if (companyId && !selectedCompany) return <p role="alert">Company unavailable. <Link href="/accounts" className="underline">Back to Companies</Link></p>;
+  const accountNames = [...new Set([...(accounts ?? []).map(({ name }) => name), ...state.customers.flatMap(({ company }) => company?.trim() ? [company.trim()] : [])])]
     .sort((a, b) => a.localeCompare(b));
-  const contactNames = [...new Set(state.customers.map(({ name }) => name))].sort((a, b) => a.localeCompare(b));
+  const contactNames = [...new Set(state.customers.filter((contact) => !selectedCompany || contact.company?.trim().toLowerCase() === selectedCompany.name.trim().toLowerCase()).map(({ name }) => name))].sort((a, b) => a.localeCompare(b));
   const expectedRevenue = probability === "" ? undefined : Number(value) * Number(probability) / 100;
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -97,7 +103,7 @@ export function CreateDealForm() {
       });
       toast({ title: "Deal created successfully", description: deal.name, tone: "success" });
       void reloadWorkspace();
-      router.replace("/deals");
+      router.replace(companyId ? `${back}?deals=all` : back);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create the deal.");
       submitting.current = false;
@@ -108,7 +114,7 @@ export function CreateDealForm() {
   return (
     <form noValidate onSubmit={(event) => void save(event)} className="space-y-5 [&_[aria-invalid=true]]:border-clay">
       <div className="flex items-start gap-3">
-        <Link href="/deals" aria-label="Back to Deals" className="icon-btn mt-0.5 shrink-0">
+        <Link href={back} aria-label={companyId ? "Back to company" : "Back to Deals"} className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
         <PageHeader eyebrow="Sales / Deals" title="Create Deal" />
@@ -131,7 +137,7 @@ export function CreateDealForm() {
           <Field label="Deal name *" error={errors.name}><input name="name" className="input" maxLength={160} required /></Field>
           <Field label="Closing date *" error={errors.expectedCloseAt}><input name="expectedCloseAt" type="date" className="input" max="9999-12-31" required /></Field>
           <Field label="Account name *" error={errors.company}>
-            <input name="company" list="deal-account-names" className="input" maxLength={160} required />
+            <input name="company" defaultValue={selectedCompany?.name} readOnly={!!selectedCompany} list="deal-account-names" className="input" maxLength={160} required />
           </Field>
           <Field label="Stage *" error={errors.stage}>
             <select name="stage" defaultValue={defaultStage} className="select">

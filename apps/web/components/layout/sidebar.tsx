@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Activity, BarChart3, ChevronDown, Cog, House, Megaphone, Package, PanelsTopLeft, ShieldCheck, Sparkles, Store, TrendingUp, Truck, Wallet, Warehouse, X } from "lucide-react";
 import { automationNavigation, brand, type NavSection, financeNavigation, inventoryNavigation, logisticsNavigation, navigation, orderInvoicesNavItem, productManagementNavigation, purchasingNavigation, qualityControlNavigation, suppliersNavigation, supportNavigation } from "@herbal/config";
@@ -54,6 +54,94 @@ const moduleIcons: Record<string, typeof TrendingUp> = {
   Marketing: Megaphone,
 };
 
+function SidebarLinks<T extends { href: string; label: string }>({
+  id, storageKey, expanded, items, children,
+}: {
+  id: string;
+  storageKey?: string;
+  expanded: boolean;
+  items: T[];
+  children: (item: T) => ReactNode;
+}) {
+  const [order, setOrder] = useState<string[]>(() => {
+    if (!storageKey) return [];
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+      return Array.isArray(saved) ? saved.filter((value) => typeof value === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const drag = useRef<{ pointer: number; href: string; y: number } | null>(null);
+  const [moving, setMoving] = useState<string>();
+  const links = new Map(items.map((item) => [item.href, item]));
+  const ids = [...new Set([...order.filter((href) => links.has(href)), ...links.keys()])];
+
+  function move(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= ids.length || from === to) return;
+    const next = [...ids];
+    next.splice(from, 1);
+    next.splice(to, 0, ids[from]);
+    setOrder(next);
+    try {
+      if (storageKey) localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // Keep the in-memory order when storage is disabled.
+    }
+  }
+
+  function finish() {
+    drag.current = null;
+    setMoving(undefined);
+  }
+
+  return (
+    <ul id={id} hidden={!expanded} className="ml-2 mt-1 select-none space-y-1 border-l border-mint-deep/15 pl-1"
+      onDragStart={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0 || ids.length < 2) return;
+        const target = event.target as Element;
+        if (event.pointerType === "touch" && !target.closest("svg")) return;
+        const href = target.closest("li")?.dataset.href;
+        if (href) drag.current = { pointer: event.pointerId, href, y: event.clientY };
+      }}
+      onPointerMove={(event) => {
+        const start = drag.current;
+        if (!start || start.pointer !== event.pointerId || !(event.buttons & 1)) return;
+        if (!moving && Math.abs(event.clientY - start.y) < 5) return;
+        // Capture on the stable list so dropping a moved link cannot navigate.
+        const list = event.currentTarget;
+        list.setPointerCapture(event.pointerId);
+        setMoving(start.href);
+        const rows = Array.from(list.children);
+        const to = rows.findIndex((row) => {
+          const rect = row.getBoundingClientRect();
+          return event.clientY >= rect.top && event.clientY <= rect.bottom;
+        });
+        move(ids.indexOf(start.href), to);
+      }}
+      onPointerUp={finish} onPointerCancel={finish}
+      onLostPointerCapture={(event) => {
+        if (event.target === event.currentTarget) finish();
+      }}>
+      {expanded && ids.map((href, index) => {
+        const item = links.get(href)!;
+        return (
+          <li key={href} data-href={href}
+            className={cn("[&_svg]:touch-none", moving === href && "rounded-2xl ring-1 ring-gold")}
+            onKeyDown={(event) => {
+              if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+              event.preventDefault();
+              move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+            }}>
+            {children(item)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const settingsTab = useSearchParams().get("tab");
@@ -77,11 +165,11 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
       ? `/settings?tab=${settingsTab}` : pathname;
 
   const inventoryPath = inventoryDestination(pathname);
-  const openLeads = state.leads.filter((lead) => !["won", "lost"].includes(lead.stage)).length;
+  const openDeals = [...state.deals, ...state.leads].filter((lead) => !["won", "lost"].includes(lead.stage)).length;
   const openOrders = state.orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
   const lowStock = state.products.filter((product) => product.stock <= product.reorderLevel).length;
 
-  const badges = hasHydrated ? { leads: openLeads, orders: openOrders, stock: lowStock } : { leads: 0, orders: 0, stock: 0 };
+  const badges = hasHydrated ? { leads: openDeals, orders: openOrders, stock: lowStock } : { leads: 0, orders: 0, stock: 0 };
 
   const closeDrawer = () => {
     setMobilePanel(undefined);
@@ -89,6 +177,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
   };
 
   const content = (mobile = false) => {
+    const closeMenu = mobile ? closeDrawer : () => onPanelChange(null);
     const selectedPanel = mobile ? activeMobilePanel : panel;
     const activePanel = selectedPanel === "administration" && !isAdmin ? null : selectedPanel;
     const panelSections = activePanel === "finance"
@@ -184,7 +273,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
             <BarChart3 aria-hidden="true" className="size-5" />
             <span className="text-[10px]">Reports &amp; Analytics</span>
           </button>
-          <Link href="/ai-agents" onClick={mobile ? closeDrawer : () => onPanelChange(null)}
+          <Link href="/ai-agents" onClick={closeMenu}
             aria-current={pathname === "/ai-agents" ? "page" : undefined}
             className={cn(railItem, "hover:bg-white/10", pathname === "/ai-agents" && "bg-forest text-white")}>
             <Sparkles aria-hidden="true" className="size-5" />
@@ -206,7 +295,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
               <div className={cn("flex items-center rounded-2xl", pathname === dashboard && "bg-mint")}>
                 <Link
                   href={dashboard}
-                  onClick={mobile ? closeDrawer : undefined}
+                  onClick={closeMenu}
                   aria-current={pathname === dashboard ? "page" : undefined}
                   className={cn("sidebar-link min-w-0 flex-1", pathname === dashboard && "sidebar-link-active")}
                 >
@@ -224,21 +313,20 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                   <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !dashboardExpanded && "-rotate-90")} />
                 </button>}
               </div>
-              <ul id={dashboardMenuId} hidden={!dashboardExpanded} className="ml-2 mt-1 space-y-1 border-l border-mint-deep/15 pl-1">
-                {dashboardLinks.map(({ label, href, icon: Icon }) => (
-                  <li key={label}>
-                    <Link
-                      href={href}
-                      onClick={mobile ? closeDrawer : undefined}
-                      aria-current={pathname === href ? "page" : undefined}
-                      className={cn("sidebar-link", pathname === href && "bg-mint sidebar-link-active")}
-                    >
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
-                      {label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <SidebarLinks id={dashboardMenuId} items={dashboardLinks} expanded={dashboardExpanded}
+                key={account?.id} storageKey={account ? `sidebar-links:${account.id}:home` : undefined}>
+                {({ label, href, icon: Icon }) => (
+                  <Link
+                    href={href}
+                    onClick={closeMenu}
+                    aria-current={pathname === href ? "page" : undefined}
+                    className={cn("sidebar-link", pathname === href && "bg-mint sidebar-link-active")}
+                  >
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    {label}
+                  </Link>
+                )}
+              </SidebarLinks>
             </nav>
           ) : activePanel ? (
             <div className="flex h-full flex-col">
@@ -256,7 +344,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                       key={section.label}
                       href={section === purchasingNavigation ? "/purchasing" : section === suppliersNavigation ? "/suppliers"
                         : section === qualityControlNavigation ? "/quality-control" : section.items[0].href}
-                      onClick={mobile ? closeDrawer : undefined}
+                      onClick={closeMenu}
                       aria-current={sectionActive ? "page" : undefined}
                       className={cn("mb-3 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-mint-deep transition hover:bg-white/10 focus-visible:outline-gold",
                         sectionActive && "bg-forest text-white")}
@@ -288,47 +376,47 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                         <span className="flex-1">{section.label}</span>
                         <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", !expanded && "-rotate-90")} />
                       </button>
-                      <ul id={sectionId} hidden={!expanded} className="ml-2 space-y-1 border-l border-mint-deep/15 pl-1">
-                        {expanded && section.items.map((item) => {
-                          const { href, label } = item;
+                      <SidebarLinks id={sectionId} items={section.items} expanded={expanded}
+                        key={`${account?.id}:${activePanel}`} storageKey={account ? `sidebar-links:${account.id}:${activePanel}:${section.label}` : undefined}>
+                        {(item) => {
+                          const { href } = item;
+                          const label = href === "/accounts" ? "Companies" : href === "/customers" ? "Contacts" : item.label;
                           const active = section === inventoryFolder ? inventoryPath === href : navigationPath === href ||
                             (href !== "/inventory" && href !== "/inventory/warehouses" && navigationPath.startsWith(`${href}/`));
                           const badge = item.badge ? badges[item.badge] : 0;
                           return (
-                            <li key={item.href}>
-                              <Link
-                                href={href}
-                                onClick={mobile ? closeDrawer : undefined}
-                                aria-current={active ? "page" : undefined}
-                                className={cn(
-                                  "sidebar-link",
-                                  active && "sidebar-link-active",
-                                )}
-                              >
-                                {active ? (
-                                  <motion.span
-                                    layoutId={`${sectionId}-active`}
-                                    className="absolute inset-0 rounded-2xl bg-mint shadow-[0_8px_20px_-14px_rgba(0,0,0,0.7)]"
-                                    transition={{ type: "spring", stiffness: 380, damping: 34 }}
-                                  />
-                                ) : null}
-                                <span className="relative flex size-5 items-center justify-center">
-                                  <NavGlyph name={item.icon} className="size-[18px]" />
+                            <Link
+                              href={href}
+                              onClick={closeMenu}
+                              aria-current={active ? "page" : undefined}
+                              className={cn(
+                                "sidebar-link",
+                                active && "sidebar-link-active",
+                              )}
+                            >
+                              {active ? (
+                                <motion.span
+                                  layoutId={`${sectionId}-active`}
+                                  className="absolute inset-0 rounded-2xl bg-mint shadow-[0_8px_20px_-14px_rgba(0,0,0,0.7)]"
+                                  transition={{ type: "spring", stiffness: 380, damping: 34 }}
+                                />
+                              ) : null}
+                              <span className="relative flex size-5 items-center justify-center">
+                                <NavGlyph name={item.icon} className="size-[18px]" />
+                              </span>
+                              <span className="relative min-w-0 flex-1 truncate">{label}</span>
+                              {badge > 0 ? (
+                                <span className={cn(
+                                  "relative rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular",
+                                  active ? "bg-forest/10 text-forest" : "bg-white/10 text-mint-deep",
+                                )}>
+                                  {badge}
                                 </span>
-                                <span className="relative min-w-0 flex-1 truncate">{label}</span>
-                                {badge > 0 ? (
-                                  <span className={cn(
-                                    "relative rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular",
-                                    active ? "bg-forest/10 text-forest" : "bg-white/10 text-mint-deep",
-                                  )}>
-                                    {badge}
-                                  </span>
-                                ) : null}
-                              </Link>
-                            </li>
+                              ) : null}
+                            </Link>
                           );
-                        })}
-                      </ul>
+                        }}
+                      </SidebarLinks>
                     </div>
                   );
                 })}

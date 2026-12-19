@@ -92,8 +92,7 @@ export function GoodsReceipts({ workflowSearch, toolbar, initialOrderId }: { wor
               })}</tbody>
             </table>
           </div>
-          <Pagination label="Goods receipt pages" {...pagination}
-            summary={`Showing ${pagination.start}\u2013${pagination.end} of ${pagination.total} purchase orders`} />
+          <Pagination label="Goods receipt pages" {...pagination} />
         </>}
     </section>
   </div>;

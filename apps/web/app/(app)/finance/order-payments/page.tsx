@@ -357,8 +357,7 @@ export default function PaymentsPage() {
           </>
         )}
       </section>
-      {pagination.total > 0 && <Pagination label="Payment history pages" {...pagination}
-        summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} payments`} />}
+      {pagination.total > 0 && <Pagination label="Payment history pages" {...pagination} />}
 
       <div className="card flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">

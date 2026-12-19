@@ -216,10 +216,7 @@ export function BatchExpiryWorkspace({ section, initialSearch = "", productFilte
             </tr>)}</tbody>
           </table>
         </div>}
-      {data && !error && <Pagination label={`${title} pages`} {...pagination}
-        summary={pagination.total > 0
-          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching {tracing ? "entries" : "batches"}</>
-          : tracing ? "0 matching entries" : "0 matching batches"} />}
+      {data && !error && <Pagination label={`${title} pages`} {...pagination} />}
     </section>
     {form && (form.readOnly || isAdmin) && <BatchForm products={products} {...form} onClose={() => setForm(undefined)} onSaved={() => {
       setForm(undefined);

@@ -355,7 +355,7 @@ export function SuppliersWorkspace({ section, initialSearch }: { section: Suppli
                 </li>
               ))}
             </ul>
-            <Pagination label={`${title} pages`} {...pagination} summary={`Showing ${pagination.start}-${pagination.end} of ${pagination.total}`} />
+            <Pagination label={`${title} pages`} {...pagination} />
           </>
         )}
       </section>

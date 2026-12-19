@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Copy, UserRound } from "lucide-react";
 import { customerTypeLabels, customerTypes, type CustomerContactDetails, type LeadSource } from "@herbal/types";
 import { customerSchema } from "@herbal/validations";
@@ -10,9 +10,37 @@ import { AddressFields, copyAddressFields, Field, readAddress } from "@/componen
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { useCrm, type AddCustomerInput } from "@/lib/crm-store";
+import { getBusinessAccount } from "@/lib/api";
 import { leadSourceLabels } from "@/lib/lead-sources";
 
 export function CreateCustomerForm() {
+  const companyId = useSearchParams().get("companyId");
+  const [company, setCompany] = useState<{ id: string; name: string }>();
+  const [failedId, setFailedId] = useState<string>();
+
+  useEffect(() => {
+    if (!companyId) return;
+    let current = true;
+    getBusinessAccount(companyId).then(
+      (account) => { if (current) setCompany(account); },
+      () => { if (current) setFailedId(companyId); },
+    );
+    return () => { current = false; };
+  }, [companyId]);
+
+  if (!companyId) return <ContactForm />;
+  if (failedId === companyId) return (
+    <div className="space-y-4">
+      <p role="alert" className="text-clay">Could not load the selected company.</p>
+      <Link className="btn-secondary" href="/accounts">Back to Companies</Link>
+    </div>
+  );
+  if (company?.id !== companyId) return <p role="status">Loading company...</p>;
+  return <ContactForm key={companyId} company={company} />;
+}
+
+function ContactForm({ company }: { company?: { id: string; name: string } }) {
+  const back = company ? `/accounts/${encodeURIComponent(company.id)}` : "/customers";
   const { user, state, addCustomer } = useCrm();
   const { toast } = useToast();
   const router = useRouter();
@@ -95,8 +123,8 @@ export function CreateCustomerForm() {
     setError("");
     try {
       const customer = await addCustomer(input);
-      toast({ title: "Customer created successfully", description: customer.name, tone: "success" });
-      router.replace("/customers");
+      toast({ title: "Contact created successfully", description: customer.name, tone: "success" });
+      router.replace(company ? `${back}?contacts=all` : back);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create the customer.");
       submitting.current = false;
@@ -107,10 +135,10 @@ export function CreateCustomerForm() {
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-3">
-        <Link href="/customers" aria-label="Back to Customers" title="Back to Customers" className="icon-btn mt-0.5 shrink-0">
+        <Link href={back} aria-label={company ? "Back to company" : "Back to Contacts"} className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
-        <PageHeader eyebrow="Sales / Customers" title="Add Customer" />
+        <PageHeader eyebrow={company?.name ?? "Sales / Contacts"} title="Create Contact" />
       </div>
       <form ref={form} onSubmit={(event) => void save(event)} className="space-y-4">
         <section aria-labelledby="contact-information" className="card p-5 sm:p-6">
@@ -128,7 +156,7 @@ export function CreateCustomerForm() {
               <Field label="First name"><input name="firstName" maxLength={100} className="input" autoComplete="given-name" /></Field>
             </div>
             <Field label="Last name *"><input name="lastName" maxLength={100} className="input" required autoComplete="family-name" /></Field>
-            <Field label="Company name"><input name="company" list="customer-account-options" className="input" autoComplete="organization" /><datalist id="customer-account-options">{companies.map((company) => <option key={company} value={company} />)}</datalist></Field>
+            <Field label="Company name"><input name="company" defaultValue={company?.name} readOnly={Boolean(company)} list="customer-account-options" className="input" autoComplete="organization" /><datalist id="customer-account-options">{companies.map((company) => <option key={company} value={company} />)}</datalist></Field>
             <Field label="Vendor name"><input name="vendorName" maxLength={140} className="input" /></Field>
             <Field label="Email *"><input name="email" type="email" className="input" autoComplete="email" required /></Field>
             <Field label="Title"><input name="title" maxLength={120} className="input" autoComplete="organization-title" /></Field>
@@ -164,7 +192,7 @@ export function CreateCustomerForm() {
         {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm font-medium text-clay">{error}</p> : null}
         <div className="flex justify-end">
           <button type="submit" className="btn-primary" disabled={saving || !user}>
-            {saving ? "Creating…" : "Add Customer"}
+            {saving ? "Creating…" : "Create Contact"}
           </button>
         </div>
       </form>

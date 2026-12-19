@@ -58,7 +58,7 @@ export class BulkMailService {
   async recipients(): Promise<BulkMailRecipient[]> {
     const [customers, leads, excluded] = await Promise.all([
       this.prisma.customer.findMany({
-        where: { status: { not: "inactive" } },
+        where: { status: { notIn: ["inactive", "archived"] } },
         select: { id: true, name: true, company: true, email: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),

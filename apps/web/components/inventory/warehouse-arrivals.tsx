@@ -80,7 +80,7 @@ export function WarehouseArrivals({ batches = false, onAssigned }: { batches?: b
           </tr>)}</tbody>
         </table>
       </div>}
-    {matching.length > 0 && <Pagination label="Warehouse receipt pages" {...page} summary={matching.length + " receipt lines"} />}
+    {matching.length > 0 && <Pagination label="Warehouse receipt pages" {...page} />}
     {editing && <AssignBatch row={editing} close={() => edit(undefined)} done={number => {
       edit(undefined); setSaved(qcNumber(number)); retry(n => n + 1); onAssigned?.();
     }} />}

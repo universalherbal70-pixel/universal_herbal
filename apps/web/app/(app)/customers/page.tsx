@@ -312,7 +312,6 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
         <Pagination
           label="Customer pages"
           {...pagination}
-          summary={<>Showing <strong className="text-ink">{pagination.start}{pagination.start < pagination.end && <>&ndash;{pagination.end}</>}</strong> of {pagination.total} customers</>}
         />
       </section>
 

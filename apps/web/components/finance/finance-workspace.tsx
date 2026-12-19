@@ -143,8 +143,7 @@ function FinanceTable({ title, headers, rows, actions }: {
         </div>
       ) : <div className="p-4 pt-0"><EmptyState title="No records to show" /></div>}
     </section>
-    {pagination.total > 0 && <Pagination label={`${title} pages`} {...pagination}
-      summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} records`} />}
+    {pagination.total > 0 && <Pagination label={`${title} pages`} {...pagination} />}
   </>;
 }
 

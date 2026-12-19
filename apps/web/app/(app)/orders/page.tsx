@@ -55,6 +55,7 @@ function OrdersPageContent() {
   const setSearch = (value: string) => setSearchFilter({ tab: status, value });
   const [payment, setPayment] = useState("all");
   const [catalogue, setCatalogue] = useState("all");
+  const customers = useMemo(() => new Map(state.customers.map((customer) => [customer.id, customer])), [state.customers]);
   const products = useMemo(() => new Map(state.products.map((product) => [product.id, product])), [state.products]);
   const [draft, setDraft] = useState<{ customerId?: string; saved?: OrderDraft } | null>(null);
   const [courierOrderId, setCourierOrderId] = useState("");
@@ -91,12 +92,12 @@ function OrdersPageContent() {
   const orders = useMemo(() => {
     const term = search.trim().toLowerCase();
     return baseOrders
-      .map((order) => ({ ...order, catalogue: orderCatalogue(order, products) }))
+      .map((order) => ({ ...order, customer: customers.get(order.customerId), catalogue: orderCatalogue(order, products) }))
       .filter((order) => {
         if (catalogue !== "all" && catalogue !== order.catalogue) return false;
         const matchesSearch =
           !term ||
-          `${order.number} ${order.customerName} ${order.city} ${order.courierPartner ?? ""} ${order.items
+          `${order.number} ${order.customerName} ${order.customer?.company ?? ""} ${order.customer?.email ?? ""} ${order.customer?.phone ?? ""} ${order.city} ${order.courierPartner ?? ""} ${order.items
             .map((item) => {
               const product = products.get(item.productId);
               return [item.name, item.sku, product?.chemicalName, orderChemicalIdentifiers(product)].filter(Boolean).join(" ");
@@ -109,7 +110,7 @@ function OrdersPageContent() {
         return matchesSearch && matchesStatus && matchesPayment;
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [baseOrders, search, status, payment, catalogue, products]);
+  }, [baseOrders, search, status, payment, catalogue, products, customers]);
   const pagination = usePagination(orders, JSON.stringify([search, status, payment, catalogue, overviewLimit]));
 
   const stats = useMemo(() => {
@@ -149,9 +150,10 @@ function OrdersPageContent() {
   }
 
   const exportCsv = () => {
-    const header = ["Order", "Customer", "Status", "Payment", "Method", "Items", "Total", "Created"];
+    const header = ["Order", "Company", "Customer", "Status", "Payment", "Method", "Items", "Total", "Created"];
     const rows = orders.map((order) => [
       order.number,
+      order.customer?.company ?? "",
       order.customerName,
       order.status,
       order.paymentStatus,
@@ -206,7 +208,7 @@ function OrdersPageContent() {
             search={search}
             onSearch={setSearch}
             label="Search sales orders"
-            placeholder="Search order, customer, product or courier…"
+            placeholder="Search order, company, customer, product or courier…"
           >
             <select aria-label="Order catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All catalogue types</option>
@@ -266,7 +268,7 @@ function OrdersPageContent() {
                 <thead>
                   <tr>
                     <th>Order</th>
-                    <th>Customer</th>
+                    <th>Customer / Company</th>
                     <th>Order items</th>
                     <th>Status</th>
                     <th>Payment</th>
@@ -289,6 +291,7 @@ function OrdersPageContent() {
                           <Avatar initials={order.customerInitials} name={order.customerName} size="sm" />
                           <span className="min-w-0">
                             <span className="block max-w-[170px] truncate text-[12px] font-semibold text-emerald group-hover:underline">{order.customerName}</span>
+                            {order.customer?.company && <span className="block text-xs text-ink-soft">{order.customer.company}</span>}
                             <span className="block text-[10px] text-muted">{order.city}</span>
                           </span>
                         </Link>
@@ -332,6 +335,7 @@ function OrdersPageContent() {
                     </div>
                     <span className="text-[13px] font-bold text-ink tabular">{currency(order.total)}</span>
                   </div>
+                  {order.customer?.company && <p className="mt-1 text-xs text-ink-soft">{order.customer.company}</p>}
                   {order.items[0] && <p className="mt-2 truncate text-xs text-ink-soft">{order.items[0].name}{order.items.length > 1 && ` +${order.items.length - 1}`}</p>}
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     <span className="chip bg-paper-deep text-ink-soft ring-line">{orderCatalogues[order.catalogue]}</span>
@@ -349,9 +353,6 @@ function OrdersPageContent() {
         {hydrated && <Pagination
           label="Order pages"
           {...pagination}
-          summary={pagination.total > 0
-            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching orders</>
-            : "0 matching orders"}
         />}
       </section>
 

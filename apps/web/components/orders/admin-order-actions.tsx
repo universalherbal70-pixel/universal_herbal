@@ -60,7 +60,7 @@ export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatc
           ...(note === (order.note ?? "") ? {} : { note }),
         };
         if (Object.keys(patch).length) await editOrder(order.id, patch);
-        if (status === "packed" && order.status !== "packed") openCourier();
+        if (status === "packed" && !order.courierPartner) openCourier();
         if (status === "shipped" && order.status !== "shipped") onDispatched?.();
       }
       toast({ title: mode === "delete" ? "Order deleted" : "Order saved", description: order.number });

@@ -197,8 +197,7 @@ function LeadsList() {
               </table>
             </div>}
     </section>
-    {hydrated && pagination.total > 0 && <Pagination label="Lead pages" {...pagination}
-      summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} leads`} />}
+    {hydrated && pagination.total > 0 && <Pagination label="Lead pages" {...pagination} />}
     {preview && <LeadPreview
       key={preview.id}
       lead={preview}

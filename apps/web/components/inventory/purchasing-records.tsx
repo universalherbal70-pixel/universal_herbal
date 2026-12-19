@@ -233,8 +233,7 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
               </dl>
             </li>)}
           </ul>
-          <Pagination label={`${title} pages`} {...pagination}
-            summary={`Showing ${pagination.start}\u2013${pagination.end} of ${pagination.total} ${recordLabel}`} />
+          <Pagination label={`${title} pages`} {...pagination} />
         </>}
     </section>
     {dialog && <RecordForm item={dialog.item} kind={kind} canEdit={canEdit} isAdmin={isAdmin} sourceKind={sourceKind} sources={sources}

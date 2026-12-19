@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { FlaskConical, FolderKanban, LayoutDashboard, Target, Users } from "lucide-react";
+import { FlaskConical, FolderKanban, LayoutDashboard, Briefcase, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCrm } from "@/lib/crm-store";
 import { useHasHydrated } from "@/lib/use-has-hydrated";
@@ -12,7 +12,7 @@ const items = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/customers", label: "Customers", icon: Users },
-  { href: "/leads", label: "Leads", icon: Target },
+  { href: "/deals", label: "Deals", icon: Briefcase },
   { href: "/orders", label: "Sales Orders", icon: FlaskConical },
 ];
 

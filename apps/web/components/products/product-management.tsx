@@ -278,8 +278,7 @@ export function ProductManagement({ section, title, sectionTabs }: { section: st
           </div>
         </>}
       {hydrated && pagination.total > 0 && (
-        <Pagination label={`${title} pages`} {...pagination}
-          summary={<>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} {isCategories ? "categories" : "products"}</>} />
+        <Pagination label={`${title} pages`} {...pagination} />
       )}
     </section>
     {canAdd && adding && <AddProductModal open onClose={() => setAdding(false)} onCreated={() => setSearch("")} />}

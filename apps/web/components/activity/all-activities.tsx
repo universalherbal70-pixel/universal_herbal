@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, CalendarDays, ClipboardCheck, Mail, Phone, Plus, StickyNote } from "lucide-react";
-import type { CrmTask, MailMessage, SalesActivityEntry, SessionUser } from "@herbal/types";
+import { useSearchParams } from "next/navigation";
+import { Activity, CalendarDays, ClipboardCheck, Mail, Phone, Plus, StickyNote, X } from "lucide-react";
+import type { BusinessAccount, CrmTask, MailMessage, SalesActivityEntry, SessionUser } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -17,6 +18,7 @@ import { useCrm } from "@/lib/crm-store";
 import { activityTimestamp, activityType } from "@/lib/sales-activity";
 import { taskRecordHref } from "@/lib/tasks";
 import { formatOptionalDate, formatOptionalDateTime } from "@/lib/utils";
+import { CompanyTimeline } from "./company-timeline";
 import { LogActivityModal } from "./log-activity-modal";
 
 const typeStyles = {
@@ -53,6 +55,12 @@ function taskRow(task: CrmTask) {
 
 const mailStatuses = { inbox: "Received", sent: "Sent", drafts: "Draft", scheduled: "Scheduled" };
 
+// A local activity reset can retain original mailbox messages and tasks.
+const resetAt = Date.parse(process.env.NEXT_PUBLIC_CRM_ACTIVITY_RESET_AT ?? "");
+function sinceReset(row: { createdAt: string }) {
+  return Number.isNaN(resetAt) || Date.parse(row.createdAt) >= resetAt;
+}
+
 function mailRow(message: MailMessage, user: SessionUser) {
   return {
     id: `log-${message.id}`, subject: message.subject, detail: message.body,
@@ -63,8 +71,19 @@ function mailRow(message: MailMessage, user: SessionUser) {
   };
 }
 
-export function AllActivities() {
+interface CompanyScope {
+  account: BusinessAccount;
+  records: Set<string>;
+  emails: Set<string>;
+  uniqueName?: string;
+  quickKind?: SalesActivityEntry["kind"];
+  closeQuickAction: () => void;
+}
+
+export function AllActivities({ company }: { company?: CompanyScope }) {
   const { state, user } = useCrm();
+  const params = useSearchParams();
+  const selectedId = company ? null : params.get("activity");
   const [data, setData] = useState<{ userId: string; entries: SalesActivityEntry[]; tasks: CrmTask[]; mail: MailMessage[]; now: string }>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -96,10 +115,10 @@ export function AllActivities() {
       if (failed.length === 3) return;
       setData({
         userId,
-        entries: activity.status === "fulfilled" ? activity.value.entries : [],
+        entries: activity.status === "fulfilled" ? activity.value.entries.filter(sinceReset) : [],
         now: activity.status === "fulfilled" ? activity.value.now : new Date().toISOString(),
-        tasks: tasks.status === "fulfilled" ? tasks.value : [],
-        mail: mail.status === "fulfilled" ? mail.value : [],
+        tasks: tasks.status === "fulfilled" ? tasks.value.filter(sinceReset) : [],
+        mail: mail.status === "fulfilled" ? mail.value.filter(sinceReset) : [],
       });
     });
     return () => { active = false; };
@@ -107,8 +126,20 @@ export function AllActivities() {
 
   const current = data?.userId === userId ? data : undefined;
   const mailById = new Map((current?.mail ?? []).map((message) => [message.id, message]));
-  const entries = (current?.entries ?? []).filter((entry) => !mailById.get(entry.id)?.trashed);
-  const loggedIds = new Set(entries.map(({ id }) => id));
+  const logs = current?.entries ?? [];
+  const loggedIds = new Set(logs.map(({ id }) => id));
+  // Prefer the editable task over its original completion log.
+  const taskIds = new Set(current?.tasks.map(({ id }) => id));
+  const entries = logs.filter((entry) => {
+    if (entry.kind === "task" && taskIds.has(entry.id)) return false;
+    const message = mailById.get(entry.id);
+    if (message?.trashed) return false;
+    if (!company) return true;
+    if (entry.link) return company.records.has(`${entry.link.kind}:${entry.link.id}`);
+    if (entry.recordId) return company.records.has(`${entry.recordKind}:${entry.recordId}`);
+    return (company.uniqueName && entry.call?.company?.trim().toLowerCase() === company.uniqueName)
+      || company.emails.has(message?.address?.trim().toLowerCase() ?? "");
+  });
   const rows = [
     ...entries.map((entry) => {
       const message = mailById.get(entry.id);
@@ -119,8 +150,10 @@ export function AllActivities() {
         relatedName: row.relatedName ?? message.senderName ?? message.address,
       } : row;
     }),
-    ...(current?.tasks ?? []).map(taskRow),
-    ...(user ? (current?.mail ?? []).filter((message) => !message.trashed && !loggedIds.has(message.id)).map((message) => mailRow(message, user)) : []),
+    ...(current?.tasks ?? []).filter(({ link }) =>
+      !company || (link && company.records.has(`${link.kind}:${link.id}`))).map(taskRow),
+    ...(user ? (current?.mail ?? []).filter((message) => !message.trashed && !loggedIds.has(message.id)
+      && (!company || company.emails.has(message.address?.trim().toLowerCase() ?? ""))).map((message) => mailRow(message, user)) : []),
   ];
   const owners = new Map<string, string>();
   for (const row of rows) if (row.ownerId) owners.set(row.ownerId, row.ownerName);
@@ -130,8 +163,31 @@ export function AllActivities() {
     (!type || row.type === type) &&
     (!owner || (owner === "unassigned" ? !row.ownerId : owner === row.ownerId)) &&
     (!query || [row.subject, row.detail, row.relatedName, row.ownerName].some((value) => value?.toLocaleLowerCase().includes(query))),
-  ).sort((first, second) => second.date.localeCompare(first.date) || first.id.localeCompare(second.id));
-  const pagination = usePagination(filtered, JSON.stringify([query, type, owner]));
+  ).sort((first, second) =>
+    Number(second.id === selectedId) - Number(first.id === selectedId) ||
+    second.date.localeCompare(first.date) || first.id.localeCompare(second.id)
+  );
+  const selected = rows.find((row) => row.id === selectedId);
+  const pagination = usePagination(filtered, JSON.stringify([query, type, owner, selectedId]));
+  const closeLog = () => {
+    setLogging(false);
+    company?.closeQuickAction();
+  };
+  const modal = (logging || company?.quickKind) && <LogActivityModal full company={company?.account} initialKind={company?.quickKind} onClose={closeLog} onSaved={(entry) => {
+        setData((current) => current && { ...current, entries: [entry, ...current.entries], now: entry.createdAt });
+        closeLog();
+      }} />;
+
+  if (company) return (
+    <>
+      <CompanyTimeline rows={filtered} now={current?.now} companyName={company.account.name}
+        search={search} onSearch={setSearch} type={type} onType={setType}
+        owners={owners} unassigned={rows.some((row) => !row.ownerId)} owner={owner} onOwner={setOwner}
+        error={error} onRetry={() => setAttempt((n) => n + 1)} onLog={() => setLogging(true)} />
+      {modal}
+    </>
+  );
+
   const now = Date.parse(current?.now ?? "");
   const cutoff = now - 30 * day;
   const period = rows.filter((row) => {
@@ -162,6 +218,13 @@ export function AllActivities() {
       ]} />
       <section className="card overflow-hidden" aria-label="Activity list">
         <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
+          {selected && (
+            <Link href="/activity/all" replace scroll={false} aria-label="Clear selected activity"
+              className="inline-flex max-w-full items-center gap-2 self-start rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100">
+              <span className="truncate">Selected {typeStyles[selected.type].label.toLowerCase()} &middot; {selected.subject}</span>
+              <X aria-hidden="true" className="size-4 shrink-0" />
+            </Link>
+          )}
           <SearchFilters search={search} onSearch={setSearch} label="Search activities" placeholder="Search activities or related records">
             <select className="select w-auto max-w-full py-2 text-[11.5px]" aria-label="Activity owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
               <option value="">All owners</option>
@@ -207,16 +270,16 @@ export function AllActivities() {
                   const person = row.ownerId ? team.get(row.ownerId) : undefined;
                   const initials = person?.initials ?? row.ownerName.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
                   return (
-                    <tr key={row.id} role="row" className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 hover:bg-mint/15 lg:table-row lg:p-0">
+                    <tr key={row.id} role="row" aria-selected={row.id === selectedId} className="aria-selected:bg-blue-50 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 hover:bg-mint/15 lg:table-row lg:p-0">
                       <td role="cell" className="col-start-1 row-start-1 lg:px-4 lg:py-3">
                         <span className="grid size-8 place-items-center rounded-full" title={style.label} style={{ backgroundColor: `${style.color}18`, color: style.color }}>
                           <Icon aria-hidden="true" className="size-4" /><span className="sr-only">{style.label}</span>
                         </span>
                       </td>
                       <td role="cell" className="col-start-2 row-start-1 min-w-0 pb-1 lg:px-2 lg:py-3">
-                        <p className="break-words font-semibold text-ink">{row.subject}</p>
+                        <p className="break-words font-semibold text-ink">{row.link?.kind === "company" ? <Link className="hover:underline" href={taskRecordHref("company", row.link.id)}>{row.subject}</Link> : row.subject}</p>
                         {row.task ? <div className="mt-1"><TaskPriorityBadge priority={row.task.priority} /></div>
-                          : row.detail && <p className="line-clamp-2 break-words text-xs text-muted">{row.detail}</p>}
+                          : row.detail && <p className={row.id === selectedId ? "whitespace-pre-wrap break-words text-sm text-ink" : "line-clamp-2 break-words text-xs text-muted"}>{row.detail}</p>}
                       </td>
                       <td role="cell" className="col-start-2 row-start-2 break-words text-xs text-muted lg:px-2">
                         {row.link ? <Link className="text-forest hover:underline" href={taskRecordHref(row.link.kind, row.link.id)}>{row.link.name}</Link> : row.relatedName || <span className="hidden lg:inline">Unlinked</span>}
@@ -240,15 +303,9 @@ export function AllActivities() {
             </table>
           </>
         )}
-        {current && <Pagination label="Activity pages" {...pagination}
-          summary={pagination.total > 0
-            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching activities</>
-            : "0 matching activities"} />}
+        {current && <Pagination label="Activity pages" {...pagination} />}
       </section>
-      {logging && <LogActivityModal full onClose={() => setLogging(false)} onSaved={(entry) => {
-        setData((current) => current && { ...current, entries: [entry, ...current.entries], now: entry.createdAt });
-        setLogging(false);
-      }} />}
+      {modal}
     </div>
   );
 }

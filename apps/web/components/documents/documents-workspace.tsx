@@ -200,8 +200,7 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
             </tbody>
           </table>
           <Pagination label="Document pages" page={data.page} pageCount={Math.ceil(data.total / data.pageSize)} total={data.total}
-            start={(data.page - 1) * data.pageSize + 1} end={(data.page - 1) * data.pageSize + data.data.length} onPageChange={setPage}
-            summary={<>Showing {(data.page - 1) * data.pageSize + 1}&ndash;{(data.page - 1) * data.pageSize + data.data.length} of {data.total} {template ? "templates" : "documents"}</>} />
+            start={(data.page - 1) * data.pageSize + 1} end={(data.page - 1) * data.pageSize + data.data.length} onPageChange={setPage} />
         </>}
       </section>
       {preview && <DocumentPreview key={preview.id} document={preview} onClose={() => setPreview(undefined)} />}

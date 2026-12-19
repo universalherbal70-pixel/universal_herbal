@@ -2,9 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Plus } from "lucide-react";
-import { supportChannels, supportPriorities, supportStatuses, type SupportCase, type SupportCaseInput } from "@herbal/types";
+import { supportChannels, supportPriorities, supportStatuses, type BusinessAccount, type SupportCase, type SupportCaseInput } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
@@ -12,11 +12,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { Tabs } from "@/components/ui/tabs";
-import { createSupportCase, listSupportCases } from "@/lib/api";
+import { createSupportCase, listBusinessAccounts, listSupportCases } from "@/lib/api";
 import { caseNumber, errorText, initials, priorityLabels, responseSla, statusLabels, SupportChip } from "./support-ui";
 
 export function SupportCases() {
   const router = useRouter();
+  const params = useSearchParams();
+  const creating = params.get("new") === "1";
   const [cases, setCases] = useState<SupportCase[]>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -108,16 +110,32 @@ export function SupportCases() {
           </table>
         </div>
       </> : <div className="p-4"><EmptyState title={cases.length ? "No matching tickets" : "No tickets yet"} /></div>}
-      {cases && !error && <Pagination label="Case pages" {...pagination}
-        summary={pagination.total > 0
-          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching tickets</>
-          : "0 matching tickets"} />}
+      {cases && !error && <Pagination label="Case pages" {...pagination} />}
     </section>
-    {adding && <NewTicket onClose={() => setAdding(false)} onCreated={(id) => router.push(`/support/cases/${id}`)} />}
+    {(creating || adding) && <NewTicket companyId={creating ? params.get("companyId") : null} customer={creating ? params.get("customer") ?? "" : ""}
+      onClose={() => creating ? router.replace("/support/cases") : setAdding(false)}
+      onCreated={(id) => {
+        const href = `/support/cases/${id}`;
+        if (creating) router.replace(href);
+        else router.push(href);
+      }} />}
   </div>;
 }
 
-function NewTicket({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+function NewTicket({ companyId, customer, onClose, onCreated }: { companyId: string | null; customer: string; onClose: () => void; onCreated: (id: string) => void }) {
+  const [companies, setCompanies] = useState<BusinessAccount[] | null>();
+  const [choice, setChoice] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    listBusinessAccounts().then(
+      ({ data }) => { if (active) setCompanies(data); },
+      () => { if (active) setCompanies(null); },
+    );
+    return () => { active = false; };
+  }, []);
+  const initial = companies?.find((item) => companyId ? item.id === companyId : item.name === customer);
+  const selected = choice ?? initial?.id ?? (companies === null || companies?.length === 0 || customer ? "manual" : "");
+  const company = companies?.find((item) => item.id === selected);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -127,7 +145,7 @@ function NewTicket({ onClose, onCreated }: { onClose: () => void; onCreated: (id
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? "").trim();
     const input: SupportCaseInput = {
-      subject: value("subject"), customer: value("customer"), contact: value("contact"), category: value("category"),
+      subject: value("subject"), customer: company?.name ?? value("customer"), contact: value("contact"), category: value("category"),
       channel: value("channel") as SupportCaseInput["channel"], priority: value("priority") as SupportCaseInput["priority"],
       body: value("body"),
     };
@@ -142,7 +160,17 @@ function NewTicket({ onClose, onCreated }: { onClose: () => void; onCreated: (id
     <form onSubmit={submit} className="space-y-4">
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs font-semibold sm:col-span-2">Subject<input className="input" name="subject" required maxLength={200} /></label>
-        <label className="space-y-1 text-xs font-semibold">Customer<input className="input" name="customer" required maxLength={160} /></label>
+        <label className="space-y-1 text-xs font-semibold">Company name
+          <select className="select" name="companyId" required value={selected} onChange={(event) => setChoice(event.target.value)}>
+            <option value="" disabled>{companies === undefined ? "Loading companies..." : "Select company"}</option>
+            {companies?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            <option value="manual">Enter customer manually</option>
+          </select>
+        </label>
+        {selected === "manual" && <label className="space-y-1 text-xs font-semibold">Customer
+          <input className="input" name="customer" defaultValue={customer} required maxLength={160} />
+        </label>}
+        {companies === null && <p role="alert" className="text-xs text-clay">Could not load companies. Enter the customer name manually.</p>}
         <label className="space-y-1 text-xs font-semibold">Contact<input className="input" name="contact" required maxLength={160} /></label>
         <label className="space-y-1 text-xs font-semibold">Priority<select className="select" name="priority" defaultValue="medium">
           {supportPriorities.map((value) => <option key={value} value={value}>{priorityLabels[value]}</option>)}

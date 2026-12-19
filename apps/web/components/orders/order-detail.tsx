@@ -36,7 +36,7 @@ export function OrderDetail({ id }: { id: string }) {
   const { state, user, hydrated, updateOrderStatus, markOrderPaid } = useCrm();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"delivery" | "payment" | null>(null);
-  const [assigning, setAssigning] = useState(false);
+  const [courierPanel, setCourierPanel] = useState<{ id: string; open: boolean }>();
   const cachedOrder = state.orders.find((item) => item.id === id);
   const [lookup, setLookup] = useState<{ id: string; order: Order } | { id: string; error: string }>();
   const result = lookup?.id === id ? lookup : undefined;
@@ -99,7 +99,7 @@ export function OrderDetail({ id }: { id: string }) {
     try {
       if (await updateOrderStatus(order.id, status)) {
         toast({ title: "Order marked " + label.toLowerCase() });
-        if (status === "packed" && user?.role === "admin") setAssigning(true);
+        if (status === "packed") setCourierPanel({ id, open: true });
       }
     } finally {
       setBusy(null);
@@ -189,7 +189,7 @@ export function OrderDetail({ id }: { id: string }) {
                 {nextStep ? (
                   <div className="mt-5 border-t border-line/70 pt-4 print:hidden">
                     {order.status === "packed" ? <div className="flex flex-wrap items-center gap-2">
-                      {user?.role === "admin" && <button type="button" className="btn-primary" onClick={() => setAssigning(true)}>
+                      {user?.role === "admin" && <button type="button" className="btn-primary" onClick={() => setCourierPanel({ id, open: true })}>
                         {order.courierPartner ? "Change courier" : "Assign courier"}
                       </button>}
                       {order.courierPartner ? <Link className="btn-secondary" href={salesOrdersHref("packed")}>Open Packed orders</Link>
@@ -303,7 +303,10 @@ export function OrderDetail({ id }: { id: string }) {
           </section>
         </aside>
       </div>
-      {assigning && <CourierDrawer order={order} onClose={() => setAssigning(false)} />}
+      {user?.role === "admin" && order.status === "packed" &&
+        (courierPanel?.id === id ? courierPanel.open : !order.courierPartner) && (
+          <CourierDrawer key={id} order={order} onClose={() => setCourierPanel({ id, open: false })} />
+        )}
     </div>
   );
 }

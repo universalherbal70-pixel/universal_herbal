@@ -195,10 +195,7 @@ export function QualityWorkspace({ section, initialSearch = "" }: { section: Qua
             </tr>)}</tbody>
           </table>
         </div>}
-      {!loading && !loadError && <Pagination label={`${title} pages`} {...pagination}
-        summary={pagination.total > 0
-          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching {kind ? "records" : "products"}</>
-          : kind ? "0 matching records" : "0 matching products"} />}
+      {!loading && !loadError && <Pagination label={`${title} pages`} {...pagination} />}
     </section>
     {kind && form && (form.readOnly || isAdmin) && <QualityRecordForm kind={kind} products={products} {...form} onClose={() => setForm(undefined)}
       onSaved={(saved) => {

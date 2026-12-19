@@ -381,7 +381,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
           </div>
         </>}
         {hydrated && pagination.total > 0 && (
-          <Pagination label="Stock level pages" {...pagination} summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} products`} />
+          <Pagination label="Stock level pages" {...pagination} />
         )}
       </section>
 

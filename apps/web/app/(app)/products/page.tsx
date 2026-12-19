@@ -450,7 +450,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
           </div>
         )}
         {hydrated && pagination.total > 0 && (
-          <Pagination label="Product pages" {...pagination} summary={<>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} products</>} />
+          <Pagination label="Product pages" {...pagination} />
         )}
       </section>
 

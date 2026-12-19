@@ -296,10 +296,7 @@ function LogisticsDashboard({ section, initialSearch, onSectionChange }: {
             </tr>)}</tbody>
           </table>
         </div>}
-      {!loading && <Pagination label={title + " pages"} {...pagination}
-        summary={pagination.total > 0
-          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching records</>
-          : "0 matching records"} />}
+      {!loading && <Pagination label={title + " pages"} {...pagination} />}
     </section>
   </div>;
 }

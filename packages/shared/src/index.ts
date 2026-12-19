@@ -84,9 +84,9 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
 };
 
 export const orderStatusStyles: Record<OrderStatus, string> = {
-  pending: "bg-stone-100 text-stone-600 ring-stone-500/20",
-  confirmed: "bg-sky-50 text-sky-700 ring-sky-600/20",
-  packed: "bg-violet-50 text-violet-700 ring-violet-600/20",
+  pending: "bg-yellow-100 text-yellow-900 ring-yellow-500/30",
+  confirmed: "bg-green-100 text-green-800 ring-green-600/25",
+  packed: "bg-purple-100 text-purple-800 ring-purple-600/25",
   shipped: "bg-amber-50 text-amber-700 ring-amber-600/20",
   delivered: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
   cancelled: "bg-rose-50 text-rose-700 ring-rose-600/20",

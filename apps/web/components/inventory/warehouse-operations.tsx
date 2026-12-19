@@ -249,8 +249,7 @@ export function WarehouseOperations({ section, sectionTabs }: { section: Warehou
                 </li>)}
               </ul>
             </>}
-      {stock && !loadError && <Pagination label="Warehouse record pages" {...pagination}
-        summary={pagination.total ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching records</> : "0 matching records"} />}
+      {stock && !loadError && <Pagination label="Warehouse record pages" {...pagination} />}
     </section>
   </div>;
 }

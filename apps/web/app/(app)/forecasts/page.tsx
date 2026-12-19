@@ -215,10 +215,7 @@ function ForecastResults({ forecast, filterKey, salespeople, targetControl, tool
             </table>
           </div>
         )}
-        {forecast && <Pagination label="Forecast deal pages" {...pagination}
-          summary={pagination.total > 0
-            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} matching deals</>
-            : "0 matching deals"} />}
+        {forecast && <Pagination label="Forecast deal pages" {...pagination} />}
       </section>
     </>
   );

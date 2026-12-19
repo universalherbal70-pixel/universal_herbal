@@ -16,7 +16,7 @@ export interface LeadQuery extends PageQuery {
 
 const ACCENTS = ["#3F7D5B", "#C58A2C", "#A06B9A", "#3E7CB1", "#B06A6A", "#7A8F3C"];
 const SORTS = new Set(["name", "value", "probability", "expectedCloseAt", "createdAt"]);
-export const dealStageIds = ["qualified", "proposal", "negotiation", "won", "lost"];
+export const dealStageIds = ["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"];
 
 const initialsOf = (name: string) =>
   name

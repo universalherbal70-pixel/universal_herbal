@@ -66,8 +66,7 @@ export default function SalesInvoicesPage() {
               </li>
             ))}
           </ul>
-          <Pagination label="Invoice pages" {...pagination}
-            summary={`Showing ${pagination.start}–${pagination.end} of ${pagination.total} invoices`} />
+          <Pagination label="Invoice pages" {...pagination} />
         </>
       ) : !error && <EmptyState title="No invoices yet" />}
       {selected && <Modal open onClose={() => setSelected(undefined)} title={selected.subject} description={selected.number} size="lg"

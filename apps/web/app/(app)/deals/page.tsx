@@ -4,25 +4,20 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Briefcase, Building2, Mail, Plus, Sparkles, Target, UserRound, X } from "lucide-react";
 import { currency, formatDate } from "@herbal/shared";
-import type { Lead } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { Modal } from "@/components/ui/modal";
 import { PipelineBoard, PipelineCard } from "@/components/ui/pipeline-board";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { PageHeader } from "@/components/ui/page-header";
-import { addDealNote, listDeals, moveDeal } from "@/lib/api";
+import { addDealNote, listDeals, listLeads, moveDeal, updateLead } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { leadSourceLabels } from "@/lib/lead-sources";
 import { cn } from "@/lib/utils";
-import { dealStages as stages, type DealStage } from "@/lib/deals";
+import { combinedDeals, pipelineDeal, dealStages as stages, type DealStage } from "@/lib/deals";
 
-type Deal = Lead & { stage: DealStage };
-
-function isDeal(lead: Lead): lead is Deal {
-  return stages.some(({ id }) => id === lead.stage);
-}
+type Deal = ReturnType<typeof pipelineDeal>;
 
 function dealTitle(deal: Deal) {
   return deal.details?.deal ? deal.name : deal.company?.trim() || deal.name;
@@ -48,9 +43,9 @@ export default function DealsPage() {
   useEffect(() => {
     if (!user?.id) return;
     let current = true;
-    listDeals().then(({ data }) => {
+    Promise.all([listDeals(), listLeads()]).then(([deals, leads]) => {
       if (!current) return;
-      setDeals(data.filter(isDeal));
+      setDeals(combinedDeals(deals.data, leads.data));
       setLoad({ status: "ready", message: "" });
     }).catch((error: unknown) => {
       if (current) setLoad({ status: "error", message: error instanceof Error ? error.message : "Could not load deals." });
@@ -61,7 +56,7 @@ export default function DealsPage() {
   const query = search.trim().toLowerCase();
   const filtered = deals.filter((deal) =>
     (stageFilter === "all" || deal.stage === stageFilter) &&
-    [deal.name, deal.company, deal.details?.deal?.contactName].some((value) => value?.toLowerCase().includes(query)),
+    [deal.name, deal.company, deal.email, deal.phone, deal.details?.deal?.contactName].some((value) => value?.toLowerCase().includes(query)),
   );
   const open = filtered.filter(({ stage }) => stage !== "won" && stage !== "lost");
   const openValue = open.reduce((sum, deal) => sum + deal.value, 0);
@@ -79,8 +74,10 @@ export default function DealsPage() {
     pending.current.add(deal.id);
     setMoving((current) => [...current, deal.id]);
     try {
-      const updated = await moveDeal(deal.id, stage);
-      if (isDeal(updated)) setDeals((current) => current.map((item) => item.id === updated.id ? updated : item));
+      const updated = deal.origin === "lead"
+        ? await updateLead(deal.recordId, { stage })
+        : await moveDeal(deal.recordId, stage);
+      setDeals((current) => current.map((item) => item.id === deal.id ? pipelineDeal(updated, deal.origin) : item));
       void reloadWorkspace();
       toast({ title: "Deal stage updated" });
     } catch (error) {
@@ -96,8 +93,11 @@ export default function DealsPage() {
     if (!selected || !note.trim() || savingNote || moving.includes(selected.id)) return;
     setSavingNote(true);
     try {
-      const updated = await addDealNote(selected.id, note.trim());
-      if (isDeal(updated)) setDeals((current) => current.map((deal) => deal.id === updated.id ? updated : deal));
+      const updated = selected.origin === "lead"
+        ? await updateLead(selected.recordId, { notes: [selected.notes, note.trim()].filter(Boolean).join("\n\n") })
+        : await addDealNote(selected.recordId, note.trim());
+      setDeals((current) => current.map((deal) => deal.id === selected.id ? pipelineDeal(updated, selected.origin) : deal));
+      void reloadWorkspace();
       setNote("");
     } catch (error) {
       toast({ title: "Could not save note", description: error instanceof Error ? error.message : undefined, tone: "error" });
@@ -113,7 +113,7 @@ export default function DealsPage() {
       <PageHeader
         eyebrow="Sales"
         title="Deals"
-        description="Track qualified opportunities, deal values, and expected close dates."
+        description="Track deals from first contact through closing."
         actions={<Link href={createDealHref()} className="btn-primary"><Plus aria-hidden="true" className="size-4" /> Create Deal</Link>}
       />
 
@@ -194,7 +194,7 @@ export default function DealsPage() {
         onClose={() => { if (!savingNote) setSelectedId(null); }}
         footer={selected && (
           <div className="flex flex-wrap justify-end gap-2">
-            <Link href={`/deals/${selected.id}`} className="btn-secondary">View details</Link>
+            <Link href={selected.href} className="btn-secondary">View details</Link>
             {selected.email && !selected.details?.emailOptOut ? (
               <a href={`mailto:${encodeURIComponent(selected.email).replace(/%40/g, "@")}`} className="btn-secondary">
                 <Mail aria-hidden="true" className="size-3.5" /> Email

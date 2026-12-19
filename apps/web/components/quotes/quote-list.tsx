@@ -1,5 +1,6 @@
 "use client";
 
+import { Pagination, usePagination } from "@/components/ui/pagination";
 import Link from "next/link";
 import type { QuoteRecord } from "@herbal/types";
 import { useRef, useState } from "react";
@@ -85,6 +86,7 @@ export function QuoteList() {
     }
   }
 
+  const pagination = usePagination(visible, JSON.stringify([status, owner, query]));
   return (
     <div className="space-y-7">
       <PageHeader eyebrow="Quotes / All Quotes" title="All Quotes" description="Manage proposals across draft, sent, accepted, and rejected."
@@ -131,7 +133,7 @@ export function QuoteList() {
               ))}</tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {visible.map((row) => {
+              {pagination.items.map((row) => {
                 const id = encodeURIComponent(row.id);
                 const href = persistedIds.has(row.id) ? `${quotesPath}/${id}` : `${quotesPath}/new?draft=${id}`;
                 return (
@@ -161,6 +163,7 @@ export function QuoteList() {
             </tbody>
           </table>
         </div>
+        {data && <Pagination label="Quote pages" {...pagination} />}
       </section>
       {local.length > 0 && <p className="text-xs text-muted">Open and save a browser draft to copy it to the workspace.</p>}
       {isAdmin && deleteTarget && <Modal open size="sm" title={`Delete draft ${deleteTarget.number}?`}

@@ -10,7 +10,7 @@ async function AccountFromParams({ params }: { params: AccountParams }) {
 
 export default function AccountPage({ params }: { params: AccountParams }) {
   return (
-    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading account…</p>}>
+    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading company…</p>}>
       <AccountFromParams params={params} />
     </Suspense>
   );

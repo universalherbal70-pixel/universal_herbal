@@ -94,8 +94,7 @@ function LeadStockInbox() {
               })}
             </ul>
             <Pagination label="Lead stock request pages" page={page} pageCount={Math.ceil(data.total / data.pageSize)}
-              onPageChange={setPage} start={start} end={end} total={data.total}
-              summary={`Showing ${start}–${end} of ${data.total} notifications`} />
+              onPageChange={setPage} start={start} end={end} total={data.total} />
           </>}
     {readError && <p role="alert" className="p-4 text-sm text-clay">{readError}</p>}
   </section>;

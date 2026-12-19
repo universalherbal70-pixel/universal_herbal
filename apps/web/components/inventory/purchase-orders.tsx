@@ -303,8 +303,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
                 </article>
               ))}
             </div>
-            <Pagination label={approvalQueue ? "Purchase approval pages" : "Purchase order pages"} {...pagination}
-              summary={`Showing ${pagination.start}\u2013${pagination.end} of ${pagination.total} ${approvalQueue ? "orders for approval" : "purchase orders"}`} />
+            <Pagination label={approvalQueue ? "Purchase approval pages" : "Purchase order pages"} {...pagination} />
           </>
         )}
       </section>

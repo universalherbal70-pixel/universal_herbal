@@ -24,7 +24,7 @@ export class InvoicesService {
         select: { id: true, number: true, createdAt: true, customer: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
       }),
-      this.prisma.customer.findMany({ select: { id: true, name: true, company: true }, orderBy: { name: "asc" } }),
+      this.prisma.customer.findMany({ where: { status: { not: "archived" } }, select: { id: true, name: true, company: true }, orderBy: { name: "asc" } }),
       this.prisma.product.findMany({
         where: { status: "active" },
         select: { id: true, name: true, sku: true, price: true },

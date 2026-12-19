@@ -104,7 +104,7 @@ export class MarketingRuntime implements OnModuleInit, OnModuleDestroy {
         if (!claim.count) return;
         if (status === "Active" && ["Email", "WhatsApp"].includes(row.channel)) {
           const customers = await tx.customer.findMany({
-            where: { id: { in: plan.audience }, status: { not: "inactive" } },
+            where: { id: { in: plan.audience }, status: { notIn: ["inactive", "archived"] } },
             select: { email: true, phone: true },
           });
           const addresses = new Set(customers.map((c) => addressFor(row.channel, c)).filter(Boolean));

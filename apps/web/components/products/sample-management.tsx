@@ -249,10 +249,7 @@ export function SampleManagement() {
         </ul>
       </> : <div className="p-4"><EmptyState title={term || assignee || productId
         ? "No matching requests" : view === "all" || view === "requests" ? "No requests yet" : "No requests at this stage"} /></div>}
-      {data && !error && <Pagination label="Sample request pages" {...pagination}
-        summary={pagination.total > 0
-          ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} requests</>
-          : "0 matching requests"} />}
+      {data && !error && <Pagination label="Sample request pages" {...pagination} />}
     </section>
     {data && form && <SampleRequestForm key={form.item?.id ?? "new"} item={form.item} customers={state.customers} products={state.products}
       assignees={data.assignees} defaultAssignee={user?.id ?? ""} catalogueError={catalogueError}

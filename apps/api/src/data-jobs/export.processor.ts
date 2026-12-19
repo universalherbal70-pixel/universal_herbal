@@ -64,7 +64,7 @@ export class ExportProcessor {
 
   private async collect(userId: string, resource: ExportJobData["resource"]): Promise<ExportRow[]> {
     if (resource === "customers") {
-      const rows = await this.prisma.customer.findMany({ orderBy: { createdAt: "desc" } });
+      const rows = await this.prisma.customer.findMany({ where: { status: { not: "archived" } }, orderBy: { createdAt: "desc" } });
       return rows.map((row) => ({
         id: row.id,
         name: row.name,

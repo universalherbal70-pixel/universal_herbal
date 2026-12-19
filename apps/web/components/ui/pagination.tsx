@@ -1,11 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-const pageSize = 20;
-
-export function usePagination<T>(items: T[], scope = "") {
+export function usePagination<T>(items: T[], scope = "", pageSize = 10) {
   const [position, setPosition] = useState({ scope, page: 1 });
   const total = items.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -29,7 +27,6 @@ export function usePagination<T>(items: T[], scope = "") {
 }
 
 type PaginationProps = {
-  summary?: ReactNode;
   label: string;
   page: number;
   pageCount: number;
@@ -39,16 +36,12 @@ type PaginationProps = {
   total: number;
 };
 
-export function Pagination({ label, page, pageCount, onPageChange, start, end, total, summary }: PaginationProps) {
-  if (pageCount < 2 && !summary) return null;
-
+export function Pagination({ label, page, pageCount, onPageChange, start, end, total }: PaginationProps) {
   return (
     <nav aria-label={label} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-4 py-3 text-xs text-muted">
-      {summary ? (
-        <span aria-live="polite" className="mr-auto tabular">{summary}</span>
-      ) : (
-        <span aria-live="polite" className="tabular">{start}&ndash;{end} of {total}</span>
-      )}
+      <span aria-live="polite" className="mr-auto tabular">
+        Showing {total ? <>{start}&ndash;{end} of {total}</> : 0}
+      </span>
       {pageCount > 1 && <div className="flex items-center gap-2">
         <button type="button" aria-label="Previous page" className="btn-secondary px-2 py-1.5" disabled={page === 1} onClick={() => onPageChange(page - 1)}>
           <ChevronLeft aria-hidden="true" className="size-4" />

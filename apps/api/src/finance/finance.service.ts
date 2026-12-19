@@ -43,7 +43,7 @@ export class FinanceService {
       this.prisma.financePayment.findMany({ include: { document: { select: { kind: true, number: true, party: true } } }, orderBy: [{ paidOn: "desc" }, { createdAt: "desc" }] }),
       this.prisma.financeCreditNote.findMany({ include: { document: { select: { kind: true, number: true, party: true } } }, orderBy: { createdAt: "desc" } }),
       this.prisma.vendor.findMany({ where: { active: true }, select: { id: true, name: true, contactName: true, email: true, phone: true, address: true }, orderBy: { name: "asc" } }),
-      this.prisma.customer.findMany({ select: { id: true, ...salesFields.customer.select }, orderBy: { name: "asc" } }),
+      this.prisma.customer.findMany({ where: { status: { not: "archived" } }, select: { id: true, ...salesFields.customer.select }, orderBy: { name: "asc" } }),
       this.prisma.financeAudit.findMany({ select: { id: true, documentId: true, action: true, actorName: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 100 }),
     ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     return {

@@ -4,12 +4,13 @@ import { managedRoleLabels } from "@/lib/managed-roles";
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import {
   Bell,
   Building2,
   Check,
+  ChevronLeft,
   ChevronRight,
   Database,
   History,
@@ -20,6 +21,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   ShieldCheck,
   Trash2,
   UserRound,
@@ -113,6 +115,8 @@ export default function SettingsPage() {
 
 function SettingsContent() {
   const params = useSearchParams();
+  const router = useRouter();
+  const [settingsSearch, setSettingsSearch] = useState("");
   const requestedTab = params.get("tab");
   const requestedImport = params.get("import");
   const importResource = requestedImport === "leads" || requestedImport === "products" ? requestedImport : undefined;
@@ -128,7 +132,17 @@ function SettingsContent() {
   const isAdmin = user?.role === "admin";
   const availableTabs = isAdmin ? adminTabs : personalTabs;
   const tab = availableTabs.find((item) => item.id === requestedTab)?.id ?? "profile";
-  const administrationTitle = administrationTabs.find((item) => item.id === tab)?.label;
+  const query = settingsSearch.trim().toLowerCase();
+  const sections = [
+    { title: "Your Preferences", tabs: availableTabs.filter(({ id }) => id === "profile" || id === "notifications") },
+    { title: "Account Management", tabs: availableTabs.filter(({ id }) => id !== "profile" && id !== "notifications") },
+  ].map((group) => ({
+    ...group,
+    tabs: group.tabs.map((item) => ({
+      ...item, label: item.id === "profile" ? "General" : item.id === "notifications" ? "Notifications" : item.label,
+    })).filter((item) => `${group.title} ${item.label} ${item.id}`.toLowerCase().includes(query)),
+  }));
+  const [firstName, ...surname] = user?.name.trim().split(/\s+/) ?? [];
   const team = state.insights.team.filter((member) => member.role === "sales");
   const warehouse = state.products[0]?.warehouse ?? "—";
   const { toast } = useToast();
@@ -330,8 +344,8 @@ function SettingsContent() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow={isAdmin && administrationTitle ? "Administration" : "Workspace"}
-        title={isAdmin && administrationTitle ? administrationTitle : "Settings"}
+        eyebrow="Settings"
+        title={tab === "profile" ? "General" : availableTabs.find((item) => item.id === tab)?.label ?? "Settings"}
         description="Manage workspace details, notifications, and account access."
         actions={
           isAdmin && (tab === "profile" || tab === "business") ? (
@@ -344,30 +358,34 @@ function SettingsContent() {
       />
 
       <section className="grid items-start gap-4 xl:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)]">
-        <aside className="order-2 grid gap-4 md:grid-cols-2 xl:order-1 xl:grid-cols-1" aria-label="Account and shortcuts">
-          <div className="card overflow-hidden">
-            <div className="border-b border-line/70 bg-mint/25 p-4 sm:p-5">
-              <AccountIdentity account={user} size="lg" />
+        <aside className="contents xl:block xl:min-w-0 xl:space-y-4" aria-label="Settings navigation">
+          <div className="card p-4">
+            <button type="button" className="mb-3 flex cursor-pointer items-center gap-1 text-sm font-semibold text-forest"
+              onClick={() => window.history.length > 1 ? router.back() : router.push(isAdmin ? "/admin" : "/dashboard")}>
+              <ChevronLeft className="size-4" /> Back
+            </button>
+            <div className="relative">
+              <input type="search" className="input w-full rounded-full pr-9" aria-label="Search settings"
+                placeholder="Search settings" value={settingsSearch} onChange={(event) => setSettingsSearch(event.target.value)} />
+              {!settingsSearch && <Search aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted" />}
             </div>
-            <dl className="space-y-3 p-4 text-xs">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted">Workspace</dt>
-                <dd className="truncate font-semibold text-ink">{form.businessName || "—"}</dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted">Currency</dt>
-                <dd className="font-semibold text-ink">{form.currency || "—"}</dd>
-              </div>
-              {isAdmin ? (
-                <div className="flex items-center justify-between">
-                  <dt className="text-muted">Sales team</dt>
-                  <dd className="font-semibold text-ink">{team.length} accounts</dd>
+            <nav aria-label="Settings sections" className="scroll-thin mt-4 max-h-44 space-y-4 overflow-y-auto xl:max-h-[48dvh]">
+              {sections.map((group) => group.tabs.length > 0 && (
+                <div key={group.title}>
+                  <h2 className="mb-1 px-2 text-sm font-semibold text-ink">{group.title}</h2>
+                  {group.tabs.map((item) => (
+                    <button type="button" key={item.id} aria-current={tab === item.id ? "page" : undefined}
+                      className={cn("block w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm hover:bg-mint/50",
+                        tab === item.id ? "bg-mint font-semibold text-forest" : "text-ink-soft")}
+                      onClick={() => changeTab(item.id)}>{item.label}</button>
+                  ))}
                 </div>
-              ) : null}
-            </dl>
+              ))}
+              {sections.every((group) => !group.tabs.length) && <p className="text-sm text-muted">No matching settings.</p>}
+            </nav>
           </div>
 
-          <div className="card p-2">
+          <div className="card order-last p-2">
             <h2 className="px-3 pb-1 pt-2 text-xs font-semibold text-ink">Quick links</h2>
             <ul className="space-y-0.5">
               {isAdmin ? (
@@ -404,11 +422,11 @@ function SettingsContent() {
           </div>
         </aside>
 
-        <div className="order-1 min-w-0 space-y-3.5 xl:order-2">
+        <div className="min-w-0 space-y-3.5">
           <div className="card overflow-hidden">
             <div className="border-b border-line/70 bg-paper/40 p-2.5 sm:p-3">
               <Tabs
-                items={availableTabs}
+                items={[...availableTabs].sort((a, b) => Number(b.id === "profile") - Number(a.id === "profile"))}
                 value={tab}
                 onChange={(value) => changeTab(value as Tab)}
                 layoutId="settings-tabs"
@@ -424,35 +442,47 @@ function SettingsContent() {
                 transition={{ duration: 0.25 }}
                 className="space-y-5 p-5"
               >
-                <SectionHeading icon={<UserRound className="size-4" />} title="Workspace contact" description="Set the name, email and phone used for workspace correspondence." />
-                {errors.form ? <InlineError message={errors.form} /> : null}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Full name" error={errors.name}>
-                    <input value={form.name} onChange={(event) => set("name", event.target.value)} className="input" placeholder="Your full name" />
-                  </Field>
-                  <Field label="Email" error={errors.email}>
-                    <input value={form.email} onChange={(event) => set("email", event.target.value)} type="email" className="input" placeholder="you@company.com" />
-                  </Field>
-                  <Field label="Phone" error={errors.phone}>
-                    <input value={form.phone} onChange={(event) => set("phone", event.target.value)} className="input" placeholder="Your contact number" />
-                  </Field>
-                  <Field label="Role">
-                    <div className="input flex cursor-not-allowed items-center gap-2 bg-paper/60 text-muted">
-                      <ShieldCheck className="size-3.5" />{" "}
-                      {user ? roleLabels[user.role] ?? user.role : "—"}
-                    </div>
-                  </Field>
+                <AccountIdentity account={user} size="lg" />
+                <div className="grid max-w-xl gap-4">
+                  <Field label="First name"><input className="input" readOnly value={firstName ?? ""} /></Field>
+                  <Field label="Last name"><input className="input" readOnly value={surname.join(" ")} /></Field>
+                  <Field label="Account email"><input className="input" readOnly value={user?.email ?? ""} /></Field>
                 </div>
-
-                <div className="rounded-2xl border border-line/70 bg-paper/30 p-3.5">
-                  <p className="text-[11.5px] font-bold text-ink">Signature</p>
-                  <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
-                    Warm regards,<br />
-                    <span className="font-semibold text-ink-soft">{form.name || "—"}</span><br />
-                    {form.businessName || "—"}
-                  </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                  <span>{form.businessName}</span><span>{form.currency}</span>
+                  {isAdmin && <span>Sales team ({team.length})</span>}
                 </div>
+                {isAdmin && <>
+                  <SectionHeading icon={<UserRound className="size-4" />} title="Workspace contact" description="These shared details are used for workspace correspondence." />
+                  {errors.form ? <InlineError message={errors.form} /> : null}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Full name" error={errors.name}>
+                      <input value={form.name} onChange={(event) => set("name", event.target.value)} className="input" placeholder="Your full name" />
+                    </Field>
+                    <Field label="Email" error={errors.email}>
+                      <input value={form.email} onChange={(event) => set("email", event.target.value)} type="email" className="input" placeholder="you@company.com" />
+                    </Field>
+                    <Field label="Phone" error={errors.phone}>
+                      <input value={form.phone} onChange={(event) => set("phone", event.target.value)} className="input" placeholder="Your contact number" />
+                    </Field>
+                    <Field label="Role">
+                      <div className="input flex cursor-not-allowed items-center gap-2 bg-paper/60 text-muted">
+                        <ShieldCheck className="size-3.5" />{" "}
+                        {user ? roleLabels[user.role] ?? user.role : "—"}
+                      </div>
+                    </Field>
+                  </div>
 
+                  <div className="rounded-2xl border border-line/70 bg-paper/30 p-3.5">
+                    <p className="text-[11.5px] font-bold text-ink">Signature</p>
+                    <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
+                      Warm regards,<br />
+                      <span className="font-semibold text-ink-soft">{form.name || "—"}</span><br />
+                      {form.businessName || "—"}
+                    </p>
+                  </div>
+
+                </>}
                 <div className="flex items-start gap-2.5 rounded-2xl border border-line/70 p-3.5">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-sky/10 text-sky">
                     <ShieldCheck className="size-3.5" />

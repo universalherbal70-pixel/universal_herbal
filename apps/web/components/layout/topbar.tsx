@@ -178,7 +178,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
           </span>
           <span className="text-muted/50">/</span>
           <span className="truncate text-[12.5px] font-bold text-ink">
-            {pathname === "/admin" && account?.role === "admin" ? "Admin dashboard" : pathname === "/projects" ? "Projects" : current?.label ?? "Overview"}
+            {pathname === "/admin" && account?.role === "admin" ? "Admin dashboard" : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : current?.href === "/accounts" ? "Companies" : current?.label ?? "Overview"}
           </span>
         </div>
 
@@ -334,7 +334,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
               >
                 <div className="space-y-1 p-2">
                   <Link
-                    href="/settings"
+                    href="/settings?tab=profile"
                     onClick={() => setUserOpen(false)}
                     className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-ink-soft transition hover:bg-mint/40 hover:text-forest"
                   >

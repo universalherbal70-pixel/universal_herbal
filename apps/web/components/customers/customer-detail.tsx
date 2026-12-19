@@ -27,6 +27,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RecordTaskTimeline } from "@/components/tasks/record-task-timeline";
+import { RecordSamples } from "@/components/products/record-samples";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { CustomerReminderModal } from "@/components/customers/customer-reminder-modal";
@@ -220,6 +221,7 @@ export function CustomerDetail({ id }: { id: string }) {
           items={[
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Orders", count: orders.length },
+            { id: "samples", label: "Sample orders" },
             { id: "notes", label: "Notes", count: noteLines.length },
             { id: "activity", label: "Activity" },
           ]}
@@ -364,6 +366,7 @@ export function CustomerDetail({ id }: { id: string }) {
         </div>
       ) : null}
 
+      {tab === "samples" && <RecordSamples contactIds={[customer.id]} />}
       {tab === "activity" && <RecordTaskTimeline kind="contact" id={customer.id} />}
 
       {tab === "notes" ? (

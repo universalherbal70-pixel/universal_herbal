@@ -162,6 +162,7 @@ export class MarketingController {
         },
       }),
       db.customer.findMany({
+        where: { status: { not: "archived" } },
         select: {
           id: true,
           name: true,

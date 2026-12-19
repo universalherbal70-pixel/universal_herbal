@@ -137,10 +137,7 @@ export function ProductReturns({ supplierOnly = false, embedded = false, workflo
             </tr>)}</tbody>
           </table>
         </div>
-        <Pagination label={supplierOnly ? "Purchase return pages" : "Product return pages"} {...pagination}
-          summary={supplierOnly || sectionTabs
-            ? <>Showing {pagination.start}&ndash;{pagination.end} of {pagination.total} {supplierOnly ? "purchase returns" : "matching returns"}</>
-            : undefined} />
+        <Pagination label={supplierOnly ? "Purchase return pages" : "Product return pages"} {...pagination} />
       </> : <div className="p-5"><EmptyState title={term ? "No matching returns" : kind === "customer" ? "No customer returns yet" : "No supplier returns yet"} /></div>}
     </section>
     {returnForm}
