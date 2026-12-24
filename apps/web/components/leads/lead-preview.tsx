@@ -99,7 +99,6 @@ export function LeadPreview({ lead, onClose, onEdit, onDelete, onMove, moving }:
           <div className="min-w-0 flex-1">
             <p className="text-[12.5px] font-bold text-ink">{selected.company ?? "Independent"}</p>
             <p className="text-[11px] text-muted">{selected.email}</p>
-            <p className="text-[11px] text-muted">{selected.phone}</p>
           </div>
           <div className="text-right">
             <p className="display text-[20px] leading-none text-ink tabular">{currency(selected.value, true)}</p>

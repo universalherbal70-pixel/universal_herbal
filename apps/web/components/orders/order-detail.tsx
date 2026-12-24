@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Banknote, Check, FileText, FlaskConical, MapPin, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Banknote, FileText, FlaskConical, MapPin, Truck } from "lucide-react";
 import { isChemicalCategory } from "@herbal/types";
 import type { Order, OrderStatus, PaymentMethod } from "@herbal/types";
 import { currency, formatDate, formatDateTime, orderStatusLabels } from "@herbal/shared";
@@ -12,8 +12,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { getOrder } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { orderCatalogue, orderCatalogues, orderChemicalIdentifiers, salesOrdersHref } from "@/lib/orders";
-import { cn } from "@/lib/utils";
+import { orderCatalogue, orderCatalogues, orderChemicalIdentifiers } from "@/lib/orders";
+import { OrderWorkspace } from "./order-workspace";
 import { CourierDrawer } from "./courier-drawer";
 
 const deliverySteps = [
@@ -70,11 +70,9 @@ export function OrderDetail({ id }: { id: string }) {
   const cityLine = [order.city, customer?.address.state, customer?.address.postalCode].filter(Boolean).join(", ");
   const products = new Map(state.products.map((product) => [product.id, product]));
   const catalogue = orderCatalogue(order, products);
-  const chemicalItems = order.items.flatMap((item) => {
+  const lines = order.items.map(item => {
     const product = products.get(item.productId);
-    return product && isChemicalCategory(product.category)
-      ? [{ item, identifiers: orderChemicalIdentifiers(product) }]
-      : [];
+    return { item, identifiers: product && isChemicalCategory(product.category) ? orderChemicalIdentifiers(product) : "" };
   });
   const warehouses = [...new Set(order.items.flatMap((item) => {
     const warehouse = products.get(item.productId)?.warehouse;
@@ -116,23 +114,33 @@ export function OrderDetail({ id }: { id: string }) {
     }
   };
 
-  return (
-    <div className="space-y-5">
-      <Link href="/orders" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-forest print:hidden">
+  const header = <>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+      <Link href="/orders" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-forest">
         <ArrowLeft className="size-4" /> Sales Orders
       </Link>
-
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <span className="chip bg-mint text-forest ring-emerald/20">{orderCatalogues[catalogue]}</span>
+    </div>
+    <div className="space-y-3 p-4 text-sm">
+      <div className="flex items-center gap-3">
+        <Truck className="size-8 shrink-0 rounded-full bg-paper-deep p-2" />
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="display break-words text-3xl leading-tight text-ink sm:text-4xl">{order.number}</h1>
-            <span className="chip bg-mint text-forest ring-emerald/20">{orderCatalogues[catalogue]}</span>
-          </div>
-          <p className="mt-1.5 text-sm text-muted">
-            Placed {formatDate(order.createdAt)} <span aria-hidden="true">·</span> {itemCount} {itemCount === 1 ? "item" : "items"}
-          </p>
+          <p className="text-xs text-muted">{order.number}</p>
+          <h1 className="text-lg font-semibold">{order.customerName}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+      </div>
+      <p className="font-semibold">{currency(order.total)} &middot; {itemCount} {itemCount === 1 ? "item" : "items"}</p>
+      <p className="text-muted">{isCancelled ? "Order cancelled" : isDelivered ? "Order delivered" : "Expected " + formatDate(order.expectedAt)}</p>
+      <div className="flex flex-wrap items-center gap-2">Status <StatusBadge kind="order" value={order.status} /></div>
+      {nextStep && (order.status === "packed" ? user?.role === "admin" ?
+        <button type="button" className="btn-primary w-full" onClick={() => setCourierPanel({ id, open: true })}>
+          {order.courierPartner ? "Review courier and ship" : "Assign courier and ship"}
+        </button> : <p className="text-muted">Waiting for courier assignment.</p>
+        : <button type="button" disabled={busy !== null} className="btn-primary w-full" onClick={() => void advance(nextStep.status, nextStep.label)}>
+          {busy === "delivery" ? "Updating..." : nextStep.status === "packed" ? "Prepare shipment" : "Mark " + nextStep.label.toLowerCase()}
+          <ArrowRight className="size-4" />
+        </button>)}
+      <div className="flex flex-wrap gap-2">
           {(order.status === "shipped" || order.status === "delivered") &&
             <Link href={`/logistics?section=tracking&search=${encodeURIComponent(order.number)}`} className="btn-secondary">
               View in Logistics
@@ -140,79 +148,23 @@ export function OrderDetail({ id }: { id: string }) {
           <Link href={`/orders/${order.id}/invoice`} className="btn-secondary">
             <FileText className="size-4" /> View invoice
           </Link>
-        </div>
-      </header>
+      </div>
+    </div>
+  </>;
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-5">
-        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:space-y-5">
-          <section className="card overflow-hidden" aria-labelledby="order-tracking">
-            <header className={cn("flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6", isCancelled ? "bg-clay/10" : "bg-mint/40")}>
-              <div className="flex items-center gap-3">
-                <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-2xl", isCancelled ? "bg-clay/10 text-clay" : "bg-forest text-cream")}>
-                  {isDelivered ? <Check className="size-5" aria-hidden="true" /> : <Truck className="size-5" aria-hidden="true" />}
-                </span>
-                <div>
-                  <h2 id="order-tracking" className="section-title">
-                    {isCancelled ? "Order cancelled" : isDelivered ? "Order delivered" : "Expected " + formatDate(order.expectedAt)}
-                  </h2>
-                  <p className="mt-1 text-xs text-muted">
-                    {isCancelled ? "Dispatch cancelled." : <><span className="lg:hidden">Delivery status</span><span className="hidden lg:inline">Delivery tracking</span></>}
-                  </p>
-                </div>
-              </div>
-              <StatusBadge kind="order" value={order.status} />
-            </header>
-
-            {!isCancelled ? (
-              <div className="px-5 py-5 sm:px-6">
-                <ol aria-label="Delivery progress" className="grid sm:grid-cols-5 lg:grid-cols-1">
-                  {deliverySteps.map((step, index) => {
-                    const complete = index < currentStep || isDelivered;
-                    const current = index === currentStep;
-                    return (
-                      <li key={step.status} aria-current={current ? "step" : undefined} className="relative flex min-w-0 items-start gap-3 pb-5 last:pb-0 sm:block sm:pb-0 lg:flex lg:items-center lg:pb-3 lg:last:pb-0">
-                        {index < deliverySteps.length - 1 ? (
-                          <span aria-hidden="true" className={cn("absolute left-3.5 top-7 h-[calc(100%-1.75rem)] w-0.5 -translate-x-1/2 sm:left-7 sm:top-3.5 sm:h-0.5 sm:w-[calc(100%-1.75rem)] sm:translate-x-0 lg:left-3.5 lg:top-7 lg:h-[calc(100%-1.75rem)] lg:w-0.5 lg:-translate-x-1/2", index < currentStep ? "bg-forest" : "bg-line")} />
-                        ) : null}
-                        <span aria-hidden="true" className={cn("relative flex size-7 shrink-0 items-center justify-center rounded-full border-2",
-                          complete ? "border-forest bg-forest text-white" : current ? "border-forest bg-mint text-forest" : "border-line bg-surface text-muted")}>
-                          {complete ? <Check className="size-3.5" /> : <span className={cn("size-2 rounded-full", current ? "bg-forest" : "bg-line")} />}
-                        </span>
-                        <span className={cn("block pt-1 text-xs sm:pt-2 lg:pt-0 lg:text-sm", complete || current ? "font-semibold text-ink" : "text-muted")}>
-                          {step.label}
-                          {complete ? <span className="sr-only"> complete</span> : null}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-                {nextStep ? (
-                  <div className="mt-5 border-t border-line/70 pt-4 print:hidden">
-                    {order.status === "packed" ? <div className="flex flex-wrap items-center gap-2">
-                      {user?.role === "admin" && <button type="button" className="btn-primary" onClick={() => setCourierPanel({ id, open: true })}>
-                        {order.courierPartner ? "Change courier" : "Assign courier"}
-                      </button>}
-                      {order.courierPartner ? <Link className="btn-secondary" href={salesOrdersHref("packed")}>Open Packed orders</Link>
-                        : user?.role !== "admin" && <p className="text-sm text-muted">Waiting for courier assignment.</p>}
-                    </div> : <button type="button" onClick={() => void advance(nextStep.status, nextStep.label)} className="btn-secondary" disabled={busy !== null}>
-                      {busy === "delivery" ? "Updating…" : "Mark " + nextStep.label.toLowerCase()} <ArrowRight className="size-3.5" />
-                    </button>}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
-
+  return (
+    <>
+      <OrderWorkspace key={order.id} salesOrder={order} header={header} overview={<>
           <section className="card overflow-hidden" aria-labelledby="order-items">
             <header className="flex items-center justify-between gap-3 border-b border-line/70 px-5 py-4 sm:px-6">
               <h2 id="order-items" className="section-title">Items ordered</h2>
-              <span className="text-xs text-muted">{chemicalItems.length} chemical {chemicalItems.length === 1 ? "line" : "lines"}</span>
+              <span className="text-xs text-muted">{lines.length} {lines.length === 1 ? "line" : "lines"}</span>
             </header>
-            {chemicalItems.length ? (
+            {lines.length ? (
               <ul className="divide-y divide-line/70">
-                {chemicalItems.map(({ item, identifiers }, index) => (
-                  <li key={item.productId + "-" + index} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 sm:px-6">
-                    <span aria-hidden="true" className="grid size-11 place-items-center rounded-xl bg-mint text-emerald sm:size-14">
+                {lines.map(({ item, identifiers }, index) => (
+                  <li key={item.productId + "-" + index} className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 sm:px-6">
+                    <span aria-hidden="true" className="hidden size-11 sm:grid place-items-center rounded-xl bg-mint text-emerald sm:size-14">
                       <FlaskConical className="size-5" />
                     </span>
                     <div className="min-w-0">
@@ -225,7 +177,7 @@ export function OrderDetail({ id }: { id: string }) {
                 ))}
               </ul>
             ) : (
-              <p className="px-5 py-4 text-sm text-muted sm:px-6">No chemical samples on this order.</p>
+              <p className="px-5 py-4 text-sm text-muted sm:px-6">No items on this order.</p>
             )}
           </section>
 
@@ -235,9 +187,7 @@ export function OrderDetail({ id }: { id: string }) {
               <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted">{order.note}</p>
             </section>
           ) : null}
-        </div>
 
-        <aside className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1 lg:space-y-5" aria-label="Order summary and customer details">
           <section className="card p-5" aria-labelledby="order-summary">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="order-summary" className="section-title">Order summary</h2>
@@ -264,6 +214,20 @@ export function OrderDetail({ id }: { id: string }) {
             ) : null}
           </section>
 
+      </>}>
+        <details open className="card p-4">
+          <summary className="cursor-pointer font-semibold">About this order</summary>
+            <dl className="mt-3 space-y-2.5 text-xs">
+              <div className="flex justify-between gap-3"><dt className="text-muted">Placed</dt><dd className="text-right font-medium text-ink">{formatDateTime(order.createdAt)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-muted">Channel</dt><dd className="text-right font-medium capitalize text-ink">{order.channel}</dd></div>
+              {order.courierPartner && <div className="flex justify-between gap-3">
+                <dt className="text-muted">Courier</dt><dd className="text-right font-medium text-ink">{order.courierPartner}</dd>
+              </div>}
+              {warehouses.length ? (
+                <div className="flex justify-between gap-3"><dt className="text-muted">Warehouse</dt><dd className="text-right font-medium text-ink">{warehouses.join(", ")}</dd></div>
+              ) : null}
+            </dl>
+        </details>
           <section className="card p-5" aria-labelledby="order-customer">
             <h2 id="order-customer" className="section-title">Customer and address</h2>
             <div className="mt-4 flex items-center gap-3">
@@ -288,25 +252,11 @@ export function OrderDetail({ id }: { id: string }) {
             </Link>
           </section>
 
-          <section className="card p-5" aria-labelledby="order-fulfilment">
-            <h2 id="order-fulfilment" className="section-title">Fulfilment</h2>
-            <dl className="mt-3 space-y-2.5 text-xs">
-              <div className="flex justify-between gap-3"><dt className="text-muted">Placed</dt><dd className="text-right font-medium text-ink">{formatDateTime(order.createdAt)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-muted">Channel</dt><dd className="text-right font-medium capitalize text-ink">{order.channel}</dd></div>
-              {order.courierPartner && <div className="flex justify-between gap-3">
-                <dt className="text-muted">Courier</dt><dd className="text-right font-medium text-ink">{order.courierPartner}</dd>
-              </div>}
-              {warehouses.length ? (
-                <div className="flex justify-between gap-3"><dt className="text-muted">Warehouse</dt><dd className="text-right font-medium text-ink">{warehouses.join(", ")}</dd></div>
-              ) : null}
-            </dl>
-          </section>
-        </aside>
-      </div>
+      </OrderWorkspace>
       {user?.role === "admin" && order.status === "packed" &&
         (courierPanel?.id === id ? courierPanel.open : !order.courierPartner) && (
           <CourierDrawer key={id} order={order} onClose={() => setCourierPanel({ id, open: false })} />
         )}
-    </div>
+    </>
   );
 }

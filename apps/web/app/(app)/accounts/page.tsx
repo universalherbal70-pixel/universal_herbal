@@ -4,42 +4,20 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { customerTypeLabels, customerTypes, type BusinessAccount } from "@herbal/types";
-import { Building2, Globe, Plus } from "lucide-react";
+import { Building2, ChevronRight, Globe, Mail, Phone, Plus } from "lucide-react";
 import { AccountActions } from "@/components/accounts/account-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { CompaniesHeader } from "@/components/accounts/companies-header";
 import { SearchFilters } from "@/components/ui/search-filters";
-import { Modal } from "@/components/ui/modal";
-import { Tabs } from "@/components/ui/tabs";
+import { useDirectoryTabs } from "@/components/ui/directory-tabs";
 import { useCrm } from "@/lib/crm-store";
 import { listBusinessAccounts } from "@/lib/api";
 
-const defaults = [
-  { id: "all", label: "All Companies" },
-  { id: "mine", label: "My Companies" },
-];
-const emptyFilters = { search: "", owner: "", type: "all" };
-type CompanyTab = { id: string; label: string; filters?: typeof emptyFilters };
+type CompanyFilters = { search: string; owner: string; type: string };
 
-function readTabs(key: string): CompanyTab[] {
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved === "mine") return [...defaults].reverse();
-    const tabs: CompanyTab[] = JSON.parse(saved ?? "[]");
-    if (Array.isArray(tabs) && new Set(tabs.map((tab) => tab.id)).size === tabs.length &&
-      tabs.length > 0 &&
-      tabs.every((tab) => typeof tab.label === "string" && typeof tab.id === "string" &&
-        (defaults.some(({ id }) => id === tab.id) || (typeof tab.filters?.search === "string" &&
-          typeof tab.filters.owner === "string" && typeof tab.filters.type === "string")))) return tabs;
-  } catch {
-    // Fall back to the built-in views if browser storage is unavailable.
-  }
-  return defaults;
-}
-
-function matchesCompany(account: BusinessAccount, { type, owner, search }: typeof emptyFilters) {
+function matchesCompany(account: BusinessAccount, { type, owner, search }: CompanyFilters) {
   const query = search.trim().toLowerCase();
   return (type === "all" || type === (account.type ?? "uncategorized")) &&
     (!owner || owner === (account.ownerId ?? "unassigned")) &&
@@ -59,48 +37,6 @@ function CompanyDirectory() {
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
-  const storageKey = `company-tabs:${user?.id}`;
-  const [tabs, setTabs] = useState<CompanyTab[]>(() => user ? readTabs(storageKey) : defaults);
-  const [scope, setScope] = useState(() => tabs.some((tab) => tab.id === "all") ? "all" : tabs[0].id);
-  const [showClose, setShowClose] = useState(false);
-  useEffect(() => {
-    if (!showClose) return;
-    function dismiss(event: MouseEvent) {
-      if (event.target instanceof Element && event.target.closest('[data-closable-tab="company-owner-tabs"]')) return;
-      setShowClose(false);
-    }
-    document.addEventListener("click", dismiss, true);
-    return () => document.removeEventListener("click", dismiss, true);
-  }, [showClose]);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const active = tabs.find((tab) => tab.id === scope)!;
-  const { search, type, owner } = active.filters ?? filters;
-  const hiddenDefaults = defaults.filter(({ id }) => !tabs.some((tab) => tab.id === id));
-  const duplicate = [...tabs, ...hiddenDefaults].some((tab) => tab.label.toLowerCase() === name.trim().toLowerCase());
-
-  function saveTabs(next: CompanyTab[]) {
-    setTabs(next);
-    try {
-      if (user) localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      // Changes still work for the current visit.
-    }
-  }
-
-  function updateFilters(patch: Partial<typeof emptyFilters>) {
-    if (!active.filters) return setFilters({ ...filters, ...patch });
-    saveTabs(tabs.map((tab) => tab === active ? { ...tab, filters: { ...active.filters!, ...patch } } : tab));
-  }
-
-  function selectTab(id: string, clicked = false) {
-    setShowClose(clicked);
-    if (scope === id) return;
-    setScope(id);
-    setFilters(emptyFilters);
-  }
-
   useEffect(() => {
     if (!user?.id) return;
     let current = true;
@@ -114,6 +50,8 @@ function CompanyDirectory() {
 
   const accounts = businessAccounts ?? [];
   const mine = accounts.filter((account) => user?.id && account.ownerId === user.id);
+  const { tabBar, scope, search, type, owner, updateFilters } = useDirectoryTabs("company", user, accounts.length, mine.length,
+    (filters) => accounts.filter((account) => matchesCompany(account, filters)).length);
   const scoped = scope === "mine" ? mine : accounts;
 
   const ownerOptions = new Map(accounts.flatMap((account) =>
@@ -141,66 +79,16 @@ function CompanyDirectory() {
           <button type="button" className="btn-secondary" onClick={() => { setError(""); setReload((value) => value + 1); }}>Retry</button>
         </div>
       ) : null}
-      <section aria-label="Company directory" className="card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
-          <Tabs items={tabs.map((tab) => ({
-            ...tab,
-            onRemove: tab === active && showClose && (tabs.length > 1 || tab.filters) ? () => {
-              const remaining = tabs.filter((item) => item !== tab);
-              if (!remaining.length) remaining.push(defaults[0]);
-              saveTabs(remaining);
-              selectTab(remaining[0].id);
-            } : undefined,
-            count: tab.filters ? accounts.filter((account) => matchesCompany(account, tab.filters!)).length
-              : tab.id === "mine" ? mine.length : accounts.length,
-          }))} value={scope} onChange={(id) => selectTab(id, true)} layoutId="company-owner-tabs"
-            onReorder={(ids) => saveTabs(ids.map((id) => tabs.find((tab) => tab.id === id)!))}>
-            <button type="button" aria-label="Add company tab" title="Add company tab" disabled={!user}
-              className="icon-btn size-8 shrink-0" onClick={() => { setName(""); setAdding(true); }}>
-              <Plus className="size-4" />
-            </button>
-          </Tabs>
-          <Modal open={adding} onClose={() => setAdding(false)} size="sm" title="Add company tab"
-            description="This tab saves your search and filters in this browser. Removing a tab keeps all companies.">
-            {hiddenDefaults.length > 0 && (
-              <div className="mb-4 flex flex-wrap gap-2">
-                {hiddenDefaults.map((tab) => (
-                  <button key={tab.id} type="button" className="btn-secondary" onClick={() => {
-                    saveTabs([...tabs, tab]);
-                    selectTab(tab.id);
-                    setAdding(false);
-                  }}>Restore {tab.label}</button>
-                ))}
-              </div>
-            )}
-            <form className="space-y-4" onSubmit={(event) => {
-              event.preventDefault();
-              if (!name.trim() || duplicate) return;
-              const id = crypto.randomUUID();
-              saveTabs([...tabs, { id, label: name.trim(), filters: { search, type, owner: scope === "mine" ? user?.id ?? "" : owner } }]);
-              selectTab(id);
-              setAdding(false);
-            }}>
-              <label className="block"><span className="label">Tab name</span>
-                <input autoFocus required maxLength={40} className="input" placeholder="Regional distributors"
-                  value={name} onChange={(event) => setName(event.target.value)} />
-              </label>
-              {duplicate && <p role="alert" className="text-sm text-clay">This tab name is already in use.</p>}
-              <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" className="btn-secondary" onClick={() => setAdding(false)}>Cancel</button>
-                <button type="submit" disabled={!name.trim() || duplicate} className="btn-primary">
-                  Add tab
-                </button>
-              </div>
-            </form>
-          </Modal>
+      <section aria-label="Company directory" className="card min-w-0 overflow-hidden max-sm:[&_input[type=search]]:text-base">
+        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4 max-sm:p-3">
+          {tabBar}
           <SearchFilters search={search} onSearch={(search) => updateFilters({ search })} label="Search companies" placeholder="Search name, email, phone or website">
-            {scope !== "mine" && <select aria-label="Company owner" className="select w-auto py-2 text-[11.5px]" value={owner} onChange={(event) => updateFilters({ owner: event.target.value })}>
+            {scope !== "mine" && <select aria-label="Company owner" className="select w-auto py-2 text-[11.5px] max-sm:min-h-11 max-sm:min-w-0 max-sm:max-w-full max-sm:flex-1 max-sm:truncate max-sm:pl-3 max-sm:pr-7" value={owner} onChange={(event) => updateFilters({ owner: event.target.value })}>
               <option value="">All owners</option>
               {[...ownerOptions].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               {accounts.some((account) => !account.ownerId) && <option value="unassigned">Unassigned</option>}
             </select>}
-            <select aria-label="Company type" className="select w-auto py-2 text-[11.5px]" value={type} onChange={(event) => updateFilters({ type: event.target.value })}>
+            <select aria-label="Company type" className="select w-auto py-2 text-[11.5px] max-sm:min-h-11 max-sm:min-w-0 max-sm:max-w-full max-sm:flex-1 max-sm:truncate max-sm:pl-3 max-sm:pr-7" value={type} onChange={(event) => updateFilters({ type: event.target.value })}>
               <option value="all">All types</option>
               {customerTypes.map((id) => (
                 <option key={id} value={id}>{customerTypeLabels[id]} ({typeCounts.get(id) ?? 0})</option>
@@ -212,7 +100,36 @@ function CompanyDirectory() {
           </SearchFilters>
         </div>
         {visible.length ? <>
-          <div className="overflow-x-auto">
+          <ul className="divide-y divide-line sm:hidden" aria-label="Companies">
+            {pagination.items.map((account) => (
+              <li key={account.id} className="space-y-2 p-4 text-sm text-ink-soft [overflow-wrap:anywhere]">
+                <Link href={`/accounts/${encodeURIComponent(account.id)}`} className="flex min-h-11 items-center gap-3 rounded-lg">
+                  <Avatar initials={account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold text-forest">{account.name}</span>
+                    {account.type && <span className="block text-xs text-muted">{customerTypeLabels[account.type]}</span>}
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+                </Link>
+                {account.phone && <a href={`tel:${account.phone}`} className="flex min-h-9 items-center gap-2">
+                  <Phone aria-hidden="true" className="size-4 shrink-0 text-muted" />{account.phone}
+                </a>}
+                {account.email && <a href={`mailto:${account.email}`} className="flex min-h-9 items-center gap-2">
+                  <Mail aria-hidden="true" className="size-4 shrink-0 text-muted" />{account.email}
+                </a>}
+                {account.website && /^https?:\/\//i.test(account.website) && (
+                  <a href={account.website} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center gap-2 text-forest">
+                    <Globe aria-hidden="true" className="size-4 shrink-0" />{account.website.replace(/^https?:\/\//i, "")}
+                  </a>
+                )}
+                <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2">
+                  <div className="min-w-0 text-xs"><span className="block text-muted">Company owner</span>{account.ownerName ?? "Unassigned"}</div>
+                  {isAdmin && <AccountActions account={account} compact onDeleted={() => setReload((value) => value + 1)} />}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="data-table min-w-[48rem]">
               <thead>
                 <tr>

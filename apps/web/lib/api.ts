@@ -291,7 +291,7 @@ export const deleteBusinessAccount = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `accounts/${encodeURIComponent(id)}`);
 export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIComponent(id)}`);
 export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
-export const updateCustomer = (id: string, patch: Partial<AddCustomerInput>) =>
+export const updateCustomer = (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string }) =>
   send<Customer>("PATCH", `customers/${encodeURIComponent(id)}`, patch);
 
 export const updateCustomerCompany = (currentName: string, name: string | null) =>
@@ -323,9 +323,17 @@ export const saveForecastTarget = (period: ForecastPeriod, periodStart: string, 
   send<ForecastTarget>("PUT", "leads/forecast-targets", { period, periodStart, ...target });
 
 export const listLeads = () => listAll<Lead>("leads");
+export const convertLead = (id: string, input: {
+  contact?: { existingId?: string; name: string; email: string; title: string };
+  account?: { existingId?: string; name: string; industry: string; employees?: number; ownerId: string };
+  deal?: { name: string; stage: string; value: number; expectedCloseAt: string };
+}) => send<{ href: string }>("POST", `leads/${encodeURIComponent(id)}/convert`, input);
 export const listDeals = () => listAll<Lead>("deals");
 export const getDeal = (id: string) => get<Lead>(`deals/${encodeURIComponent(id)}`);
+export const editDeal = (id: string, input: AddLeadInput) => send<Lead>("PATCH", `deals/${encodeURIComponent(id)}`, input);
 export const createDeal = (input: AddLeadInput) => send<Lead>("POST", "deals", input);
+export const associateDeal = (id: string, source: "deal" | "lead", kind: "contact" | "company", recordId: string) =>
+  send<Lead>("POST", `deals/${encodeURIComponent(id)}/associations`, { source, kind, recordId });
 export const updateDealValue = (id: string, value: number, probability: number | null) =>
   send<Lead>("PATCH", `deals/${encodeURIComponent(id)}/value`, { value, probability });
 export const moveDeal = (id: string, stage: Lead["stage"]) =>

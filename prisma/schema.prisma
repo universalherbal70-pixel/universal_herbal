@@ -166,10 +166,13 @@ model Lead {
   @@index([ownerId])
   tasks CrmTask[]
 
+  documents CrmDocument[]
+
   @@map("leads")
 }
 
 model Deal {
+  quotes Quote[]
   id              String   @id @default(cuid())
   name            String
   company         String?
@@ -719,6 +722,7 @@ model CrmDocument {
   size        Int
   template    Boolean         @default(false)
   uploadedById String?
+  leadId      String?
   dealId      String?
   companyId   String?
   contactId   String?
@@ -726,11 +730,13 @@ model CrmDocument {
   updatedAt   DateTime        @updatedAt
 
   uploadedBy User?            @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  lead       Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
   deal       Deal?            @relation(fields: [dealId], references: [id], onDelete: SetNull)
   company    BusinessAccount? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   contact    Customer?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
 
   @@index([template, updatedAt])
+  @@index([leadId])
   @@index([dealId])
   @@index([companyId])
   @@index([contactId])
@@ -769,6 +775,9 @@ model CrmTask {
 }
 
 model Quote {
+  dealId String?
+  deal Deal? @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  @@index([dealId])
   id         String   @id
   ownerId    String?
   number     String

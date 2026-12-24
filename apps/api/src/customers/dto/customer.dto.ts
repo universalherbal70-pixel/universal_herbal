@@ -229,6 +229,13 @@ export class CreateCustomerDto {
 export class UpdateCustomerDto {
   @IsOptional()
   @IsString()
+  @Matches(/\S/)
+  @MaxLength(128)
+  linkCompanyId?: string;
+
+
+  @IsOptional()
+  @IsString()
   @MinLength(2)
   name?: string;
 

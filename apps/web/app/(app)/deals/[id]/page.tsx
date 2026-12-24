@@ -1,18 +1,17 @@
-import { Suspense } from "react";
-import { LeadDetails } from "@/components/leads/lead-details";
+﻿import { Suspense } from "react";
+import { DealWorkspace } from "@/components/deals/deal-workspace";
 
-type DealProps = { params: Promise<{ id: string }>; searchParams: Promise<{ source?: string }> };
+type Props = { params: Promise<{ id: string }> };
 
-async function DealFromParams({ params, searchParams }: DealProps) {
+async function DealFromParams({ params }: Props) {
   const { id } = await params;
-  const fromLead = (await searchParams).source === "lead";
-  return <LeadDetails key={`${fromLead}:${id}`} id={id} dealView={!fromLead} />;
+  return <DealWorkspace key={id} id={id} />;
 }
 
-export default function DealPage({ params, searchParams }: DealProps) {
+export default function DealPage({ params }: Props) {
   return (
-    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading deal…</p>}>
-      <DealFromParams params={params} searchParams={searchParams} />
+    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading deal...</p>}>
+      <DealFromParams params={params} />
     </Suspense>
   );
 }

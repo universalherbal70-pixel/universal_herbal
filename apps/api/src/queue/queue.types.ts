@@ -1,4 +1,5 @@
 export const QUEUE_NAMES = {
+  whatsapp: "uh-whatsapp",
   notifications: "uh-notifications",
   imports: "uh-imports",
   exports: "uh-exports",

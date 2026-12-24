@@ -17,9 +17,9 @@ export function SourceInquiries({ title, source, embedded = false }: { title: st
 
   return <div className="space-y-5">
     {embedded
-      ? <div className="flex justify-end"><Link className="btn-secondary" href={`/leads?source=${source}`}>Open in Leads <ArrowRight className="size-4" /></Link></div>
+      ? <div className="flex justify-end"><Link className="btn-secondary" href={`/deals?source=${source}`}>Open in Deals <ArrowRight className="size-4" /></Link></div>
       : <PageHeader eyebrow="Marketing" title={title}
-        actions={<Link className="btn-secondary" href={`/leads?source=${source}`}>Open in Leads <ArrowRight className="size-4" /></Link>} />}
+        actions={<Link className="btn-secondary" href={`/deals?source=${source}`}>Open in Deals <ArrowRight className="size-4" /></Link>} />}
     <section className="card overflow-hidden" aria-label={title}>
       {!hydrated ? <p className="p-4 text-sm text-muted" role="status">Loading leads...</p>
         : error && !leads.length ? <p className="p-4 text-sm text-clay" role="alert">{error}</p>

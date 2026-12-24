@@ -4,6 +4,7 @@ import { Worker, type ConnectionOptions } from "bullmq";
 import { ExportProcessor } from "../data-jobs/export.processor";
 import { ImportProcessor } from "../data-jobs/import.processor";
 import { BulkMailService } from "../mail/bulk-mail.service";
+import { sendGreeting } from "../whatsapp.controller";
 import { NotificationProcessor } from "../notifications/notification.processor";
 import {
   BulkMailJobData,
@@ -39,6 +40,11 @@ export class QueueWorkers implements OnModuleInit, OnModuleDestroy {
     const options = { connection, prefix, concurrency };
 
     this.workers.push(
+      new Worker<{ phoneId: string; to: string }>(
+        QUEUE_NAMES.whatsapp,
+        (job) => sendGreeting(job.data, this.config),
+        options,
+      ),
       new Worker<NotificationJobData>(
         QUEUE_NAMES.notifications,
         (job) => this.notifications.process(job),

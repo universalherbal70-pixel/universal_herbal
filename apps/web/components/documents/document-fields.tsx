@@ -24,7 +24,7 @@ export function RecordFields({ value, onChange, records, filter = false, loading
         <span className={filter ? "sr-only" : undefined}>Linked record type</span>
         <select className={selectClass} value={value.kind} onChange={(event) => onChange({ kind: event.target.value as RecordChoice["kind"], id: "" })}>
           <option value="">{filter ? "All record types" : "No linked record"}</option>
-          {Object.entries(recordKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+          {Object.entries(recordKinds).filter(([key]) => key !== "lead" || value.kind === "lead").map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
         </select>
       </label>
       {value.kind && (

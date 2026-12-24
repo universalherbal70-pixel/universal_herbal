@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpRight, CircleGauge, Target, TrendingUp, X } from "lucide-react";
-import { currency, leadStageLabels } from "@herbal/shared";
+import { dealStages, dealStage, dealStageLabel } from "@/lib/deals";
+import { currency } from "@herbal/shared";
 import type { DealForecast, ForecastPeriod, LeadStage } from "@herbal/types";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { Tabs } from "@/components/ui/tabs";
@@ -151,10 +152,10 @@ function TargetForm({ target, onSave }: { target?: number; onSave: (amount: numb
 function ForecastResults({ forecast, filterKey, salespeople, targetControl, toolbar, periodLabel, feedback }: ResultsProps) {
   const [stage, setStage] = useState<"all" | LeadStage>("all");
   const { rows = [], target, weightedOpen = 0, projected = 0, remaining, undatedWins = 0 } = forecast ?? {};
-  const matching = stage === "all" ? rows : rows.filter(({ deal }) => deal.stage === stage);
+  const matching = stage === "all" ? rows : rows.filter(({ deal }) => dealStage(deal.stage) === stage);
   const pagination = usePagination(matching, JSON.stringify([filterKey, stage]));
   const stageCounts = new Map<LeadStage, number>();
-  for (const { deal } of rows) stageCounts.set(deal.stage, (stageCounts.get(deal.stage) ?? 0) + 1);
+  for (const { deal } of rows) stageCounts.set(dealStage(deal.stage), (stageCounts.get(dealStage(deal.stage)) ?? 0) + 1);
   return (
     <>
       {forecast && <SummaryCards className="lg:grid-cols-4" stats={[
@@ -174,7 +175,7 @@ function ForecastResults({ forecast, filterKey, salespeople, targetControl, tool
           {toolbar}
           <Tabs items={[
             { id: "all", label: "All", count: forecast ? rows.length : undefined },
-            ...Object.entries(leadStageLabels).filter(([id]) => id !== "lost").map(([id, label]) => ({
+            ...dealStages.filter(({ id }) => id !== "lost").map(({ id, label }) => ({
               id, label, count: forecast ? stageCounts.get(id as LeadStage) ?? 0 : undefined,
             })),
           ]} value={stage} onChange={(value) => setStage(value as typeof stage)} layoutId="forecast-stage-tabs" />
@@ -199,7 +200,7 @@ function ForecastResults({ forecast, filterKey, salespeople, targetControl, tool
                       </Link>
                     </td>
                     <td>{deal.ownerName ?? salespeople.get(deal.ownerId) ?? (deal.ownerId ? "Unknown salesperson" : "Unassigned")}</td>
-                    <td>{leadStageLabels[deal.stage]}</td>
+                    <td>{dealStageLabel(deal.stage)}</td>
                     <td>
                       {closeDateFormat.format(new Date(deal.expectedCloseAt))}
                       {closeDay && <span className="block text-xs text-muted">Won {closeDateFormat.format(new Date(closeDay))}</span>}

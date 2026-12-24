@@ -12,13 +12,14 @@ import { cleanDocumentName, identifyFile } from "./document-files";
 import type { DocumentQuery, UpdateDocumentDto, UploadDocumentDto } from "./documents.dto";
 
 const relations = {
+  lead: { select: { id: true, name: true } },
   deal: { select: { id: true, name: true, company: true, details: true } },
   company: { select: { id: true, name: true } },
   contact: { select: { id: true, name: true } },
   uploadedBy: { select: { name: true } },
 } satisfies Prisma.CrmDocumentInclude;
 
-const linkFields = { deal: "dealId", company: "companyId", contact: "contactId" } as const;
+const linkFields = { lead: "leadId", deal: "dealId", company: "companyId", contact: "contactId" } as const;
 type DocumentRow = Prisma.CrmDocumentGetPayload<{ include: typeof relations }>;
 export type DocumentUpload = { originalname: string; buffer: Buffer; size: number };
 
@@ -36,7 +37,7 @@ export class DocumentsService {
     if (admin) return {};
     return { OR: [
       { uploadedById: user.id }, { template: true },
-      { dealId: { not: null } }, { companyId: { not: null } }, { contactId: { not: null } },
+      { leadId: { not: null } }, { dealId: { not: null } }, { companyId: { not: null } }, { contactId: { not: null } },
     ] };
   }
 
@@ -49,7 +50,7 @@ export class DocumentsService {
     return {
       id: row.id, name: row.name, category: row.category as DocumentCategory,
       mimeType: row.mimeType, size: row.size, template: row.template,
-      link: deal ? { kind: "deal", id: deal.id, name: ((deal.details as { deal?: unknown } | null)?.deal ? deal.name : deal.company?.trim() || deal.name) }
+      link: row.lead ? { kind: "lead", ...row.lead } : deal ? { kind: "deal", id: deal.id, name: ((deal.details as { deal?: unknown } | null)?.deal ? deal.name : deal.company?.trim() || deal.name) }
         : company ? { kind: "company", ...company } : contact ? { kind: "contact", ...contact } : null,
       uploadedBy: row.uploadedBy?.name ?? null,
       createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
@@ -69,7 +70,7 @@ export class DocumentsService {
       template: query.template === "true",
       category: query.category,
       ...(query.recordKind ? { [linkFields[query.recordKind]]: query.recordId ?? { not: null } } : {}),
-      ...(text ? { OR: [{ name: text }, { deal: { name: text } }, { deal: { company: text } }, { company: { name: text } }, { contact: { name: text } }] } : {}),
+      ...(text ? { OR: [{ name: text }, { lead: { name: text } }, { deal: { name: text } }, { deal: { company: text } }, { company: { name: text } }, { contact: { name: text } }] } : {}),
     };
     if (query.uploadedOn) {
       const start = new Date(`${query.uploadedOn}T00:00:00+05:30`);
@@ -87,15 +88,16 @@ export class DocumentsService {
 
   private async links(kind?: DocumentRecordKind | "none", id?: string) {
     if (!kind && !id) return {};
-    if (kind === "none" && !id) return { dealId: null, companyId: null, contactId: null };
+    if (kind === "none" && !id) return { leadId: null, dealId: null, companyId: null, contactId: null };
     if (!kind || kind === "none" || !id) throw new BadRequestException("Choose a linked record.");
     const where = { id };
     const select = { id: true };
-    const record = await (kind === "deal" ? this.prisma.deal.findUnique({ where, select })
+    const record = await (kind === "lead" ? this.prisma.lead.findUnique({ where: { id, stage: { not: "converted" } }, select })
+      : kind === "deal" ? this.prisma.deal.findUnique({ where, select })
       : kind === "company" ? this.prisma.businessAccount.findUnique({ where, select })
       : this.prisma.customer.findUnique({ where, select }));
     if (!record) throw new NotFoundException("Linked record not found.");
-    return { dealId: null, companyId: null, contactId: null, [linkFields[kind]]: id };
+    return { leadId: null, dealId: null, companyId: null, contactId: null, [linkFields[kind]]: id };
   }
 
   async upload(file: DocumentUpload | undefined, dto: UploadDocumentDto, user: SessionUser) {

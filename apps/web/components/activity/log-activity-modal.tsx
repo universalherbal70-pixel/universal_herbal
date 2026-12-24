@@ -8,15 +8,17 @@ import { listBusinessAccounts, logSalesActivity } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { callOutcomes } from "@/lib/sales-activity";
 
-export function LogActivityModal({ onClose, onSaved, full = false, company, initialKind }: {
+export function LogActivityModal({ onClose, onSaved, full = false, company, contact, deal, initialKind }: {
   full?: boolean;
   initialKind?: SalesActivityKind;
   company?: BusinessAccount;
+  deal?: { id: string; name: string; kind: "deal" | "lead" };
+  contact?: { id: string; name: string };
   onClose: () => void;
   onSaved: (entry: Awaited<ReturnType<typeof logSalesActivity>>) => void;
 }) {
   const { state } = useCrm();
-  const [record, setRecord] = useState<RecordChoice>(company ? { kind: "company", id: company.id } : { kind: "", id: "" });
+  const [record, setRecord] = useState<RecordChoice>(contact ? { kind: "contact", id: contact.id } : company ? { kind: "company", id: company.id } : { kind: "", id: "" });
   const [companies, setCompanies] = useState<BusinessAccount[] | undefined>(company ? [company] : undefined);
   const [companyError, setCompanyError] = useState("");
   const [companyAttempt, setCompanyAttempt] = useState(0);
@@ -31,6 +33,7 @@ export function LogActivityModal({ onClose, onSaved, full = false, company, init
   }, [record.kind, companies, companyAttempt]);
 
   const records: RecordOptions = {
+    lead: state.leads,
     deal: state.deals
       .map((lead) => ({ id: lead.id, name: lead.details?.deal ? lead.name : lead.company?.trim() || lead.name })),
     company: companies ?? [],
@@ -50,7 +53,7 @@ export function LogActivityModal({ onClose, onSaved, full = false, company, init
         kind: fields.get("kind") as SalesActivityKind,
         title: String(fields.get("title") ?? "").trim(),
         detail: String(fields.get("detail") ?? "").trim(),
-        ...(record.kind && record.id ? { recordKind: record.kind, recordId: record.id } : {}),
+        ...(deal ? { recordKind: deal.kind, recordId: deal.id } : record.kind && record.id ? { recordKind: record.kind, recordId: record.id } : {}),
       });
       onSaved(entry);
     } catch (caught) {
@@ -74,7 +77,9 @@ export function LogActivityModal({ onClose, onSaved, full = false, company, init
         <label className="block"><span className="label">Title</span><input name="title" className="input" required maxLength={140} autoFocus /></label>
         <label className="block"><span className="label">Notes</span><textarea name="detail" className="textarea" maxLength={1000} /></label>
         {company && <p className="text-sm text-muted">Company · {company.name}</p>}
-        {full && !company && <RecordFields value={record} onChange={setRecord} records={records} loadingCompanies={!companies && !companyError} />}
+        {contact && <p className="text-sm text-muted">Contact ? {contact.name}</p>}
+        {deal && <p className="text-sm text-muted">{deal.kind === "lead" ? "Lead" : "Deal"} &middot; {deal.name}</p>}
+        {full && !company && !contact && !deal && <RecordFields value={record} onChange={setRecord} records={records} loadingCompanies={!companies && !companyError} />}
         {full && record.kind === "company" && companyError && <p role="alert" className="text-sm text-clay">{companyError} <button type="button" className="underline" onClick={() => { setCompanyError(""); setCompanyAttempt(companyAttempt + 1); }}>Retry</button></p>}
         {error ? <p className="text-sm text-clay" role="alert">{error}</p> : null}
         <div className="flex justify-end gap-2">

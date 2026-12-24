@@ -80,7 +80,7 @@ export class CreateSampleRequestDto extends SampleRequestDetailsDto {
 
 export class SampleProgressDto {
   @IsOptional()
-  @IsIn(["Awaiting approval", "Dispatched", "Testing in progress", "Trial complete"])
+  @IsIn(["Dispatched", "Testing in progress", "Trial complete"])
   trialStatus?: SampleRequestInput["trialStatus"];
 
   @IsOptional()

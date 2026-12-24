@@ -269,7 +269,6 @@ async function test() {
     const sampleRoute = "samples/" + sample.id;
     const convert = p + "/samples/" + sample.id + "/convert";
     await call(convert, { value: 500 }, "POST", 400);
-    await call(sampleRoute + "/progress", { trialStatus: "Awaiting approval" }, "PATCH");
     await call(sampleRoute + "/approve", {}, "PATCH");
     for (const trialStatus of ["Dispatched", "Testing in progress", "Trial complete"])
       await call(sampleRoute + "/progress", { trialStatus }, "PATCH");

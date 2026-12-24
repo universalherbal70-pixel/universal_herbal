@@ -160,16 +160,17 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     ? pathname === "/settings" && isAdmin ? "administration" : onFinanceRoute ? "finance" : pathname.startsWith("/automation/") ? "automation" : pathname.startsWith("/reports/") ? "reports" : onMarketingRoute ? "marketing" : pathname.startsWith("/support/") ? "crm" : null
     : mobilePanel;
   const sections = [...navigation, ...(account ? [supportNavigation] : [])];
-  const navigationPath = pathname === "/finance/invoices/new" ? orderInvoicesNavItem.href
+  const navigationPath = pathname === "/leads" || pathname.startsWith("/leads/") ? "/deals"
+    : pathname === "/finance/invoices/new" ? orderInvoicesNavItem.href
     : pathname === "/settings" && settingsTab && settingsTab !== "profile"
       ? `/settings?tab=${settingsTab}` : pathname;
 
   const inventoryPath = inventoryDestination(pathname);
-  const openDeals = [...state.deals, ...state.leads].filter((lead) => !["won", "lost"].includes(lead.stage)).length;
+  const openDeals = state.deals.filter((lead) => !["won", "lost"].includes(lead.stage)).length;
   const openOrders = state.orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
   const lowStock = state.products.filter((product) => product.stock <= product.reorderLevel).length;
 
-  const badges = hasHydrated ? { leads: openDeals, orders: openOrders, stock: lowStock } : { leads: 0, orders: 0, stock: 0 };
+  const badges = hasHydrated ? { deals: openDeals, orders: openOrders, stock: lowStock } : { deals: 0, orders: 0, stock: 0 };
 
   const closeDrawer = () => {
     setMobilePanel(undefined);

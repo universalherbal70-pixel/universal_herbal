@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Activity, CalendarDays, ClipboardCheck, Mail, Phone, Plus, StickyNote, X } from "lucide-react";
-import type { BusinessAccount, CrmTask, MailMessage, SalesActivityEntry, SessionUser } from "@herbal/types";
+import type { BusinessAccount, Customer, CrmTask, QuoteRecord, MailMessage, SalesActivityEntry, SessionUser } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -18,6 +18,7 @@ import { useCrm } from "@/lib/crm-store";
 import { activityTimestamp, activityType } from "@/lib/sales-activity";
 import { taskRecordHref } from "@/lib/tasks";
 import { formatOptionalDate, formatOptionalDateTime } from "@/lib/utils";
+import type { pipelineDeal } from "@/lib/deals";
 import { CompanyTimeline } from "./company-timeline";
 import { LogActivityModal } from "./log-activity-modal";
 
@@ -33,6 +34,8 @@ const count = (value: number) => value.toLocaleString("en-IN");
 
 function logRow(entry: SalesActivityEntry) {
   return {
+    recordingUrl: entry.call?.recordingUrl ?? entry.meeting?.recordingUrl,
+    meeting: entry.meeting, call: entry.call,
     id: `log-${entry.id}`, subject: entry.title, detail: entry.detail,
     type: activityType(entry.kind), link: entry.link, ownerId: entry.actorId,
     ownerName: entry.actor, date: activityTimestamp(entry), dateOnly: false,
@@ -71,8 +74,16 @@ function mailRow(message: MailMessage, user: SessionUser) {
   };
 }
 
-interface CompanyScope {
-  account: BusinessAccount;
+export type RecordScope = {
+  salesOrder?: import("@herbal/types").Order;
+  sample?: import("@herbal/types").SampleRequest;
+  quotes?: QuoteRecord[];
+  quoteError?: string;
+  contacts?: Customer[];
+  deals?: ReturnType<typeof pipelineDeal>[];
+  account?: BusinessAccount;
+  contact?: { id: string; name: string };
+  deal?: { id: string; name: string; kind: "deal" | "lead"; createdAt: string; email: string };
   records: Set<string>;
   emails: Set<string>;
   uniqueName?: string;
@@ -80,7 +91,7 @@ interface CompanyScope {
   closeQuickAction: () => void;
 }
 
-export function AllActivities({ company }: { company?: CompanyScope }) {
+export function AllActivities({ company }: { company?: RecordScope }) {
   const { state, user } = useCrm();
   const params = useSearchParams();
   const selectedId = company ? null : params.get("activity");
@@ -91,6 +102,7 @@ export function AllActivities({ company }: { company?: CompanyScope }) {
   const [type, setType] = useState("");
   const [owner, setOwner] = useState("");
   const [logging, setLogging] = useState(false);
+  const [logKind, setLogKind] = useState<SalesActivityEntry["kind"]>();
 
   useEffect(() => {
     function refreshOnReturn() {
@@ -171,19 +183,20 @@ export function AllActivities({ company }: { company?: CompanyScope }) {
   const pagination = usePagination(filtered, JSON.stringify([query, type, owner, selectedId]));
   const closeLog = () => {
     setLogging(false);
+    setLogKind(undefined);
     company?.closeQuickAction();
   };
-  const modal = (logging || company?.quickKind) && <LogActivityModal full company={company?.account} initialKind={company?.quickKind} onClose={closeLog} onSaved={(entry) => {
+  const modal = (logging || company?.quickKind) && <LogActivityModal full company={company?.account} contact={company?.contact} deal={company?.deal} initialKind={company?.quickKind ?? logKind} onClose={closeLog} onSaved={(entry) => {
         setData((current) => current && { ...current, entries: [entry, ...current.entries], now: entry.createdAt });
         closeLog();
       }} />;
 
   if (company) return (
     <>
-      <CompanyTimeline rows={filtered} now={current?.now} companyName={company.account.name}
-        search={search} onSearch={setSearch} type={type} onType={setType}
-        owners={owners} unassigned={rows.some((row) => !row.ownerId)} owner={owner} onOwner={setOwner}
-        error={error} onRetry={() => setAttempt((n) => n + 1)} onLog={() => setLogging(true)} />
+      <CompanyTimeline key={company.account?.id ?? company.contact?.id ?? company.deal?.id}
+        scope={company} rows={rows} now={current?.now} owners={owners}
+        error={error} onRefresh={() => setAttempt(n => n + 1)}
+        onLog={(kind) => { setLogKind(kind); setLogging(true); }} />
       {modal}
     </>
   );

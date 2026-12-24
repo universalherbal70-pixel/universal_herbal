@@ -98,6 +98,8 @@ export interface CompanyDirectoryEntry {
 }
 
 export interface CustomerContactDetails {
+  convertedLeadIds?: string[];
+  linkedCompanyIds?: string[];
   salutation?: string;
   firstName?: string;
   lastName?: string;
@@ -176,6 +178,9 @@ export interface DealDetails {
 }
 
 export interface LeadDetails {
+  convertedLeadId?: string;
+  linkedContactIds?: string[];
+  linkedCompanyIds?: string[];
   deal?: DealDetails;
   requestedItem?: string;
   requestedProductId?: string;
@@ -418,7 +423,7 @@ export interface SalesActivityInput {
   kind: SalesActivityKind;
   title: string;
   detail?: string;
-  recordKind?: DocumentRecordKind;
+  recordKind?: TaskRecordKind;
   recordId?: string;
 }
 
@@ -432,6 +437,8 @@ export interface MeetingDetails {
 }
 
 export interface SaveMeetingInput extends MeetingDetails {
+  recordKind?: TaskRecordKind;
+  recordId?: string;
   title: string;
 }
 
@@ -460,7 +467,7 @@ export interface SalesActivityEntry extends SalesActivityInput {
   createdAt: ISODate;
   meeting?: MeetingDetails;
   call?: CallDetails;
-  link?: DocumentLink;
+  link?: TaskLink;
 }
 
 /* ------------------------------ Charts ---------------------------- */
@@ -680,7 +687,7 @@ export interface ExportJobRecord {
 }
 
 export type DocumentCategory = "proposal" | "contract" | "marketing" | "billing" | "onboarding";
-export type DocumentRecordKind = "deal" | "company" | "contact";
+export type DocumentRecordKind = "lead" | "deal" | "company" | "contact";
 
 export interface DocumentLink {
   kind: DocumentRecordKind;
@@ -704,7 +711,7 @@ export interface CrmDocument {
 
 export type TaskPriority = "low" | "medium" | "high";
 export type TaskStatus = "todo" | "in-progress" | "done";
-export type TaskRecordKind = "lead" | DocumentRecordKind;
+export type TaskRecordKind = DocumentRecordKind;
 
 export interface TaskLink {
   kind: TaskRecordKind;
@@ -751,6 +758,7 @@ export interface QuoteLine {
 }
 
 export interface QuoteDraft {
+  dealId?: string;
   id: string;
   number: string;
   title: string;
@@ -803,6 +811,8 @@ export interface CampaignOverviewData {
 
 export type MailFolder = "inbox" | "sent" | "drafts" | "scheduled";
 export interface MailMessage {
+  quoteId?: string;
+  quoteTotal?: string;
   id: string;
   subject: string;
   body: string;
@@ -818,6 +828,8 @@ export interface MailMessage {
 }
 
 export interface SaveMailInput {
+  quoteId?: string;
+  quoteTotal?: string;
   subject: string;
   body: string;
   address: string;

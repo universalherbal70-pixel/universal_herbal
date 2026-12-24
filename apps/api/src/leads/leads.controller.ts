@@ -6,6 +6,7 @@ import { UsersService } from "../users/users.service";
 import { ForecastTargetQueryDto, SaveForecastTargetDto } from "./dto/forecast-target.dto";
 import { CreateLeadDto, UpdateLeadDto } from "./dto/lead.dto";
 import { LeadsService, type LeadQuery } from "./leads.service";
+import { ConvertLeadDto } from "./dto/convert-lead.dto";
 
 @Controller("leads")
 export class LeadsController {
@@ -36,6 +37,14 @@ export class LeadsController {
     await this.users.requireAdmin(user.id);
     if (dto.ownerId) await this.users.findOne(dto.ownerId);
     return this.leads.saveForecastTarget(dto);
+  }
+
+  @SalesCrmWrite()
+  @Post(":id/convert")
+  async convert(@Param("id") id: string, @Body() dto: ConvertLeadDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    if (dto.account?.ownerId) await this.users.findOne(dto.account.ownerId, true);
+    return this.leads.convert(id, dto, user.id);
   }
 
   @Get(":id")

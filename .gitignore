@@ -64,3 +64,6 @@ yarn-error.log*
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# scratch / local build artifacts
+tmp/

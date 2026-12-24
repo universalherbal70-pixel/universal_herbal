@@ -45,7 +45,7 @@ export interface NavItem {
   label: string;
   href: string;
   icon: NavIcon;
-  badge?: "leads" | "orders" | "stock";
+  badge?: "deals" | "orders" | "stock";
 }
 
 export interface NavSection {
@@ -268,7 +268,7 @@ export const navigation: NavSection[] = [
     items: [
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Accounts", href: "/accounts", icon: "building" },
-      { label: "Deals", href: "/deals", icon: "briefcase", badge: "leads" },
+      { label: "Deals", href: "/deals", icon: "briefcase", badge: "deals" },
       { label: "Sample Order", href: "/samples", icon: "flask-conical" },
       { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
       { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },

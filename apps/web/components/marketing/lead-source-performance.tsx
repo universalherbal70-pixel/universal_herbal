@@ -62,8 +62,8 @@ export function LeadSourcePerformance({ title = "Marketing", embedded = false }:
       <section aria-labelledby="lead-sources" className="card p-5">
         <div className="flex items-center justify-between gap-4">
           <h2 id="lead-sources" className="display text-xl text-ink">Lead source performance</h2>
-          <Link href="/leads" className="text-sm font-semibold text-forest hover:underline">
-            View all leads
+          <Link href="/deals" className="text-sm font-semibold text-forest hover:underline">
+            View Deals
           </Link>
         </div>
         {sources.length > 0 ? (
@@ -86,7 +86,7 @@ export function LeadSourcePerformance({ title = "Marketing", embedded = false }:
                   {sources.map(([source, stats]) => (
                     <tr key={source}>
                       <th scope="row" className="py-3 text-left">
-                        <Link href={{ pathname: "/leads", query: { source } }} className="font-semibold text-forest hover:underline">
+                        <Link href={{ pathname: "/deals", query: { source } }} className="font-semibold text-forest hover:underline">
                           {leadSourceLabels[source]}
                         </Link>
                       </th>

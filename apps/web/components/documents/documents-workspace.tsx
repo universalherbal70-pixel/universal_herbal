@@ -20,7 +20,7 @@ import { DocumentPreview } from "./document-preview";
 const noRecord: RecordChoice = { kind: "", id: "" };
 const tabs = ["All Documents", "Templates"] as const;
 
-export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
+export function DocumentsWorkspace({ scope, onChange }: { scope?: DocumentLink; onChange?: () => void }) {
   const { user, state } = useCrm();
   const [tab, setTab] = useState<(typeof tabs)[number]>("All Documents");
   const [search, setSearch] = useState("");
@@ -77,6 +77,7 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
   }, [needsCompanies, companies, companyAttempt]);
 
   const records: RecordOptions = {
+    lead: state.leads,
     deal: state.deals
       .map(({ id, name, company, details }) => ({ id, name: details?.deal ? name : company?.trim() || name })),
     company: companies ?? [],
@@ -104,7 +105,7 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
           {canUpload && <div className="flex flex-wrap gap-2">{generate}{upload}</div>}
         </div>
       ) : (
-        <PageHeader eyebrow="Sales" title="Documents" description="Manage files linked to deals, companies, and contacts."
+        <PageHeader eyebrow="Sales" title="Documents" description="Manage files linked to leads, deals, companies, and contacts."
           actions={<><Link href="/finance/invoices/saved" className="btn-secondary">Sales Invoices</Link>{canUpload && <>{generate}{upload}</>}</>}
         />
       )}
@@ -210,6 +211,7 @@ export function DocumentsWorkspace({ scope }: { scope?: DocumentLink }) {
         onClose={() => setForm(undefined)} onSaved={() => {
           setNotice(form.action === "generate" ? (template ? "Template generated." : "Document generated.") : form.action === "upload" ? (template ? "Template uploaded." : "Document uploaded.") : form.action === "delete" ? "Document deleted." : "Document updated.");
           setForm(undefined);
+          onChange?.();
           setVersion(version + 1);
           if (form.action === "upload" || form.action === "generate") setPage(1);
         }} />}

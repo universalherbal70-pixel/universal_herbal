@@ -98,7 +98,7 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
       const saved = account
         ? await updateBusinessAccount(account.id, input)
         : await createBusinessAccount(input);
-      toast({ title: account ? "Account updated" : "Account created successfully", description: saved.name, tone: "success" });
+      toast({ title: account ? "Account updated" : "Company created successfully", description: saved.name, tone: "success" });
       router.replace(account ? `/accounts/${account.id}` : "/accounts");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : account ? "Could not update the account." : "Could not create the account.");
@@ -116,7 +116,7 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
         <Link href={account ? `/accounts/${account.id}` : "/accounts"} aria-label={account ? "Back to Account" : "Back to Accounts"} title={account ? "Back to Account" : "Back to Accounts"} className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
-        <PageHeader eyebrow="Sales / Accounts" title={account ? "Edit Account" : "Create Account"} />
+        <PageHeader eyebrow="Sales / Accounts" title={account ? "Edit Account" : "Create Company"} />
       </div>
       <section aria-labelledby="account-information" className="card p-5 sm:p-6">
         <h2 id="account-information" className="mb-5 flex items-center gap-2 text-lg font-bold text-ink"><Building2 aria-hidden="true" className="size-5 text-emerald" /> Account information</h2>
@@ -168,14 +168,14 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
           }}><Copy aria-hidden="true" className="size-4" /> Copy to shipping</button>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-          <AddressFields variant="billing" label="Billing address" clearable defaultValues={account?.billingAddress} />
-          <AddressFields variant="shipping" label="Shipping address" clearable defaultValues={account?.shippingAddress} />
+          <AddressFields variant="billing" label="Billing address" clearable showCoordinates={editing} defaultValues={account?.billingAddress} />
+          <AddressFields variant="shipping" label="Shipping address" clearable showCoordinates={editing} defaultValues={account?.shippingAddress} />
         </div>
       </section>
       {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">{error}</p> : null}
       <div className="flex justify-end">
         <button type="submit" className="btn-primary" disabled={saving || !user}>
-          {saving ? (editing ? "Updating…" : "Creating…") : editing ? "Save changes" : "Create Account"}
+          {saving ? (editing ? "Updating…" : "Creating…") : editing ? "Save changes" : "Create Company"}
         </button>
       </div>
     </form>

@@ -11,8 +11,9 @@ function localDateTime(date: Date) {
   return `${localDay(date)}T${time}`;
 }
 
-export function MeetingForm({ entry, onSaved, onClose }: {
+export function MeetingForm({ record, entry, onSaved, onClose }: {
   entry?: SalesActivityEntry;
+  record?: { kind: "lead" | "deal"; id: string };
   onSaved: (entry: SalesActivityEntry) => void;
   onClose: () => void;
 }) {
@@ -36,6 +37,7 @@ export function MeetingForm({ entry, onSaved, onClose }: {
     setError("");
     try {
       onSaved(await saveMeeting({
+        recordKind: record?.kind, recordId: record?.id,
         title: field("title"),
         startsAt: start.toISOString(),
         durationMinutes: Number(field("duration")),

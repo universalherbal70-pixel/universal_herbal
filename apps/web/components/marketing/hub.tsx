@@ -454,8 +454,8 @@ function Leads({ data, rows }: { data: Catalogue; rows: Row[] }) {
           search={q}
           onSearch={search}
         >
-          <Link className="btn-secondary" href="/leads">
-            CRM leads
+          <Link className="btn-secondary" href="/deals">
+            Deals pipeline
           </Link>
         </SearchFilters>
       </div>

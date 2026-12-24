@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { currency, leadStageLabels } from "@herbal/shared";
-import { leadStages, type DealForecast } from "@herbal/types";
+import { currency } from "@herbal/shared";
+import { dealStage, dealStages, dealStageLabel } from "@/lib/deals";
+import { type DealForecast } from "@herbal/types";
 import { Modal } from "@/components/ui/modal";
 import { getDealForecast } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
@@ -14,7 +15,7 @@ const percent = new Intl.NumberFormat("en-IN", { style: "percent", maximumFracti
 
 export function ConversionFunnel() {
   const [reportOpen, setReportOpen] = useState(false);
-  const { state: { leads, deals, metrics }, user, hydrated, error } = useCrm();
+  const { state: { deals, metrics }, user, hydrated, error } = useCrm();
   const { start, label: month } = forecastPeriod("month", new Date());
   const periodStart = start.slice(0, 7);
   const [forecast, setForecast] = useState<{ periodStart: string; userId: string; data?: DealForecast }>();
@@ -30,17 +31,18 @@ export function ConversionFunnel() {
     return () => { active = false; };
   }, [deals, metrics.monthlyTargets, periodStart, user?.id]);
 
-  const records = [...leads, ...deals];
+  const records = deals;
   const stageCounts = new Map<string, number>();
-  for (const { stage } of records) stageCounts.set(stage, (stageCounts.get(stage) ?? 0) + 1);
-  let count = 0;
-  const stages = [...leadStages].reverse().map(({ id, label }) => {
-    const currentCount = stageCounts.get(id) ?? 0;
-    count += currentCount;
-    return { label, count, currentCount };
-  }).reverse();
+  for (const record of records) {
+    const stage = dealStage(record.stage);
+    stageCounts.set(stage, (stageCounts.get(stage) ?? 0) + 1);
+  }
+  const stages = dealStages.filter(stage => stage.id !== "lost").map(({ id, label }, index, steps) => ({
+    label, currentCount: stageCounts.get(id) ?? 0,
+    count: steps.slice(index).reduce((sum, step) => sum + (stageCounts.get(step.id) ?? 0), 0),
+  }));
   const total = records.length;
-  const funnel = [{ label: "All leads and deals", count: total, currentCount: undefined }, ...stages.slice(1)]
+  const funnel = [{ label: "All deals", count: total, currentCount: undefined }, ...stages.slice(1)]
     .map((stage, index, steps) => {
       const prior = steps[index - 1]?.count;
       return { ...stage, prior, width: total ? (stage.count / total) * 100 : 0 };
@@ -53,14 +55,14 @@ export function ConversionFunnel() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 px-5 py-4">
         <div>
           <h3 id="conversion-funnel" className="section-title">Conversion Funnel</h3>
-          <p className="mt-1 text-xs text-muted">Current CRM stages across leads and deals</p>
+          <p className="mt-1 text-xs text-muted">Current deal stages</p>
         </div>
         <button type="button" onClick={() => setReportOpen(true)} disabled={!hydrated || Boolean(error)} className="btn-secondary text-xs">Detailed report</button>
       </header>
 
       {!hydrated || error || total === 0 ? (
         <p role="status" className="px-5 py-8 text-sm text-muted">
-          {!hydrated ? "Loading conversion funnel…" : error ? "Could not load pipeline records." : "No leads or deals yet."}
+          {!hydrated ? "Loading conversion funnel…" : error ? "Could not load pipeline records." : "No deals yet."}
         </p>
       ) : <div aria-hidden="true" className="flex w-full flex-1 flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
         {funnel.filter((stage) => stage.count > 0).map((stage, index, visible) => {
@@ -128,8 +130,8 @@ export function ConversionFunnel() {
                   <td>{stage.prior ? percent.format(stage.count / stage.prior) : "–"}</td>
                 </tr>
               ))}
-              <tr><td>{leadStageLabels.new}</td><td>{stageCounts.get("new") ?? 0}</td><td colSpan={2}>–</td></tr>
-              <tr><td>{leadStageLabels.lost}</td><td>{stageCounts.get("lost") ?? 0}</td><td colSpan={2}>–</td></tr>
+              <tr><td>{dealStageLabel("new")}</td><td>{stageCounts.get("new") ?? 0}</td><td colSpan={2}>–</td></tr>
+              <tr><td>{dealStageLabel("lost")}</td><td>{stageCounts.get("lost") ?? 0}</td><td colSpan={2}>–</td></tr>
             </tbody>
           </table>
         </div>

@@ -4,8 +4,8 @@ import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, UserRound } from "lucide-react";
-import { leadStageLabels } from "@herbal/shared";
-import type { LeadDetails, LeadStage } from "@herbal/types";
+import { leadStatuses, leadStatus } from "@/lib/lead-status";
+import type { Lead, LeadDetails } from "@herbal/types";
 import { leadSchema } from "@herbal/validations";
 import { AddressFields, Field, readAddress } from "@/components/ui/address-fields";
 import { PageHeader } from "@/components/ui/page-header";
@@ -26,12 +26,13 @@ function formErrors(form: HTMLFormElement) {
   return errors;
 }
 
-export function CreateLeadForm() {
-  const { user, state, addLead } = useCrm();
+export function CreateLeadForm({ initial, onSaved }: { initial?: Lead; onSaved?: (lead: Lead) => void }) {
+  const { user, state, addLead, updateLead } = useCrm();
   const { toast } = useToast();
   const router = useRouter();
   const stage = useSearchParams().get("stage") ?? "new";
-  const selectedStage = Object.hasOwn(leadStageLabels, stage) ? stage as LeadStage : "new";
+  const back = initial ? `/leads/${encodeURIComponent(initial.id)}` : "/deals";
+  const selectedStage = initial ? leadStatus(initial.stage) : leadStatuses.find(item => item.id === stage)?.id ?? "new";
   const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -63,12 +64,13 @@ export function CreateLeadForm() {
       company,
       email: read("email"),
       phone: read("phone"),
-      stage: read("stage"),
+      stage: initial && read("stage") === selectedStage ? initial.stage : read("stage"),
       source: read("source"),
       value: Number(read("value")),
-      probability: optionalNumber("probability") ?? 20,
+      probability: optionalNumber("probability") ?? (initial ? null : 20),
       city: address.city,
-      notes: optional("notes"),
+      notes: initial ? read("notes") : optional("notes"),
+      tags: initial ? read("tags").split(",").map((tag) => tag.trim()).filter(Boolean) : [],
     });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -93,27 +95,39 @@ export function CreateLeadForm() {
       });
       return;
     }
+    const detail = initial ? read : optional;
     const details: LeadDetails = {
-      salutation: optional("salutation"),
-      title: optional("title"),
-      mobile: optional("mobile"),
-      website,
-      industry: optional("industry"),
-      address: Object.values(address).some((value) => value !== undefined && value !== "") ? address : undefined,
+      salutation: detail("salutation"),
+      title: detail("title"),
+      mobile: detail("mobile"),
+      website: detail("website"),
+      industry: detail("industry"),
+      address: initial || Object.values(address).some((value) => value !== undefined && value !== "") ? address : undefined,
     };
     submitting.current = true;
     setSaving(true);
     setError("");
     try {
+      if (initial) {
+        const updated = await updateLead(initial.id, {
+          ...parsed.data, details, ownerId: read("ownerId"),
+          ...(read("closeDate") !== initial.expectedCloseAt.slice(0, 10)
+            ? { expectedCloseAt: new Date(read("closeDate")).toISOString() } : {}),
+        });
+        toast({ title: "Lead updated", description: updated.name, tone: "success" });
+        onSaved?.(updated);
+        router.replace(back);
+        return;
+      }
       const lead = await addLead({
         ...parsed.data,
         ownerId: optional("ownerId"),
         details,
       });
       toast({ title: "Lead created successfully", description: lead.name, tone: "success" });
-      router.replace("/leads");
+      router.replace("/deals");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the lead.");
+      setError(caught instanceof Error ? caught.message : "Could not save the lead.");
       submitting.current = false;
       setSaving(false);
     }
@@ -136,10 +150,10 @@ export function CreateLeadForm() {
       }}
     >
       <div className="flex items-start gap-3">
-        <Link href="/leads" aria-label="Back to Leads" className="icon-btn mt-0.5 shrink-0">
+        <Link href={back} aria-label={initial ? "Back to lead" : "Back to Deals"} className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
-        <PageHeader eyebrow="Sales / Leads" title="Create Lead" />
+        <PageHeader eyebrow="Sales / Deals" title={initial ? "Edit Lead" : "Create Lead"} />
       </div>
       {Object.keys(errors).length ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">Check the highlighted fields before saving.</p> : null}
       <section aria-labelledby="lead-information" className="card p-5 sm:p-6">
@@ -147,42 +161,52 @@ export function CreateLeadForm() {
         <p className="mb-5 text-sm text-muted">Fields marked * are required.</p>
         <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
           <Field label="Lead owner" error={errors.ownerId}>
-            <select name="ownerId" className="select">
-              <option value="">{user?.name ?? "Current user"}</option>
+            <select name="ownerId" defaultValue={initial?.ownerId} className="select">
+              <option value="">{initial ? "Unassigned" : user?.name ?? "Current user"}</option>
+              {initial && user && <option value={user.id}>{user.name}</option>}
+              {initial?.ownerId && initial.ownerId !== user?.id && !state.insights.team.some(({ id }) => id === initial.ownerId) &&
+                <option value={initial.ownerId}>{initial.ownerName ?? "Current owner"}</option>}
               {user?.role === "admin" ? state.insights.team.filter(({ id }) => id !== user.id).map(({ id, name }) => (
                 <option key={id} value={id}>{name}</option>
               )) : null}
             </select>
           </Field>
-          <Field label="Company *" error={errors.company}><input name="company" className="input" autoComplete="organization" required /></Field>
-          <Field label="Salutation" error={errors.salutation}><select name="salutation" className="select"><option value="">None</option>{["Mr.", "Ms.", "Mrs.", "Dr.", "Prof."].map((label) => <option key={label}>{label}</option>)}</select></Field>
-          <Field label="Full name *" error={errors.fullName}><input name="fullName" className="input" maxLength={200} autoComplete="name" required /></Field>
-          <Field label="Title" error={errors.title}><input name="title" className="input" maxLength={120} /></Field>
-          <Field label="Email" error={errors.email}><input name="email" className="input" type="email" autoComplete="email" /></Field>
-          <Field label="Phone" error={errors.phone}><input name="phone" className="input" type="tel" minLength={8} maxLength={40} /></Field>
-          <Field label="Mobile" error={errors.mobile}><input name="mobile" className="input" type="tel" maxLength={40} /></Field>
-          <Field label="Website" error={errors.website}><input name="website" className="input" type="url" placeholder="https://example.com" /></Field>
-          <Field label="Lead source" error={errors.source}><select name="source" className="select" defaultValue="unknown">
+          <Field label="Company *" error={errors.company}><input name="company" defaultValue={initial?.company} className="input" autoComplete="organization" required /></Field>
+          <Field label="Salutation" error={errors.salutation}><select name="salutation" defaultValue={initial?.details?.salutation} className="select"><option value="">None</option>{["Mr.", "Ms.", "Mrs.", "Dr.", "Prof."].map((label) => <option key={label}>{label}</option>)}</select></Field>
+          <Field label="Full name *" error={errors.fullName}><input name="fullName" defaultValue={initial?.name} className="input" maxLength={200} autoComplete="name" required /></Field>
+          <Field label="Title" error={errors.title}><input name="title" defaultValue={initial?.details?.title} className="input" maxLength={120} /></Field>
+          <Field label="Email" error={errors.email}><input name="email" defaultValue={initial?.email} className="input" type="email" autoComplete="email" /></Field>
+          <Field label="Phone" error={errors.phone}><input name="phone" defaultValue={initial?.phone} className="input" type="tel" minLength={8} maxLength={40} /></Field>
+          <Field label="Mobile" error={errors.mobile}><input name="mobile" defaultValue={initial?.details?.mobile} className="input" type="tel" maxLength={40} /></Field>
+          <Field label="Website" error={errors.website}><input name="website" defaultValue={initial?.details?.website} className="input" type="url" placeholder="https://example.com" /></Field>
+          <Field label="Lead source" error={errors.source}><select name="source" className="select" defaultValue={initial?.source ?? "unknown"}>
             {Object.entries(leadSourceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></Field>
           <Field label="Lead status" error={errors.stage}><select name="stage" className="select" defaultValue={selectedStage}>
-            {Object.entries(leadStageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {leadStatuses.map(({ id: value, label }) => <option key={value} value={value}>{label}</option>)}
           </select></Field>
-          <Field label="Industry" error={errors.industry}><select name="industry" className="select"><option value="">None</option>{industries.map((label) => <option key={label}>{label}</option>)}</select></Field>
+          <Field label="Industry" error={errors.industry}><select name="industry" defaultValue={initial?.details?.industry} className="select"><option value="">None</option>{initial?.details?.industry && !industries.includes(initial.details.industry) && <option>{initial.details.industry}</option>}{industries.map((label) => <option key={label}>{label}</option>)}</select></Field>
+          {initial && <>
+            <Field label="Estimated value" error={errors.value}><input className="input" type="number" name="value" min={0} defaultValue={initial.value} required /></Field>
+            <Field label="Win probability (%)" error={errors.probability}><input className="input" type="number" name="probability" min={0} max={100} defaultValue={initial.probability ?? ""} /></Field>
+            <Field label="Expected close date" error={errors.closeDate}><input className="input" type="date" name="closeDate" required defaultValue={initial.expectedCloseAt.slice(0, 10)} /></Field>
+            <Field label="Tags (comma separated)"><input className="input" name="tags" defaultValue={initial.tags.join(", ")} /></Field>
+          </>}
         </div>
       </section>
       <section aria-labelledby="lead-address" className="card p-5 sm:p-6">
         <h2 id="lead-address" className="mb-4 text-lg font-bold text-ink">Address information</h2>
-        <div className="max-w-xl"><AddressFields variant="address" label="Address" clearable showCoordinates={false} errors={errors} /></div>
+        <div className="max-w-xl"><AddressFields variant="address" label="Address" clearable defaultValues={initial && { ...initial.details?.address, city: initial.details?.address?.city || initial.city }} showCoordinates={false} errors={errors} /></div>
       </section>
       <section aria-labelledby="lead-notes" className="card p-5 sm:p-6">
         <h2 id="lead-notes" className="mb-4 text-lg font-bold text-ink">Notes</h2>
-        <Field label="Notes" error={errors.notes}><textarea name="notes" className="textarea" maxLength={600} /></Field>
+        <Field label="Notes" error={errors.notes}><textarea name="notes" defaultValue={initial?.notes} className="textarea" maxLength={600} /></Field>
       </section>
       {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">{error}</p> : null}
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {initial && <Link href={back} className="btn-secondary">Cancel</Link>}
         <button type="submit" className="btn-primary" disabled={saving || !user}>
-          {saving ? "Creating…" : "Create Lead"}
+          {saving ? "Saving..." : initial ? "Save changes" : "Create Lead"}
         </button>
       </div>
     </form>

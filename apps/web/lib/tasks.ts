@@ -3,8 +3,8 @@ import { documentRecordHref, recordKinds } from "./documents";
 
 export const taskPriorities: Record<TaskPriority, string> = { low: "Low", medium: "Medium", high: "High" };
 export const taskStatuses: Record<TaskStatus, string> = { todo: "To Do", "in-progress": "In Progress", done: "Done" };
-export const taskRecordKinds: Record<TaskRecordKind, string> = { lead: "Lead", ...recordKinds };
-export const taskRecordHref = (kind: TaskRecordKind, id: string) => kind === "lead" ? `/leads/${encodeURIComponent(id)}` : documentRecordHref(kind, id);
+export const taskRecordKinds: Record<TaskRecordKind, string> = recordKinds;
+export const taskRecordHref = documentRecordHref;
 
 export type TaskView = "all" | "today" | "mine" | "upcoming" | "overdue" | "completed";
 

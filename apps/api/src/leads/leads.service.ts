@@ -1,3 +1,5 @@
+import { convertLead } from "./convert-lead";
+import type { ConvertLeadDto } from "./dto/convert-lead.dto";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Lead, LeadDetails, LeadStockStatus } from "@herbal/types";
 import type { Prisma } from "@prisma/client";
@@ -104,11 +106,15 @@ export class LeadsService {
     };
   }
 
+  convert(id: string, dto: ConvertLeadDto, actorId: string) {
+    return this.prisma.$transaction(tx => convertLead(tx, id, dto, actorId), { isolationLevel: "Serializable" });
+  }
+
   async findAll(query: LeadQuery, dealsOnly = false) {
     const { page, pageSize, skip, take } = pageParams(query);
     const sort = query.sort && SORTS.has(query.sort) ? query.sort : "createdAt";
     const direction = query.direction === "asc" ? "asc" : "desc";
-    const where = this.where(query);
+    const where = { ...this.where(query), ...(!dealsOnly && { NOT: { stage: "converted" } }) };
 
     const args = {
       where,
@@ -175,7 +181,7 @@ export class LeadsService {
     const records = dealsOnly ? this.prisma.deal : this.prisma.lead;
     const args = { where: { id }, include: { owner: { select: { name: true } } } } satisfies Prisma.LeadFindUniqueArgs;
     const row = await (dealsOnly ? this.prisma.deal.findUnique(args) : this.prisma.lead.findUnique(args));
-    if (!row) throw new NotFoundException(dealsOnly ? "Deal not found" : "Lead not found");
+    if (!row || (!dealsOnly && row.stage === "converted")) throw new NotFoundException(dealsOnly ? "Deal not found" : "Lead not found");
     return mapLead(row);
   }
 
@@ -247,14 +253,18 @@ export class LeadsService {
     return mapLead(row);
   }
 
-  async update(id: string, dto: UpdateLeadDto, dealsOnly = false): Promise<Lead> {
+  async update(id: string, dto: UpdateLeadDto, dealsOnly = false, actor?: { id: string; name: string }): Promise<Lead> {
     const current = await this.findOne(id, dealsOnly);
-    const records = dealsOnly ? this.prisma.deal : this.prisma.lead;
+    const { details, ...changes } = dto;
+    const detailPatch = details
+      ? Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined))
+      : undefined;
     const args = {
       where: { id },
       include: { owner: { select: { name: true } } },
       data: {
-        ...dto,
+        ...changes,
+        ...(detailPatch ? { details: { ...current.details, ...detailPatch } as Prisma.InputJsonObject } : {}),
         ...(dealsOnly && dto.stage && dto.stage !== current.stage ? { actualCloseAt: dto.stage === "won" ? new Date() : null } : {}),
         ...(dto.ownerId === "" ? { ownerId: null } : {}),
         ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
@@ -262,8 +272,43 @@ export class LeadsService {
         ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
       },
     } satisfies Prisma.LeadUpdateArgs;
-    const row = await (dealsOnly ? this.prisma.deal.update(args) : this.prisma.lead.update(args));
+    if (dealsOnly && actor && dto.stage && dto.stage !== current.stage) {
+      const labels = { new: "Lead In", qualified: "Qualified", contacted: "Discovery", proposal: "Proposal",
+        negotiation: "Negotiation", won: "Won", lost: "Lost" };
+      const stage = dto.stage;
+      return this.prisma.$transaction(async tx => {
+        const updated = await tx.deal.update({ ...args, where: { id, stage: current.stage } });
+        await tx.activity.create({ data: {
+          kind: "sales-activity:note", title: "Stage moved to " + labels[stage],
+          detail: labels[current.stage] + " to " + labels[stage],
+          href: "/deals/" + id, actorId: actor.id, actor: actor.name,
+        } });
+        return mapLead(updated);
+      });
+    }
+    const row = await (dealsOnly ? this.prisma.deal.update(args) : this.prisma.lead.update({ ...args, where: { id, stage: { not: "converted" } } }));
     return mapLead(row);
+  }
+
+  async associate(id: string, source: "lead" | "deal", kind: "contact" | "company", recordId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const target = kind === "contact"
+        ? await tx.customer.findUnique({ where: { id: recordId, status: { not: "archived" } }, select: { id: true } })
+        : await tx.businessAccount.findUnique({ where: { id: recordId }, select: { id: true } });
+      if (!target) throw new NotFoundException("Associated record not found.");
+      const query = { where: { id }, select: { details: true } };
+      const row = source === "deal" ? await tx.deal.findUnique(query) : await tx.lead.findUnique({ ...query, where: { id, stage: { not: "converted" } } });
+      if (!row) throw new NotFoundException("Deal not found.");
+      const details = (row.details ?? {}) as Prisma.JsonObject;
+      const key = kind === "contact" ? "linkedContactIds" : "linkedCompanyIds";
+      const previous = details[key];
+      const ids = [...new Set([...(Array.isArray(previous) ? previous : []), recordId])];
+      const args = {
+        where: { id }, include: { owner: { select: { name: true } } },
+        data: { details: { ...details, [key]: ids } },
+      };
+      return mapLead(source === "deal" ? await tx.deal.update(args) : await tx.lead.update(args));
+    }, { isolationLevel: "Serializable" });
   }
 
   async addDealNote(id: string, note: string) {
@@ -278,7 +323,7 @@ export class LeadsService {
   }
 
   async remove(id: string) {
-    const result = await this.prisma.lead.deleteMany({ where: { id } });
+    const result = await this.prisma.lead.deleteMany({ where: { id, stage: { not: "converted" } } });
     if (!result.count) throw new NotFoundException("Lead not found");
     return { id, deleted: true };
   }

@@ -1,6 +1,6 @@
 import { Type } from "class-transformer";
 import { IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUrl, Length, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
-import type { CallDirection, CallOutcome, DocumentRecordKind, SalesActivityKind, SaveCallInput, SaveMeetingInput } from "@herbal/types";
+import type { CallDirection, CallOutcome, TaskRecordKind, SalesActivityKind, SaveCallInput, SaveMeetingInput } from "@herbal/types";
 
 export const salesActivityKinds = [
   "call-connected", "call-no-answer", "call-other", "email", "meeting", "task", "note",
@@ -21,8 +21,8 @@ export class LogSalesActivityDto {
   detail?: string;
 
   @ValidateIf((dto: LogSalesActivityDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
-  @IsIn(["deal", "company", "contact"])
-  recordKind?: DocumentRecordKind;
+  @IsIn(["deal", "company", "contact", "lead"])
+  recordKind?: TaskRecordKind;
 
   @ValidateIf((dto: LogSalesActivityDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
   @IsString()
@@ -82,6 +82,15 @@ export class UpdateWorkspaceSettingsDto {
 }
 
 export class SaveMeetingDto implements SaveMeetingInput {
+  @ValidateIf((dto: SaveMeetingDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
+  @IsIn(["deal", "company", "contact", "lead"])
+  recordKind?: TaskRecordKind;
+
+  @ValidateIf((dto: SaveMeetingDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
+  @IsString()
+  @Length(1, 100)
+  recordId?: string;
+
   @IsString()
   @Matches(/\S/)
   @MaxLength(140)

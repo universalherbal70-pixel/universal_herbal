@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import { LeadDetails } from "@/components/leads/lead-details";
+import { redirect } from "next/navigation";
 
-type LeadParams = Promise<{ id: string }>;
-
-async function LeadFromParams({ params }: { params: LeadParams }) {
-  const { id } = await params;
-  return <LeadDetails key={id} id={id} />;
-}
-
-export default function LeadPage({ params }: { params: LeadParams }) {
-  return (
-    <Suspense fallback={<p role="status" className="text-sm text-muted">Loading lead…</p>}>
-      <LeadFromParams params={params} />
-    </Suspense>
-  );
+export default function LegacyLeadPage() {
+  redirect("/deals");
 }

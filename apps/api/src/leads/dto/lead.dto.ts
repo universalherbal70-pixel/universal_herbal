@@ -146,6 +146,7 @@ class LeadDetailsDto {
   industry?: string;
 
   @IsOptional()
+  @ValidateIf((_lead, website) => website !== "")
   @IsUrl({ protocols: ["http", "https"], require_protocol: true, require_tld: false })
   website?: string;
 
@@ -236,6 +237,12 @@ export class CreateLeadDto {
 }
 
 export class UpdateLeadDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => LeadDetailsDto)
+  details?: LeadDetailsDto;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

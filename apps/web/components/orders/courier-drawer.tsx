@@ -48,7 +48,7 @@ export function CourierDrawer({ order, onClose, onAssigned }: { order: Order; on
     setError("");
     try {
       await editOrder(order.id, { courierPartner, status: "shipped" });
-      toast({ title: "Order dispatched", description: `${order.number} · ${courierPartner}` });
+      toast({ title: "Order shipped", description: `${order.number} · ${courierPartner}` });
       onClose();
       const href = salesOrdersHref("shipped");
       if (onAssigned) {
@@ -102,7 +102,7 @@ export function CourierDrawer({ order, onClose, onAssigned }: { order: Order; on
               defaultValue={order.courierPartner && !couriers.includes(order.courierPartner) ? order.courierPartner : ""} />
           </label>}
         </fieldset>
-        <p className="text-sm text-muted">Saving the courier moves this order to Dispatched.</p>
+        <p className="text-sm text-muted">Saving the courier moves this order to Shipped.</p>
         {error && <p role="alert" className="text-sm text-clay">{error}</p>}
       </div>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-line p-5">

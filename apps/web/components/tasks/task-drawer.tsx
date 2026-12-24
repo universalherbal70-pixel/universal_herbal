@@ -11,8 +11,9 @@ function localTime(date: Date) {
   return [date.getHours(), date.getMinutes()].map((value) => String(value).padStart(2, "0")).join(":");
 }
 
-export function TaskDrawer({ task, user, onClose, onSaved }: {
+export function TaskDrawer({ task, dealId, user, onClose, onSaved }: {
   task?: CrmTask;
+  dealId?: string;
   user: SessionUser;
   onClose: () => void;
   onSaved: (task: CrmTask) => void;
@@ -22,8 +23,8 @@ export function TaskDrawer({ task, user, onClose, onSaved }: {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [kind, setKind] = useState<TaskRecordKind | "">(task?.link?.kind ?? "");
-  const [recordId, setRecordId] = useState(task?.link?.id ?? "");
+  const [kind, setKind] = useState<TaskRecordKind | "">(task?.link?.kind ?? (dealId ? "deal" : ""));
+  const [recordId, setRecordId] = useState(task?.link?.id ?? dealId ?? "");
   const [companies, setCompanies] = useState<BusinessAccount[]>();
   const [companyError, setCompanyError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -143,7 +144,7 @@ export function TaskDrawer({ task, user, onClose, onSaved }: {
               <label className="grid gap-1 text-sm font-medium">Linked record type
                 <select className="select" value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setRecordId(""); }}>
                   <option value="">No linked record</option>
-                  {Object.entries(taskRecordKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  {Object.entries(taskRecordKinds).filter(([key]) => key !== "lead" || task?.link?.kind === "lead").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               {kind && <label className="grid gap-1 text-sm font-medium">{taskRecordKinds[kind]}

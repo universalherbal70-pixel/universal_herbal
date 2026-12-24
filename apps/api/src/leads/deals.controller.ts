@@ -9,6 +9,19 @@ import { CreateLeadDto } from "./dto/lead.dto";
 import { ForecastService } from "./forecast.service";
 import { dealStageIds, LeadsService, type LeadQuery } from "./leads.service";
 
+class DealAssociationDto {
+  @IsIn(["lead", "deal"])
+  source!: "lead" | "deal";
+
+  @IsIn(["contact", "company"])
+  kind!: "contact" | "company";
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(128)
+  recordId!: string;
+}
+
 class MoveDealDto {
   @IsIn(dealStageIds)
   stage!: CreateLeadDto["stage"];
@@ -70,9 +83,30 @@ export class DealsController {
   }
 
   @SalesCrmWrite()
+  @Patch(":id")
+  async edit(@Param("id") id: string, @Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
+    if (dto.ownerId) {
+      await this.users.requireAdmin(user.id);
+      await this.users.findOne(dto.ownerId, true);
+    }
+    const { name, company, source, stage, value, probability, expectedCloseAt, notes, ownerId, details } = dto;
+    return this.leads.update(id, {
+      name, company, source, stage, value, probability, expectedCloseAt, notes,
+      ownerId: ownerId || undefined, details: details?.deal ? { deal: details.deal } : undefined,
+    }, true, user);
+  }
+
+  @SalesCrmWrite()
   @Patch(":id/stage")
-  async move(@Param("id") id: string, @Body() dto: MoveDealDto) {
-    return this.leads.update(id, { stage: dto.stage }, true);
+  async move(@Param("id") id: string, @Body() dto: MoveDealDto, @CurrentUser() user: SessionUser) {
+    return this.leads.update(id, { stage: dto.stage }, true, user);
+  }
+
+  @SalesCrmWrite()
+  @Post(":id/associations")
+  async associate(@Param("id") id: string, @Body() dto: DealAssociationDto, @CurrentUser() user: SessionUser) {
+    if (dto.source === "lead") await this.users.requireAdmin(user.id);
+    return this.leads.associate(id, dto.source, dto.kind, dto.recordId);
   }
 
   @Patch(":id/value")

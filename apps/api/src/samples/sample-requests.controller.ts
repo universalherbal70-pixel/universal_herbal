@@ -83,14 +83,13 @@ export class SampleRequestsController {
   async approve(@Param("id") id: string, @CurrentUser() user: SessionUser) {
     if (!sampleRoles.includes(user.role)) throw new ForbiddenException("Only sales staff and admins can approve sample requests.");
     const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
-      where: { id, trialStatus: "Awaiting approval", dispatchedOn: null },
+      where: { id, trialStatus: { in: ["Requested", "Awaiting approval"] }, dispatchedOn: null },
       data: { trialStatus: "Awaiting dispatch" },
     });
     if (updated) return updated;
     const existing = await this.prisma.sampleRequest.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Sample request not found.");
     if (existing.trialStatus === "Awaiting dispatch" && !existing.dispatchedOn) return existing;
-    if (existing.trialStatus === "Requested") throw new ConflictException("Send the request for approval first.");
     throw new ConflictException("This sample request has already moved past approval.");
   }
 
@@ -106,7 +105,7 @@ export class SampleRequestsController {
       if (input.trialStatus === current.trialStatus) return current;
       const step = sampleTrialStatuses.findIndex((status) => status === current.trialStatus);
       if (step < 0 || input.trialStatus === "Awaiting dispatch" || sampleTrialStatuses[step + 1] !== input.trialStatus ||
-          (input.trialStatus === "Awaiting approval" && Boolean(current.dispatchedOn))) {
+          input.trialStatus === "Awaiting approval") {
         throw new ConflictException("This request has moved. Refresh to see its next action.");
       }
       data.trialStatus = input.trialStatus;

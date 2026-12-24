@@ -176,7 +176,7 @@ export class MarketingController {
       }),
       db.businessAccount.findMany({ select: { id: true, name: true, industry: true } }),
       db.crmDocument.findMany({ select: { id: true, name: true, category: true } }),
-      db.lead.findMany({ select: { id: true, name: true, company: true, source: true, stage: true } }),
+      db.lead.findMany({ where: { stage: { not: "converted" } }, select: { id: true, name: true, company: true, source: true, stage: true } }),
       db.deal.findMany({ select: { id: true, name: true, company: true, value: true, stage: true } }),
       db.sampleRequest.findMany({
         select: {

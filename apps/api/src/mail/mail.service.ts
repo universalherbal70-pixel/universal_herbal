@@ -2,7 +2,7 @@ import { MailTransport } from "./mail-transport";
 import { BulkMailService } from "./bulk-mail.service";
 import { ServiceUnavailableException, BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Activity } from "@prisma/client";
-import type { MailFolder, MailMessage, SessionUser } from "@herbal/types";
+import type { QuoteLine, MailFolder, MailMessage, SessionUser } from "@herbal/types";
 import { PrismaService } from "../prisma/prisma.service";
 import { MailTrackingService } from "./mail-tracking.service";
 import type { SaveMailDto, UpdateMailDto } from "./mail.dto";
@@ -13,9 +13,11 @@ const kinds = [personalMail, sentActivity];
 const folderByAction = { send: "sent", draft: "drafts", schedule: "scheduled", "log-sent": "sent", "log-received": "inbox" } as const;
 
 function mapMail(row: Activity): MailMessage {
-  const details = row.emailDetails as { address?: string; name?: string; scheduledAt?: string } | null;
+  const details = row.emailDetails as { quoteId?: string; quoteTotal?: string; address?: string; name?: string; scheduledAt?: string } | null;
   return {
     id: row.id,
+    quoteId: details?.quoteId,
+    quoteTotal: details?.quoteTotal,
     subject: row.title,
     body: row.detail,
     address: details?.address,
@@ -79,6 +81,44 @@ export class MailService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      if (dto.quoteId) {
+        if (!["draft", "schedule", "send"].includes(dto.action)) {
+          throw new BadRequestException("Choose a quote email action.");
+        }
+        const [quote] = await tx.$queryRaw<{
+          id: string; number: string; currency: string; lines: QuoteLine[]; dealId: string | null;
+        }[]>`
+          SELECT id, number, currency, lines, "dealId" FROM quotes
+          WHERE id = ${dto.quoteId} AND status = 'Draft' AND NOT "isSample"
+            AND ("ownerId" = ${user.id} OR EXISTS (SELECT 1 FROM users WHERE id = ${user.id} AND role = 'admin'))
+          FOR UPDATE
+        `;
+        if (!quote) throw new BadRequestException("This quotation is unavailable or was already sent.");
+        const total = quote.lines.reduce((sum, line) => {
+          const subtotal = Math.round(Number(line.quantity) * Number(line.unitPrice) * 100);
+          const net = subtotal - Math.round(subtotal * Number(line.discount) / 100);
+          return sum + net + Math.round(net * Number(line.tax) / 100);
+        }, 0);
+        const quoteTotal = quote.currency + ":" + total;
+        if (!Number.isSafeInteger(total) || quoteTotal !== dto.quoteTotal) {
+          throw new BadRequestException("The quotation value changed. Prepare the email again from the quote.");
+        }
+        const amount = new Intl.NumberFormat("en-IN", { style: "currency", currency: quote.currency }).format(total / 100);
+        const quoteDetails = { quoteId: quote.id, quoteTotal, quoteSummary: quote.number + " - " + amount };
+        Object.assign(data.emailDetails, quoteDetails);
+        if (quote.dealId) data.href = "/deals/" + quote.dealId;
+        if (dto.action === "send") {
+          // These writes commit only if the SMTP call below succeeds.
+          await tx.quote.update({ where: { id: quote.id }, data: { status: "Sent", sentAt: data.createdAt } });
+          const value = Math.round(total / 100);
+          if (quote.dealId && quote.currency === "INR" && value > 0 && value <= 2147483647) {
+            await tx.deal.updateMany({
+              where: { id: quote.dealId, stage: { notIn: ["won", "lost"] } },
+              data: { value },
+            });
+          }
+        }
+      }
       const row = id
         ? (await tx.activity.updateManyAndReturn({
             where: { id, ...this.ownedMail(user.id), emailFolder: { in: ["drafts", "scheduled"] }, emailTrashed: false },

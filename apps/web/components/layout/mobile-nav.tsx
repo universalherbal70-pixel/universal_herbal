@@ -26,7 +26,8 @@ export function MobileNav() {
       <div className="glass flex items-center justify-between rounded-[22px] border border-line/80 px-1.5 py-1.5 shadow-lift">
         {items.map((item) => {
           const href = item.href === "/dashboard" && isAdmin ? "/admin" : item.href;
-          const active = pathname === href || pathname.startsWith(`${href}/`);
+          const active = pathname === href || pathname.startsWith(`${href}/`) ||
+            (href === "/deals" && (pathname === "/leads" || pathname.startsWith("/leads/")));
           const Icon = item.icon;
           return (
             <Link

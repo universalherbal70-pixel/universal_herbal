@@ -16,34 +16,27 @@ import { useToast } from "@/components/ui/toast";
 import { deleteSampleRequest, listSampleAssignees, listSampleRequests } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { cn } from "@/lib/utils";
-import { sampleDate as dateOnly, sampleErrorText as errorText, sampleNumber, sampleStatusStyles, sampleWorkflow } from "@/lib/sample-requests";
+import { sampleDate as dateOnly, sampleErrorText as errorText, sampleNumber, sampleStages, sampleStatusStyles, sampleWorkflow } from "@/lib/sample-requests";
 import { SampleRequestForm } from "./sample-request-form";
 
 type Assignee = { id: string; name: string };
 const views = [
   { id: "all", label: "All", title: "All requests" },
-  { id: "requests", label: "Request", title: "Request details" },
-  { id: "approvals", label: "Approve", title: "Awaiting approval" },
-  { id: "dispatch", label: "Dispatch", title: "Dispatch queue" },
-  { id: "tracking", label: "Tracking", title: "Shipment tracking" },
-  { id: "feedback", label: "Feedback", title: "Customer feedback" },
-  { id: "conversion", label: "Conversion", title: "Sample conversion" },
+  ...sampleStages,
 ] as const;
 type View = typeof views[number]["id"];
 const columns = {
   all: ["Request", "Customer", "Product", "Status", "Follow-up", "Actions"],
   requests: ["Request", "Customer", "Product", "Quantity", "Application", "Assigned to", "Status", "Actions"],
   approvals: ["Request", "Customer", "Product", "Quantity", "Application", "Assigned to", "Status", "Actions"],
-  dispatch: ["Request", "Customer", "Product", "Quantity", "Batch", "Status", "Tracking", "Actions"],
-  tracking: ["Request", "Customer", "Product", "Dispatch date", "Tracking", "Follow-up", "Status", "Actions"],
+  dispatch: ["Request", "Customer", "Product", "Quantity", "Batch", "Status", "Dispatch date", "Tracking", "Follow-up", "Actions"],
   feedback: ["Request", "Customer", "Product", "Feedback", "Follow-up", "Status", "Actions"],
-  conversion: ["Request", "Customer", "Product", "Status", "Actions"],
+  result: ["Request", "Customer", "Product", "Status", "Actions"],
 } satisfies Record<View, string[]>;
-const percentage = new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 1 });
 export function SampleManagement() {
   const params = useSearchParams();
   const section = params.get("view");
-  const requestedView = views.find(({ id }) => id === section)?.id ?? "all";
+  const view = section === "conversion" ? "result" : section === "tracking" ? "dispatch" : views.find(({ id }) => id === section)?.id ?? "all";
   const productId = params.get("product");
   const { state, user, hydrated, error: catalogueError } = useCrm();
   const { toast } = useToast();
@@ -73,27 +66,16 @@ export function SampleManagement() {
     requests: [],
     approvals: [],
     dispatch: [],
-    tracking: [],
     feedback: [],
-    conversion: [],
+    result: [],
   };
   for (const item of requests) byView[sampleWorkflow(item).view].push(item);
-  const emptyApprovalQueue = Boolean(data) && byView.approvals.length === 0;
-  const view = requestedView === "approvals" && emptyApprovalQueue ? "requests" : requestedView;
-  const availableViews = emptyApprovalQueue ? views.filter(({ id }) => id !== "approvals") : views;
-  useEffect(() => {
-    if (requestedView !== "approvals" || !emptyApprovalQueue) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("view", "requests");
-    window.history.replaceState(null, "", url);
-  }, [emptyApprovalQueue, requestedView]);
-  const converted = byView.conversion.filter(({ conversionStatus }) => conversionStatus === "Converted").length;
   const term = search.trim().toLowerCase();
   const matching = byView[view].filter((item) => (!productId || item.productId === productId)
     && (!assignee || item.assigneeId === assignee)
     && [sampleNumber(item.number), item.customerName, item.contactPerson, item.productName, item.productSku, item.assigneeName, item.application, item.batchNumber, item.trackingNumber, item.feedback]
       .some((value) => value?.toLowerCase().includes(term)));
-  const viewTitle = views.find(({ id }) => id === view)?.title ?? "All requests";
+  const viewTitle = views.find(({ id }) => id === view)?.title ?? "Request details";
   const isAdmin = user?.role === "admin";
   const headers = columns[view];
 
@@ -176,10 +158,9 @@ export function SampleManagement() {
     switch (view) {
       case "all": return [...base, status, followUp, actions];
       case "approvals": return [...base, item.quantity, item.application, item.assigneeName, status, actions];
-      case "dispatch": return [...base, item.quantity, item.batchNumber || "?", status, tracking, actions];
-      case "tracking": return [...base, dateOnly(item.dispatchedOn), tracking, followUp, status, actions];
+      case "dispatch": return [...base, item.quantity, item.batchNumber || "?", status, dateOnly(item.dispatchedOn), tracking, followUp, actions];
       case "feedback": return [...base, <span key="feedback" className="line-clamp-3 whitespace-pre-wrap" title={item.feedback ?? undefined}>{item.feedback || "?"}</span>, followUp, status, actions];
-      case "conversion": return [...base, status, actions];
+      case "result": return [...base, status, actions];
       default: return [...base, item.quantity, item.application, item.assigneeName, status, actions];
     }
   }
@@ -194,9 +175,9 @@ export function SampleManagement() {
       </button>} />
     {data && <SummaryCards className="lg:grid-cols-4" stats={[
       { label: "Requests", value: String(requests.length), icon: <FlaskConical className="size-4" />, accent: "#176b8a" },
-      { label: "Awaiting approval", value: String(byView.approvals.length), icon: <ClipboardCheck className="size-4" />, accent: "#a56428" },
-      { label: "Ready to dispatch", value: String(byView.dispatch.length), icon: <Truck className="size-4" />, accent: "#4e7a8a" },
-      { label: "Conversion rate", value: requests.length ? percentage.format(converted / requests.length) : "—", hint: `${converted} converted`, icon: <ChartNoAxesCombined className="size-4" />, accent: "#2f7a54" },
+      { label: "Approved", value: String(byView.approvals.length), icon: <ClipboardCheck className="size-4" />, accent: "#007638" },
+      { label: "Dispatched", value: String(byView.dispatch.length), icon: <Truck className="size-4" />, accent: "#4e7a8a" },
+      { label: "Result", value: String(byView.result.length), icon: <ChartNoAxesCombined className="size-4" />, accent: "#c2410c" },
     ]} />}
     <section className="card overflow-hidden" aria-label={viewTitle}>
       <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
@@ -217,7 +198,7 @@ export function SampleManagement() {
           }}>Clear filters</button>}
         </SearchFilters>
         <nav aria-label="Chemical Samples workflow">
-          <Tabs items={availableViews.map(({ id, label }) => ({
+          <Tabs items={views.map(({ id, label }) => ({
             id,
             label,
             count: data ? byView[id].length : undefined,

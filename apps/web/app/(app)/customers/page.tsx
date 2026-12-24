@@ -13,12 +13,13 @@ import {
   SlidersHorizontal,
   Users,
 } from "lucide-react";
-import { customerTypeLabels, customerTypes, type CustomerStatus, type CustomerType } from "@herbal/types";
+import { customerTypeLabels, customerTypes, type Customer, type CustomerStatus, type CustomerType } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
-import { Tabs } from "@/components/ui/tabs";
+import { useDirectoryTabs } from "@/components/ui/directory-tabs";
+import { CompaniesHeader } from "@/components/accounts/companies-header";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -35,16 +36,33 @@ const customerStatusTabs = [
   { id: "inactive", label: "Inactive" },
 ] as const satisfies readonly { id: CustomerStatus; label: string }[];
 
+function filterContacts(records: Customer[], { search, status, type, owner }: {
+  search: string; status: string; type: string; owner: string;
+}) {
+  const term = search.trim().toLowerCase();
+  return records.filter((customer) => {
+    const matchesSearch =
+      !term ||
+      `${customer.name} ${customer.company ?? ""} ${customer.email} ${customer.city} ${customer.tags.join(" ")}`
+        .toLowerCase()
+        .includes(term);
+    const matchesStatus = status === "all" || customer.status === status;
+    const matchesType = type === "all" || customer.type === type;
+    return (!owner || customer.ownerId === owner) && matchesSearch && matchesStatus && matchesType;
+  });
+}
+
 type SortKey = "recent" | "ltv" | "name" | "orders";
 
 export default function CustomersPage() {
-  return <Suspense fallback={<PageHeader eyebrow="CRM" title="Customers" />}><CustomerFilters /></Suspense>;
+  return <Suspense fallback={<PageHeader eyebrow="CRM" title="Contacts" />}><CustomerFilters /></Suspense>;
 }
 
 function CustomerFilters() {
+  const { user } = useCrm();
   const requestedType = useSearchParams().get("type");
   const type = customerTypes.find((item) => item === requestedType) ?? "all";
-  return <CustomerList key={type} initialType={type} />;
+  return <CustomerList key={`${user?.id}:${type}`} initialType={type} />;
 }
 
 function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
@@ -52,9 +70,11 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<"all" | CustomerStatus>("all");
-  const [type, setType] = useState<"all" | CustomerType>(initialType);
+  const mine = useMemo(() => state.customers.filter((customer) => user && customer.ownerId === user.id), [state.customers, user]);
+  const { tabBar, scope, search, type, owner, status, updateFilters } = useDirectoryTabs(
+    "contact", user, state.customers.length, mine.length,
+    (filters) => filterContacts(state.customers, filters).length, initialType,
+  );
   const [sort, setSort] = useState<SortKey>("recent");
 
   useEffect(() => {
@@ -65,25 +85,14 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
   }, [router]);
 
   const customers = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const filtered = state.customers.filter((customer) => {
-      const matchesSearch =
-        !term ||
-        `${customer.name} ${customer.company ?? ""} ${customer.email} ${customer.city} ${customer.tags.join(" ")}`
-          .toLowerCase()
-          .includes(term);
-      const matchesStatus = status === "all" || customer.status === status;
-      const matchesType = type === "all" || customer.type === type;
-      return matchesSearch && matchesStatus && matchesType;
-    });
-
+    const filtered = filterContacts(scope === "mine" ? mine : state.customers, { search, status, type, owner });
     return filtered.sort((a, b) => {
       if (sort === "ltv") return b.lifetimeValue - a.lifetimeValue;
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "orders") return b.ordersCount - a.ordersCount;
       return (b.lastOrderAt ?? "").localeCompare(a.lastOrderAt ?? "");
     });
-  }, [state.customers, search, status, type, sort]);
+  }, [state.customers, mine, scope, owner, search, status, type, sort]);
 
   const stats = useMemo(() => {
     const vip = state.customers.filter((customer) => customer.status === "vip").length;
@@ -121,21 +130,18 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
     toast({ title: "Customers exported", description: `${customers.length} records saved as CSV.` });
   };
 
-  const pagination = usePagination(customers, JSON.stringify([search, status, type, sort]));
+  const pagination = usePagination(customers, JSON.stringify([scope, owner, search, status, type, sort]));
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        eyebrow="Relationships"
-        title="Customers"
-        description="Manage customers, laboratories, distributors, and purchase history."
+      <CompaniesHeader contacts
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary">
               <Download className="size-3.5" /> Export
             </button>
             <Link href="/customers/new" className="btn-primary">
-              <Plus className="size-3.5" /> Add Customer
+              <Plus className="size-3.5" /> Add Contact
             </Link>
           </>
         }
@@ -172,8 +178,13 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
 
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
-          <SearchFilters search={search} onSearch={setSearch} label="Search customers" placeholder="Search name, company, city or tag">
-            <select aria-label="Customer type" value={type} onChange={(event) => setType(event.target.value as typeof type)} className="select w-auto py-2 text-[11.5px]">
+          {tabBar}
+          <SearchFilters search={search} onSearch={(search) => updateFilters({ search })} label="Search customers" placeholder="Search name, company, city or tag">
+            <select aria-label="Contact status" value={status} onChange={(event) => updateFilters({ status: event.target.value })} className="select w-auto py-2 text-[11.5px]">
+              <option value="all">All statuses</option>
+              {customerStatusTabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+            <select aria-label="Customer type" value={type} onChange={(event) => updateFilters({ type: event.target.value })} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All types</option>
               {customerTypes.map((id) => <option key={id} value={id}>{customerTypeLabels[id]}</option>)}
             </select>
@@ -184,12 +195,6 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
               <option value="name">Name A–Z</option>
             </select>
           </SearchFilters>
-          <Tabs items={[
-            { id: "all", label: "All", count: state.customers.length },
-            ...customerStatusTabs.map((tab) => ({
-              ...tab, count: state.customers.filter((customer) => customer.status === tab.id).length,
-            })),
-          ]} value={status} onChange={(value) => setStatus(value as typeof status)} layoutId="customer-status-tabs" />
         </div>
 
         <div className="hidden justify-end px-4 py-2.5 text-[10.5px] text-muted sm:flex">
@@ -205,7 +210,7 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
               description="Try a different search, or add the person you had in mind."
               action={
                 <Link href="/customers/new" className="btn-primary">
-                  <Plus className="size-3.5" /> Add Customer
+                  <Plus className="size-3.5" /> Add Contact
                 </Link>
               }
             />
@@ -357,8 +362,8 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
                 ? "Welcome them with the details already on file — no invented story needed."
                 : "New clinic customers will appear here once they are added."}
             </p>
-            <Link href="/leads" className="mt-2 inline-block text-[11px] font-bold text-forest hover:underline">
-              Review new leads →
+            <Link href="/deals" className="mt-2 inline-block text-[11px] font-bold text-forest hover:underline">
+              Open Deals →
             </Link>
           </div>
         </div>

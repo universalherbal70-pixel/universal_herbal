@@ -2,49 +2,49 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Bell,
-  Building2,
-  CalendarDays,
-  Mail,
-  MapPin,
-  MessageSquarePlus,
-  Phone,
-  Plus,
-  Receipt,
-  Send,
-  Sparkles,
-  StickyNote,
-  UserRound,
-} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Bell, Building2, ChevronLeft, MessageSquarePlus, Plus, Send, StickyNote } from "lucide-react";
+import { RelatedPayments } from "@/components/accounts/related-payments";
+import { QuickActions, RecordOverview } from "@/components/accounts/record-overview";
+import { CompanyRecords } from "@/components/accounts/company-records";
+import { CompanyTickets } from "@/components/accounts/company-tickets";
+import { AllActivities } from "@/components/activity/all-activities";
+import { DocumentsWorkspace } from "@/components/documents/documents-workspace";
+import { Modal } from "@/components/ui/modal";
+import { CustomerActions } from "./customer-actions";
+import { pipelineDeal, dealStageLabel } from "@/lib/deals";
+import type { BusinessAccount, SalesActivityKind } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
 import { customerTypeLabels, type Customer } from "@herbal/types";
-import { getCustomer } from "@/lib/api";
+import { getCustomer, listBusinessAccounts } from "@/lib/api";
 import { leadSourceLabels } from "@/lib/lead-sources";
 import { useCrm } from "@/lib/crm-store";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { RecordTaskTimeline } from "@/components/tasks/record-task-timeline";
 import { RecordSamples } from "@/components/products/record-samples";
-import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { CustomerReminderModal } from "@/components/customers/customer-reminder-modal";
-import {
-  cn,
-  formatOptionalDateTime,
-  timeAgoWithReference,
-} from "@/lib/utils";
+const normalize = (text?: string) => text?.trim().toLowerCase() ?? "";
 
 export function CustomerDetail({ id }: { id: string }) {
   const { state, hydrated, updateCustomer, user } = useCrm();
   const isAdmin = user?.role === "admin";
   const { team } = state.insights;
-  const reference = state.insights.now ? new Date(state.insights.now) : null;
-  const now = reference && !Number.isNaN(reference.getTime()) ? reference : null;
+  const router = useRouter();
+  const [directory, setDirectory] = useState<BusinessAccount[] | null>();
+  const [quickKind, setQuickKind] = useState<SalesActivityKind>();
+  const [addingCompany, setAddingCompany] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [documents, setDocuments] = useState(false);
+  useEffect(() => {
+    let active = true;
+    listBusinessAccounts().then(({ data }) => {
+      if (active) setDirectory(data);
+    }).catch(() => { if (active) setDirectory(null); });
+    return () => { active = false; };
+  }, []);
   const { toast } = useToast();
-  const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
@@ -76,13 +76,13 @@ export function CustomerDetail({ id }: { id: string }) {
 
   if (!customer) {
     if (!result || !("error" in result)) {
-      return <p role="status" className="card p-5 text-sm text-muted">Loading customer details…</p>;
+      return <p role="status" className="card p-5 text-sm text-muted">Loading contact details…</p>;
     }
 
     return (
       <div className="space-y-4">
         <Link href="/customers" className="btn-ghost text-[11.5px]">
-          <ArrowLeft className="size-3.5" /> Back to customers
+          <ArrowLeft className="size-3.5" /> Back to Contacts
         </Link>
         <EmptyState
           title="Could not load customer"
@@ -98,10 +98,7 @@ export function CustomerDetail({ id }: { id: string }) {
   }
 
   const owner = team.find((member) => member.id === customer.ownerId);
-  const ownerName = owner?.name ?? (customer.ownerId ? "Owner unavailable" : "Unassigned");
-  const daysSince = customer.lastOrderAt && now
-    ? Math.max(0, Math.round((now.getTime() - new Date(customer.lastOrderAt).getTime()) / 86400000))
-    : null;
+  const ownerName = customer.ownerName ?? owner?.name ?? (customer.ownerId ? "Owner unavailable" : "Unassigned");
   const noteLines = (customer.notes ?? "").split("\n\n").filter(Boolean);
 
   const addNote = async () => {
@@ -126,333 +123,199 @@ export function CustomerDetail({ id }: { id: string }) {
     }
   };
 
-  return (
+  if (documents) return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/customers" className="btn-ghost text-[11.5px]">
-          <ArrowLeft className="size-3.5" /> Back to customers
-        </Link>
-        <button type="button" onClick={() => setReminderOpen(true)} className="btn-secondary text-[11.5px]">
-          <Bell aria-hidden="true" className="size-3.5" /> Add reminder
+      <button className="btn-secondary" onClick={() => setDocuments(false)}>Back to overview</button>
+      <h1 className="section-title">{customer.name} &middot; Documents</h1>
+      <DocumentsWorkspace scope={{ kind: "contact", id, name: customer.name }} />
+    </div>
+  );
+
+  const companyName = normalize(customer.company);
+  const companies = directory?.filter((row) => companyName && normalize(row.name) === companyName) ?? [];
+  const linkedIds = new Set(customer.contactDetails?.linkedCompanyIds);
+  if (companies.length === 1) linkedIds.add(companies[0].id);
+  const linked = directory?.filter((row) => linkedIds.has(row.id)) ?? [];
+  const available = directory?.filter((row) => !linkedIds.has(row.id)) ?? [];
+  const unresolved = companyName && companies.length !== 1 && directory
+    ? customer.company + (companies.length ? " (multiple matches)" : " (no matching company)") : undefined;
+  const name = normalize(customer.name);
+  const uniqueContact = !!name && !state.customers.some((other) => other.id !== id &&
+    normalize(other.name) === name && normalize(other.company) === companyName);
+  const deals = state.deals.map(pipelineDeal).filter((row) =>
+    row.details?.linkedContactIds?.includes(id) ||
+    (uniqueContact && normalize(row.company) === companyName && normalize(row.details?.deal?.contactName) === name));
+  const email = normalize(customer.email);
+  const emails = new Set<string>();
+  if (email && directory && hydrated && !directory.some((row) => normalize(row.email) === email) &&
+    !state.customers.some((row) => row.id !== id && normalize(row.email) === email)) emails.add(email);
+  const scope = {
+    contact: customer, deals, emails, records: new Set([`contact:${id}`, ...(customer.contactDetails?.convertedLeadIds ?? []).map((leadId) => `lead:${leadId}`), ...deals.map((deal) => deal.id)]),
+    quickKind, closeQuickAction: () => setQuickKind(undefined),
+  };
+  const address = customer.address;
+  const fields = [
+    ["Contact owner", ownerName],
+    ["Phone", customer.phone && <a href={`tel:${customer.phone}`} className="text-forest hover:underline">{customer.phone}</a>],
+    ["Email", customer.email && <a href={`mailto:${customer.email}`} className="text-forest hover:underline">{customer.email}</a>],
+    ["Website", customer.website],
+    ["Contact type", customerTypeLabels[customer.type]],
+    ["Mailing address", [address.line1, address.city || customer.city, address.state || customer.state, address.postalCode, address.country].filter(Boolean).join(", ")],
+    ["Tags", customer.tags.join(", ")],
+    ["Created", formatDate(customer.createdAt)],
+    ["Last order", customer.lastOrderAt && formatDate(customer.lastOrderAt)],
+    ["Orders", customer.ordersCount],
+    ["Lifetime value", currency(customer.lifetimeValue)],
+  ] as const;
+
+  const relatedRecords = (
+    <>
+      <CompanyRecords kind="companies" rows={linked} fields={(row) => [row.name, row.website, row.email, row.phone]}
+        emptyText={directory === undefined ? "Loading companies..." : directory === null ? "Could not load companies." : unresolved}
+        addAction={isAdmin ? (
+          <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
+            onClick={() => setAddingCompany(true)} aria-label="Add company">
+            <Plus className="size-4" /> Add
+          </button>
+        ) : null}>
+        {(company) => <>
+          <Link className="flex items-start gap-2 font-semibold text-forest hover:underline" href={`/accounts/${encodeURIComponent(company.id)}`}>
+            <Building2 className="size-4 shrink-0" />{company.name}
+          </Link>
+          {company.website && <p>{company.website}</p>}
+          {company.email && <a className="block hover:underline" href={`mailto:${company.email}`}>{company.email}</a>}
+          {company.phone && <a className="block hover:underline" href={`tel:${company.phone}`}>{company.phone}</a>}
+          {company.ownerName && <p>Owner &middot; {company.ownerName}</p>}
+        </>}
+      </CompanyRecords>
+      {linked.length > 0 && unresolved && <p className="text-sm text-muted">{unresolved}</p>}
+      <Modal open={addingCompany} onClose={() => setAddingCompany(false)} title="Add company" size="sm">
+        <form className="space-y-4" onSubmit={async (event) => {
+          event.preventDefault();
+          const linkCompanyId = String(new FormData(event.currentTarget).get("company") ?? "");
+          if (!linkCompanyId || linking) return;
+          setLinking(true);
+          try {
+            await updateCustomer(id, { linkCompanyId });
+            setAddingCompany(false);
+            toast({ title: "Company added" });
+          } catch (error) {
+            toast({ title: "Could not add company", description: error instanceof Error ? error.message : undefined, tone: "error" });
+          } finally {
+            setLinking(false);
+          }
+        }}>
+          <label className="block"><span className="label">Company</span>
+            <select required name="company" className="select w-full" defaultValue="">
+              <option value="">{!directory ? "Company directory unavailable" : available.length ? "Select a company" : "No more companies available"}</option>
+              {available.map((row) => <option key={row.id} value={row.id}>
+                {[row.name, row.number || row.email || row.website].filter(Boolean).join(" - ")}
+              </option>)}
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link className="btn-secondary" href="/accounts/new">Create company</Link>
+            <button type="submit" disabled={linking || !available.length} className="btn-primary">{linking ? "Adding..." : "Add company"}</button>
+          </div>
+        </form>
+      </Modal>
+      <CompanyRecords kind="deals" rows={deals} fields={(row) => [row.name, dealStageLabel(row.stage)]}>
+        {(row) => <>
+          <Link href={row.href} className="font-semibold text-forest hover:underline">{row.name}</Link>
+          <p className="capitalize">{dealStageLabel(row.stage)} &middot; {currency(row.value)}</p>
+        </>}
+      </CompanyRecords>
+      {uniqueContact && <CompanyTickets companyName={customer.company ?? ""} contactName={customer.name} />}
+      <RecordSamples contactIds={[id]} />
+      <RelatedPayments orders={orders} />
+      <CompanyRecords kind="orders" rows={orders} fields={(row) => [row.number, row.status]}>
+        {(row) => <>
+          <Link href={`/orders/${encodeURIComponent(row.id)}`} className="font-semibold text-forest hover:underline">{row.number}</Link>
+          <p>{formatDate(row.createdAt)}</p>
+          <p className="capitalize">{row.status} &middot; {currency(row.total)}</p>
+        </>}
+      </CompanyRecords>
+    </>
+  );
+
+  return (
+    <RecordOverview contact onDocuments={() => setDocuments(true)} timeline={<AllActivities company={scope} />} relatedRecords={relatedRecords}>
+      <section className="card">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line px-3 py-2">
+          <Link className="inline-flex items-center gap-1 text-sm font-semibold text-forest" href="/customers">
+            <ChevronLeft className="size-4" /> Contacts
+          </Link>
+          <CustomerActions compact customer={customer} onDeleted={() => router.push("/customers")} />
+        </div>
+        <div className="flex items-start gap-3 p-4">
+          <Avatar initials={customer.initials} name={customer.name} size="sm" />
+          <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+            <h1 className="text-lg font-bold leading-tight text-ink">{customer.name}</h1>
+            {customer.contactDetails?.title && <p className="text-sm">{customer.contactDetails.title}</p>}
+            <StatusBadge kind="customer" value={customer.status} />
+          </div>
+        </div>
+        <div className="grid gap-1 px-4 pb-4 text-sm [overflow-wrap:anywhere]">
+          {customer.company && <p><span className="text-muted">Company: </span>{customer.company}</p>}
+          {customer.phone && <a href={"tel:" + customer.phone} className="hover:underline">{customer.phone}</a>}
+          {customer.email && <a href={"mailto:" + customer.email} className="hover:underline">{customer.email}</a>}
+        </div>
+        <QuickActions setQuickKind={setQuickKind} setDocuments={setDocuments} />
+      </section>
+      <details open className="card p-5">
+        <summary className="cursor-pointer font-semibold">About this contact</summary>
+        <dl className="mt-2 divide-y divide-line">
+          {fields.map(([label, value]) => value != null && value !== "" && (
+            <div key={label} className="py-2.5">
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="mt-1 text-sm font-medium text-ink [overflow-wrap:anywhere]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <button type="button" onClick={() => setReminderOpen(true)} className="btn-secondary mt-3 text-xs">
+          <Bell className="size-4" /> Add reminder
         </button>
-      </div>
-      {reminderOpen ? (
-        <CustomerReminderModal customerId={customer.id} customerName={customer.name} onClose={() => setReminderOpen(false)} />
-      ) : null}
-
-      <section className="relative overflow-hidden rounded-[28px] border border-line/70 bg-surface shadow-card">
-        <div className="h-24 bg-linear-to-br from-mint via-paper to-mint-deep">
-          <div className="sample-grid h-full opacity-40" />
+        {reminderOpen && <CustomerReminderModal customerId={id} customerName={customer.name} onClose={() => setReminderOpen(false)} />}
+      </details>
+      {customer.contactDetails && <AdditionalContactDetails details={customer.contactDetails} />}
+      <section className="card p-5 [overflow-wrap:anywhere]">
+        <div className="flex items-center gap-2">
+          <StickyNote className="size-4 text-emerald" />
+          <h2 className="section-title">Relationship notes</h2>
         </div>
-        <div className="px-5 pb-5 sm:px-6">
-          <div className="-mt-9 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-end gap-4">
-              <Avatar
-                initials={customer.initials}
-                name={customer.name}
-                size="xl"
-                ring
-                className="size-[76px] text-[22px] shadow-lift"
-              />
-              <div className="pb-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="display text-[28px] leading-none text-ink">{customer.name}</h1>
-                  <StatusBadge kind="customer" value={customer.status} />
-                </div>
-                <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-muted">
-                  <Building2 className="size-3.5" /> {customer.company ?? "Independent customer"} ·{" "}
-                  <span>{customerTypeLabels[customer.type]}</span>
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5 pb-1">
-              {customer.tags.map((tag) => (
-                <span key={tag} className="chip bg-paper text-muted ring-line">
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-3 border-t border-line/60 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Detail icon={<Mail className="size-3.5" />} label="Email" value={customer.email} />
-            <Detail icon={<Phone className="size-3.5" />} label="Phone" value={customer.phone} />
-            <Detail
-              icon={<MapPin className="size-3.5" />}
-              label="Location"
-              value={`${customer.city}, ${customer.state}`}
+        <div className="mt-4 space-y-2.5">
+          {noteLines.length === 0 ? (
+            <EmptyState
+              title="A blank page, for now"
+              description="No notes have been recorded for this customer."
             />
-            <Detail
-              icon={<UserRound className="size-3.5" />}
-              label="Relationship owner"
-              value={ownerName}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        {[
-          { label: "Lifetime value", value: currency(customer.lifetimeValue), hint: "Since joining", accent: "#2f7a54" },
-          { label: "Orders placed", value: String(customer.ordersCount), hint: "All recorded orders", accent: "#c9a24b" },
-          {
-            label: "Last order",
-            value: timeAgoWithReference(customer.lastOrderAt, state.insights.now),
-            hint: daysSince === null ? "No orders yet" : `${daysSince} days since`,
-            accent: "#4e7a8a",
-          },
-          {
-            label: "Customer since",
-            value: formatDate(customer.createdAt),
-            hint: customer.status === "vip" ? "VIP relationship" : "Growing relationship",
-            accent: "#8a6bbe",
-          },
-        ].map((stat) => (
-          <div key={stat.label} className="card p-4">
-            <p className="eyebrow">{stat.label}</p>
-            <p className="display mt-1.5 text-[23px] leading-none text-ink tabular">{stat.value}</p>
-            <p className="mt-1.5 text-[10.5px] text-muted">{stat.hint}</p>
-          </div>
-        ))}
-      </section>
-
-      <div className="flex items-center justify-between">
-        <Tabs
-          items={[
-            { id: "overview", label: "Overview" },
-            { id: "orders", label: "Orders", count: orders.length },
-            { id: "samples", label: "Sample orders" },
-            { id: "notes", label: "Notes", count: noteLines.length },
-            { id: "activity", label: "Activity" },
-          ]}
-          value={tab}
-          onChange={setTab}
-          layoutId="customer-detail-tabs"
-        />
-        <span className="hidden items-center gap-1.5 text-[10.5px] text-muted sm:flex">
-          <CalendarDays className="size-3.5" /> Synced · {formatOptionalDateTime(state.insights.now)}
-        </span>
-      </div>
-
-      {tab === "overview" ? (
-        <div className="grid gap-3.5 lg:grid-cols-3">
-          <div className="card overflow-hidden lg:col-span-2">
-            <div className="flex items-center justify-between px-5 pt-5">
-              <div>
-                <p className="eyebrow">Order history</p>
-                <h2 className="section-title mt-1">Recent purchases</h2>
-              </div>
-              <button type="button" onClick={() => setTab("orders")} className="btn-ghost text-[11px]">
-                View all
-              </button>
-            </div>
-            {orders.length === 0 ? (
-              <div className="p-4">
-                <EmptyState title="No orders yet" description="Their first order is waiting to happen." />
-              </div>
-            ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="data-table min-w-[540px]">
-                  <thead>
-                    <tr>
-                      <th>Order</th>
-                      <th>Date</th>
-                      <th>Status</th>
-                      <th>Payment</th>
-                      <th className="text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.slice(0, 5).map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <Link href={`/orders/${order.id}`} className="font-bold text-ink hover:text-emerald">
-                            {order.number}
-                          </Link>
-                        </td>
-                        <td className="text-[11px] text-muted">{formatDate(order.createdAt)}</td>
-                        <td><StatusBadge kind="order" value={order.status} /></td>
-                        <td><StatusBadge kind="payment" value={order.paymentStatus} /></td>
-                        <td className="text-right font-bold text-ink tabular">{currency(order.total)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-3.5">
-            <div className="card p-5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-3.5 text-gold" />
-                <h3 className="section-title">Relationship notes</h3>
-              </div>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                {customer.notes ?? "No notes yet. Add the small details that make the next conversation warmer."}
-              </p>
-              <button
-                type="button"
-                onClick={() => setTab("notes")}
-                className="mt-3 flex items-center gap-1.5 text-[11px] font-bold text-forest hover:underline"
-              >
-                <StickyNote className="size-3.5" /> Open notes
-              </button>
-            </div>
-
-            <div className="card p-5">
-              <p className="eyebrow">Delivery address</p>
-              <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">
-                {customer.contactDetails?.mailingBuilding ? <>{customer.contactDetails.mailingBuilding}<br /></> : null}
-                {customer.address.line1 || "—"}
-                <br />
-                {customer.address.city}, {customer.address.state} {customer.address.postalCode}
-                <br />
-                {customer.address.country}
-              </p>
-              <div className="mt-3 flex items-center gap-2 text-[10.5px] text-muted">
-                <Receipt className="size-3.5" /> {orders.length} orders on record
-              </div>
-            </div>
-            {customer.contactDetails ? <AdditionalContactDetails details={customer.contactDetails} /> : null}
-          </div>
-        </div>
-      ) : null}
-
-      {tab === "orders" ? (
-        <div className="card overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4">
-            <h2 className="section-title">All orders</h2>
-            <Link href={{ pathname: "/orders", query: { new: "1", customerId: customer.id } }} className="btn-primary text-[11px]">
-              <Plus className="size-3.5" /> New order
-            </Link>
-          </div>
-          {orders.length === 0 ? (
-            <div className="p-4">
-              <EmptyState title="No orders yet" description="Create their first order to start the story." />
-            </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="data-table min-w-[640px]">
-                <thead>
-                  <tr>
-                    <th>Order</th>
-                    <th>Placed</th>
-                    <th>Items</th>
-                    <th>Status</th>
-                    <th>Payment</th>
-                    <th className="text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td>
-                        <Link href={`/orders/${order.id}`} className="font-bold text-ink hover:text-emerald">
-                          {order.number}
-                        </Link>
-                      </td>
-                      <td className="text-[11px] text-muted">{formatDate(order.createdAt)}</td>
-                      <td className="text-[11.5px]">{order.items.length} products</td>
-                      <td><StatusBadge kind="order" value={order.status} /></td>
-                      <td><StatusBadge kind="payment" value={order.paymentStatus} /></td>
-                      <td className="text-right font-bold text-ink tabular">{currency(order.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            noteLines.map((line, index) => (
+              <div key={`${line}-${index}`} className="rounded-xl border border-line/60 bg-paper/35 p-3">
+                <p className="text-[12px] leading-relaxed text-ink-soft">{line}</p>
+              </div>
+            ))
           )}
         </div>
-      ) : null}
-
-      {tab === "samples" && <RecordSamples contactIds={[customer.id]} />}
-      {tab === "activity" && <RecordTaskTimeline kind="contact" id={customer.id} />}
-
-      {tab === "notes" ? (
-        <div className="grid gap-3.5 lg:grid-cols-[1.4fr_0.6fr]">
-          <div className="card p-5">
-            <div className="flex items-center gap-2">
-              <StickyNote className="size-4 text-emerald" />
-              <h2 className="section-title">Relationship notes</h2>
-            </div>
-            <div className="mt-4 space-y-2.5">
-              {noteLines.length === 0 ? (
-                <EmptyState
-                  title="A blank page, for now"
-                  description="No notes have been recorded for this customer."
-                />
-              ) : (
-                noteLines.map((line, index) => (
-                  <div key={`${line}-${index}`} className="rounded-xl border border-line/60 bg-paper/35 p-3">
-                    <p className="text-[12px] leading-relaxed text-ink-soft">{line}</p>
-                  </div>
-                ))
-              )}
-            </div>
-            {isAdmin ? <div className="mt-4 rounded-2xl border border-line bg-paper/30 p-3">
-              <label htmlFor="note" className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
-                <MessageSquarePlus className="size-3.5" /> Add a note
-              </label>
-              <textarea
-                id="note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                className="textarea bg-surface"
-                placeholder="Add context for the next conversation…"
-              />
-              <div className="mt-2 flex justify-end">
-                <button type="button" onClick={() => void addNote()} disabled={savingNote || !note.trim()} className="btn-primary text-[11.5px]">
-                  <Send className="size-3" /> {savingNote ? "Saving…" : "Save note"}
-                </button>
-              </div>
-            </div> : null}
+        {isAdmin ? <div className="mt-4 rounded-2xl border border-line bg-paper/30 p-3">
+          <label htmlFor="note" className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
+            <MessageSquarePlus className="size-3.5" /> Add a note
+          </label>
+          <textarea
+            id="note"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            className="textarea bg-surface"
+            placeholder="Add context for the next conversation…"
+          />
+          <div className="mt-2 flex justify-end">
+            <button type="button" onClick={() => void addNote()} disabled={savingNote || !note.trim()} className="btn-primary text-[11.5px]">
+              <Send className="size-3" /> {savingNote ? "Saving…" : "Save note"}
+            </button>
           </div>
-
-          <div className="space-y-3.5">
-            <div className="card p-5">
-              <p className="eyebrow">Customer</p>
-              <ul className="mt-3 space-y-3 text-[11.5px]">
-                <li className="flex items-center gap-2.5">
-                  <Mail className="size-3.5 text-muted" /> {customer.email}
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <Phone className="size-3.5 text-muted" /> {customer.phone}
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <MapPin className="size-3.5 text-muted" /> {customer.city}, {customer.state}
-                </li>
-              </ul>
-              <div className="mt-4 flex items-center gap-2 rounded-xl bg-paper/50 p-2.5">
-                {owner ? (
-                  <>
-                    <Avatar initials={owner.initials} name={owner.name} size="sm" />
-                    <div>
-                      <p className="text-[11px] font-bold text-ink">{owner.name}</p>
-                      <p className="text-[9.5px] capitalize text-muted">
-                        {[owner.role, owner.territory].filter(Boolean).join(" · ")}
-                      </p>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-[11px] text-muted">{ownerName}</p>
-                )}
-              </div>
-            </div>
-            <div className="card p-5">
-              <p className="eyebrow">Tags</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {customer.tags.map((tag) => (
-                  <span key={tag} className="chip bg-mint/50 text-forest ring-emerald/10">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
+        </div> : null}
+      </section>
+    </RecordOverview>
   );
 }
 
@@ -488,19 +351,5 @@ function AdditionalContactDetails({ details }: { details: NonNullable<Customer["
         ))}
       </dl>
     </section>
-  );
-}
-
-function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-paper text-muted">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-muted">{label}</p>
-        <p className={cn("mt-0.5 truncate text-[11.5px] font-semibold text-ink-soft")}>{value}</p>
-      </div>
-    </div>
   );
 }

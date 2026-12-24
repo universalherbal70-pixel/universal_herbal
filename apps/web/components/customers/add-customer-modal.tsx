@@ -97,7 +97,7 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
       setErrors({});
       setType("retail");
       toast({
-        title: customer ? "Customer updated" : accountMode ? "Account created" : "Customer added",
+        title: customer ? "Customer updated" : accountMode ? "Company created" : "Customer added",
         description: input.name,
       });
       onClose();
@@ -113,7 +113,7 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
     <Modal
       open={open}
       onClose={close}
-      title={customer ? "Edit customer" : accountMode ? "Create account" : "Add Customer"}
+      title={customer ? "Edit customer" : accountMode ? "Create Company" : "Add Customer"}
       description={customer?.name}
       size="md"
       footer={
@@ -123,7 +123,7 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
           </button>
           <button type="submit" form="add-customer-form" disabled={saving} className="btn-primary">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {saving ? "Saving…" : accountMode ? "Save account" : "Save customer"}
+            {saving ? "Saving…" : accountMode ? "Create Company" : "Save customer"}
           </button>
           {!customer && onCreateOrder ? (
             <button type="submit" form="add-customer-form" value="create-order" disabled={saving} className="btn-secondary">

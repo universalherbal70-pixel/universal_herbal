@@ -7,12 +7,12 @@ import type {
 } from "@herbal/types";
 import {
   customerStatusStyles,
-  leadStageLabels,
   orderStatusLabels,
   orderStatusStyles,
   paymentStatusStyles,
   stockHealthStyles,
 } from "@herbal/shared";
+import { leadStatusLabel } from "@/lib/lead-status";
 import { cn } from "@/lib/utils";
 
 type BadgeKind = "customer" | "order" | "payment" | "stock" | "lead";
@@ -50,7 +50,7 @@ export function StatusBadge({ kind, value, dot = true, className }: StatusBadgeP
         style={{ color: leadColors[stage] }}
       >
         <span className="size-1.5 rounded-full" style={{ backgroundColor: leadColors[stage] }} />
-        {leadStageLabels[stage]}
+        {leadStatusLabel(stage)}
       </span>
     );
   }

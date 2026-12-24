@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { SampleRequest } from "@herbal/types";
 import { CompanyRecords } from "@/components/accounts/company-records";
 import { listSampleRequests } from "@/lib/api";
-import { sampleDate, sampleNumber } from "@/lib/sample-requests";
+import { sampleDate, sampleNumber, sampleWorkflow } from "@/lib/sample-requests";
 
 export function RecordSamples({ contactIds, companyId }: { contactIds: string[]; companyId?: string }) {
   const [requests, setRequests] = useState<SampleRequest[]>();
@@ -29,34 +29,24 @@ export function RecordSamples({ contactIds, companyId }: { contactIds: string[];
         {sampleNumber(row.number)} · {row.productName}
       </Link>
       <p className="text-ink-soft">{row.contactPerson} · {row.quantity}</p>
-      <p className="text-xs text-muted">{sampleDate(row.requestedOn)} · {row.trialStatus}</p>
+      <p className="text-xs text-muted">{sampleDate(row.requestedOn)} · {sampleWorkflow(row).label}</p>
     </>
   );
-  if (companyId && rows) return (
+  if (rows) return (
     <CompanyRecords companyId={companyId} kind="samples" rows={rows}
-      fields={(row) => [row.productName, row.contactPerson, sampleNumber(row.number), row.trialStatus]}>
+      fields={(row) => [row.productName, row.contactPerson, sampleNumber(row.number), sampleWorkflow(row).label]}>
       {renderSample}
     </CompanyRecords>
   );
 
   return (
     <section className="card min-w-0 p-5" aria-label="Sample orders">
-      <h2 className="section-title">Sample orders{rows && ` (${rows.length})`}</h2>
+      <h2 className="section-title">Sample orders</h2>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-clay">Could not load sample orders.{" "}
           <button type="button" className="underline" onClick={() => { setError(false); setAttempt(attempt + 1); }}>Retry</button>
         </p>
-      ) : !rows?.length ? (
-        <p className="mt-3 text-sm text-muted">{rows ? "No sample orders yet." : "Loading sample orders…"}</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {rows.map((row) => (
-            <li key={row.id} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere]">
-              {renderSample(row)}
-            </li>
-          ))}
-        </ul>
-      )}
+      ) : <p role="status" className="mt-3 text-sm text-muted">Loading sample orders?</p>}
     </section>
   );
 }

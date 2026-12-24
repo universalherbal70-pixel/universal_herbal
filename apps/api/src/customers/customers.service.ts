@@ -163,13 +163,31 @@ export class CustomersService {
   }
 
   async update(id: string, dto: UpdateCustomerDto): Promise<Customer> {
+    const { linkCompanyId, ...patch } = dto;
+    if (linkCompanyId) {
+      return this.prisma.$transaction(async (tx) => {
+        const company = await tx.businessAccount.findUnique({ where: { id: linkCompanyId }, select: { id: true } });
+        if (!company) throw new NotFoundException("Company not found");
+        const contact = await tx.customer.findUnique({
+          where: { id, status: { not: "archived" } }, select: { contactDetails: true },
+        });
+        if (!contact) throw new NotFoundException("Customer not found");
+        const details = (contact.contactDetails ?? {}) as Prisma.JsonObject;
+        const ids = details.linkedCompanyIds;
+        const linkedCompanyIds = [...new Set([...(Array.isArray(ids) ? ids : []), linkCompanyId])];
+        return mapCustomer(await tx.customer.update({
+          where: { id }, include: customerOrderHistory,
+          data: { ...patch, contactDetails: { ...details, linkedCompanyIds } },
+        }));
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }
     await this.findOne(id);
     try {
       const row = await this.prisma.customer.update({
         where: { id },
         include: customerOrderHistory,
         data: {
-          ...dto,
+          ...patch,
           ...(dto.website === "" ? { website: null } : {}),
           ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
           ...(dto.name ? { initials: initialsOf(dto.name) } : {}),

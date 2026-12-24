@@ -9,18 +9,21 @@ import { PageHeader } from "@/components/ui/page-header";
 const destinations = [
   ...navigation.filter(({ label }) => label === "Sales" || label === "Activity").flatMap(({ items }) => items),
   orderInvoicesNavItem,
-].filter(({ href }) => href !== "/accounts").map(({ href, label }) => ({
+].map(({ href, label }) => ({
   href,
-  label: href === "/customers" ? "Contacts" : href === "/activity/email" ? "Emails" : label,
+  label: href === "/accounts" ? "Companies" : href === "/customers" ? "Contacts" : href === "/activity/email" ? "Emails" : label,
 })).sort((a, b) => a.label.localeCompare(b.label));
 
-export function CompaniesHeader({ actions }: { actions: ReactNode }) {
+export function CompaniesHeader({ actions, contacts = false, current = contacts ? "/customers" : "/accounts",
+  title = contacts ? "Contacts" : "Companies", titleBadge, description }: {
+  actions: ReactNode; contacts?: boolean; current?: string; title?: string; titleBadge?: ReactNode; description?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
   const query = search.trim().toLowerCase();
-  const results = destinations.filter(({ label }) => label.toLowerCase().includes(query));
+  const results = destinations.filter(({ label, href }) => href !== current && label.toLowerCase().includes(query));
 
   useEffect(() => {
     if (!open) return;
@@ -46,11 +49,11 @@ export function CompaniesHeader({ actions }: { actions: ReactNode }) {
 
   return (
     <div className="relative">
-      <PageHeader eyebrow="Sales" actions={actions} title={
+      <PageHeader eyebrow="Sales" actions={actions} titleBadge={titleBadge} description={description} title={
         <button ref={trigger} type="button" className="inline-flex cursor-pointer items-center gap-2 rounded-lg focus-visible:outline-emerald"
           aria-expanded={open} aria-controls={open ? "company-navigation" : undefined}
           onClick={() => { setSearch(""); setOpen(!open); }}>
-          Companies <ChevronDown aria-hidden="true" className={open ? "size-5 rotate-180" : "size-5"} />
+          {title} <ChevronDown aria-hidden="true" className={open ? "size-5 rotate-180" : "size-5"} />
         </button>
       } />
       {open && (

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
 import type { Lead, LeadSource, LeadStage } from "@herbal/types";
 import { leadSchema } from "@herbal/validations";
-import { leadStages } from "@herbal/config";
+import { leadStatuses as leadStages, leadStatus } from "@/lib/lead-status";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
@@ -143,7 +143,7 @@ export function AddLeadModal({ open, onClose, defaultStage = "new", lead }: AddL
             </select>
           </Field>
           <Field label="Stage" error={errors.stage}>
-            <select name="stage" className="select" defaultValue={lead?.stage ?? defaultStage}>
+            <select name="stage" className="select" defaultValue={leadStatus(lead?.stage ?? defaultStage)}>
               {leadStages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
                   {stage.label}

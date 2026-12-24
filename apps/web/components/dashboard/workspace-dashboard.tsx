@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { currency, percent } from "@herbal/shared";
 import { isChemicalCategory } from "@herbal/types";
-import { brand, leadStages } from "@herbal/config";
+import { dealStage, dealStages } from "@/lib/deals";
+import { brand } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
 import { OVERVIEW_ORDER_LIMIT } from "@/lib/orders";
 import { businessDate, forecastPeriod } from "@/lib/sales-forecast";
@@ -45,7 +46,7 @@ export function WorkspaceDashboard() {
   const { state, user } = useCrm();
   const reduced = useReducedMotion();
   const [period, setPeriod] = useState("7d");
-  const showLeadPerformance = user?.role === "admin" || user?.role === "sales";
+  const showDealPerformance = user?.role === "admin" || user?.role === "sales";
 
   const {
     kpis,
@@ -59,7 +60,8 @@ export function WorkspaceDashboard() {
     pipeline: insightPipeline,
   } = state.insights;
 
-  const now = new Date(nowIso || Date.now());
+  const [loadedAt] = useState(() => Date.now());
+  const now = new Date(nowIso || loadedAt);
   const today = businessDate(now);
   const month = forecastPeriod("month", now);
   const periodStart = month.start.slice(0, 7);
@@ -75,15 +77,28 @@ export function WorkspaceDashboard() {
   const targetPercent = target ? (achieved / target) * 100 : 0;
   const targetDaysLeft = nowIso ? Math.max(0, (Date.parse(month.end) - Date.parse(today)) / 86_400_000 - 1) : null;
 
+  const dealsByRep = new Map<string, number>();
+  for (const deal of state.deals) {
+    if (deal.ownerId && businessDate(new Date(deal.createdAt)).slice(0, 7) === periodStart) {
+      dealsByRep.set(deal.ownerId, (dealsByRep.get(deal.ownerId) ?? 0) + 1);
+    }
+  }
+  const salesReps = (state.insights.topSalesReps ?? []).map(rep => ({
+    ...rep, dealCount: dealsByRep.get(rep.id) ?? 0,
+  })).sort((a, b) => b.dealCount - a.dealCount);
   const chartData = period === "7d" ? weeklyRevenue : revenueSeries;
 
   const pipelineStages = [
-    ...leadStages.flatMap((stage) => {
-      const grouped = insightPipeline.find((item) => item.stage === stage.id);
-      return grouped ? [{ label: stage.label, count: grouped.count, value: grouped.value, accent: stage.accent }] : [];
+    ...dealStages.flatMap((stage) => {
+      const grouped = insightPipeline.filter(item => dealStage(item.stage) === stage.id);
+      return grouped.length ? [{
+        label: stage.label, accent: stage.accent,
+        count: grouped.reduce((sum, item) => sum + item.count, 0),
+        value: grouped.reduce((sum, item) => sum + item.value, 0),
+      }] : [];
     }),
     ...insightPipeline
-      .filter((item) => !leadStages.some((stage) => stage.id === item.stage))
+      .filter((item) => !dealStages.some((stage) => stage.id === dealStage(item.stage)))
       .map((item) => ({
         label: item.stage.charAt(0).toUpperCase() + item.stage.slice(1),
         count: item.count,
@@ -365,10 +380,10 @@ export function WorkspaceDashboard() {
         </div>
       </section>
 
-      <div className={cn("grid w-full items-stretch gap-3.5", showLeadPerformance && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+      <div className={cn("grid w-full items-stretch gap-3.5", showDealPerformance && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
         <ConversionFunnel />
-        {showLeadPerformance ? (
-          <TopSalesReps reps={state.insights.topSalesReps ?? []} personal={user?.role === "sales"} />
+        {showDealPerformance ? (
+          <TopSalesReps reps={salesReps} personal={user?.role === "sales"} />
         ) : null}
       </div>
 
@@ -449,7 +464,7 @@ export function WorkspaceDashboard() {
             </span>
           </div>
           <div className="mt-3">
-            <ActivityFeed items={activities} />
+            <ActivityFeed items={activities.filter(item => item.kind !== "lead")} />
           </div>
         </div>
       </section>

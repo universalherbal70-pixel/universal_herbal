@@ -6,6 +6,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { JwtModule } from "@nestjs/jwt";
 import { TransporterReceiptsController, TransporterSync } from "./logistics/transporter-receipts";
 import { AppController } from "./app.controller";
+import { WhatsAppController } from "./whatsapp.controller";
 import { AccountsModule } from "./accounts/accounts.module";
 import { JwtAuthGuard } from "./common/jwt-auth.guard";
 import { AutomationModule } from "./automation/automation.controller";
@@ -108,7 +109,7 @@ function resolveJwtSecret(config: ConfigService): string {
     SupportModule,
     SampleRequestsModule,
   ],
-  controllers: [AppController, TransporterReceiptsController],
+  controllers: [AppController, TransporterReceiptsController, WhatsAppController],
   providers: [TransporterSync, { provide: APP_GUARD, useClass: JwtAuthGuard }],
 })
 export class AppModule {}

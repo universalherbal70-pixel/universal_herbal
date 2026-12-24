@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Eye, Plus, Save, Send, ShieldAlert, X } from "lucide-react";
 import { brand } from "@herbal/config";
+import { ComposeMail } from "@/components/activity/compose-mail";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { saveQuote } from "@/lib/api";
@@ -57,7 +58,16 @@ export function QuoteBuilder() {
   const params = useSearchParams();
   const drafts = useQuoteDrafts();
   const { data, error, retry } = useQuotes();
+  const { state, hydrated: crmReady } = useCrm();
   const draftId = params.get("draft");
+  const dealId = draftId ? null : params.get("dealId");
+  const customerId = draftId || dealId ? null : params.get("customerId");
+  const selectedCustomer = state.customers.find(item => item.id === customerId);
+  if (customerId && !crmReady) return <p role="status">Loading customer...</p>;
+  if (customerId && !selectedCustomer) return <p role="alert">Customer unavailable.</p>;
+  const deal = state.deals.find(item => item.id === dealId);
+  if (dealId && !crmReady) return <p role="status">Loading deal...</p>;
+  if (dealId && !deal) return <p role="alert">Deal unavailable.</p>;
   const record = data?.rows.find(({ id }) => id === draftId);
   const draft = record ? (record.editable ? record : undefined) : drafts.find(({ id }) => id === draftId);
 
@@ -70,14 +80,23 @@ export function QuoteBuilder() {
   }
 
   const lastNumber = Math.max(0, ...[...drafts, ...(data?.rows ?? [])].map(({ number }) => Number(number.match(/^Q-(\d+)$/)?.[1] ?? 0)));
-  return <QuoteForm key={draftId ?? "new"} draft={draft} editing={Boolean(record)} nextNumber={`Q-${String(lastNumber + 1).padStart(4, "0")}`} />;
+  return <QuoteForm key={draftId ?? dealId ?? customerId ?? "new"} selectedCustomer={selectedCustomer} draft={draft} deal={deal} editing={Boolean(record)} nextNumber={`Q-${String(lastNumber + 1).padStart(4, "0")}`} />;
 }
 
-function QuoteForm({ draft, editing, nextNumber }: { draft?: QuoteDraft; editing: boolean; nextNumber: string }) {
+function QuoteForm({ draft, deal, editing, nextNumber, selectedCustomer }: { selectedCustomer?: import("@herbal/types").Customer; deal?: import("@herbal/types").Lead; draft?: QuoteDraft; editing: boolean; nextNumber: string }) {
   const router = useRouter();
-  const { state, hydrated } = useCrm();
+  const { state, hydrated, reloadWorkspace } = useCrm();
+  const [quotation, setQuotation] = useState<{ subject: string; body: string; quoteId: string; quoteTotal: string }>();
   const form = useRef<HTMLFormElement>(null);
-  const [quote, setQuote] = useState(() => draft ?? newQuote(nextNumber));
+  const [quote, setQuote] = useState<QuoteDraft>(() => {
+    if (draft) return draft;
+    const fresh = newQuote(nextNumber);
+    if (selectedCustomer) return { ...fresh, customerId: selectedCustomer.id,
+      customer: selectedCustomer.company?.trim() || selectedCustomer.name, contact: selectedCustomer.name };
+    if (!deal) return fresh;
+    return { ...fresh, dealId: deal.id, customer: deal.company || deal.name,
+      title: deal.name.slice(0, 140), contact: deal.details?.deal?.contactName ?? "" };
+  });
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -134,37 +153,61 @@ function QuoteForm({ draft, editing, nextNumber }: { draft?: QuoteDraft; editing
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving.current) return;
     const normalized = getFormData();
-    if (!normalized) return;
+    if (normalized && await persist(normalized)) returnToRecord();
+  }
+
+  function returnToRecord() {
+    router.push(quote.dealId ? `/deals/${encodeURIComponent(quote.dealId)}` : quotesPath);
+  }
+
+  async function persist(normalized: QuoteDraft) {
+    if (saving.current) return false;
     saving.current = true;
     setBusy(true);
     try {
       const { id, number, title, customerId, customer, contact, issuedOn, validUntil, currency, lines, notes, showBrand } = normalized;
-      await saveQuote({ id, number, title, customerId, customer, contact, issuedOn, validUntil, currency, lines, notes, showBrand }, editing);
+      await saveQuote({ id, dealId: quote.dealId, number, title, customerId, customer, contact, issuedOn, validUntil, currency, lines, notes, showBrand }, editing);
       clearLocalQuoteDraft(id);
-      router.push(quotesPath);
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the quote.");
+      return false;
+    } finally {
       saving.current = false;
       setBusy(false);
     }
   }
 
-  function prepareEmail() {
+  async function prepareEmail() {
     if (!form.current?.reportValidity()) return;
     const normalized = getFormData();
     if (!normalized) return;
-    if (normalized.lines.some(({ product }) => !product.trim())) {
-      setError("Enter a product for each line before preparing the email.");
+    const items = normalized.lines.flatMap((line, index) => {
+      const product = line.product.trim() || products.find(item => item.id === line.productId)?.name;
+      if (product) return [{ ...line, product }];
+      if (line.unitPrice.trim()) return [{ ...line, product: `Item ${index + 1}` }];
+      return [];
+    });
+    if (!items.length) {
+      setError("Select a product, type a name, or enter a unit price to prepare the quote email.");
+      form.current.querySelector<HTMLInputElement>('[aria-label="Product, line 1"]')?.focus();
       return;
     }
-    const lines = normalized.lines.map((line) => `${line.product.trim()} × ${line.quantity}: ${quoteMoney(quoteTotals([line]).total, normalized.currency)}`);
-    const body = [`Quote ${normalized.number} for ${normalized.customer}`, ...lines, `Total: ${quoteMoney(quoteTotals(normalized.lines).total, normalized.currency)}`];
-    window.location.href = `mailto:?subject=${encodeURIComponent(normalized.title)}&body=${encodeURIComponent(body.join("\n"))}`;
+    const lines = items.map((line) => `${line.product} × ${line.quantity}: ${quoteMoney(quoteTotals([line]).total, normalized.currency)}`);
+    const body = [`Quote ${normalized.number} for ${normalized.customer}`, ...lines, `Total: ${quoteMoney(quoteTotals(items).total, normalized.currency)}`];
+    if (await persist({ ...normalized, lines: items })) {
+      setQuotation({
+        subject: normalized.title,
+        body: body.join("\n"),
+        quoteId: normalized.id,
+        quoteTotal: normalized.currency + ":" + quoteTotals(items).total,
+      });
+    }
   }
 
   return (
+    <>
     <form ref={form} id="quote-form" onSubmit={save} className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex items-center gap-3">
@@ -174,7 +217,7 @@ function QuoteForm({ draft, editing, nextNumber }: { draft?: QuoteDraft; editing
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-secondary" onClick={() => setPreview(true)}><Eye aria-hidden="true" className="size-4" /> Preview</button>
           <button type="submit" className="btn-secondary" disabled={busy}><Save aria-hidden="true" className="size-4" /> {busy ? "Saving?" : "Save Draft"}</button>
-          <button type="button" className="btn-primary" onClick={prepareEmail}><Send aria-hidden="true" className="size-4" /> Prepare email</button>
+          <button type="button" className="btn-primary" disabled={busy} onClick={prepareEmail}><Send aria-hidden="true" className="size-4" /> Prepare email</button>
         </div>
       </div>
       {error && <p role="alert" className="rounded-xl bg-clay/10 p-3 text-sm text-clay">{error}</p>}
@@ -272,5 +315,17 @@ function QuoteForm({ draft, editing, nextNumber }: { draft?: QuoteDraft; editing
         <QuoteSummary quote={quote} />
       </Modal>}
     </form>
+    {quotation && <ComposeMail
+      quotation={quotation}
+      recipient={state.customers.find(customer => customer.id === quote.customerId)?.email
+        || state.deals.find(item => item.id === quote.dealId)?.email}
+      onClose={() => setQuotation(undefined)}
+      onSaved={message => {
+        setQuotation(undefined);
+        if (message.folder === "sent") void reloadWorkspace();
+        returnToRecord();
+      }}
+    />}
+    </>
   );
 }

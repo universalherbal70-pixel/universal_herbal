@@ -92,6 +92,12 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
+  enqueueGreeting(jobId: string, data: { phoneId: string; to: string }) {
+    return this.add(QUEUE_NAMES.whatsapp, "greeting", data, 0, {
+      jobId, removeOnComplete: { age: 8 * 86400 }, removeOnFail: { age: 8 * 86400 },
+    });
+  }
+
   enqueueNotification(data: NotificationJobData, delay?: number) {
     return this.add(QUEUE_NAMES.notifications, "deliver", data, delay);
   }

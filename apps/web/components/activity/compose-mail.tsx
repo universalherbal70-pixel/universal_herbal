@@ -14,7 +14,9 @@ function localDateTime(value?: string) {
   return `${localDay(date)}T${clock}`;
 }
 
-export function ComposeMail({ inline = false, draft, received = false, onClose, onSaved }: {
+export function ComposeMail({ recipient, inline = false, draft, quotation, received = false, onClose, onSaved }: {
+  quotation?: Pick<MailMessage, "subject" | "body" | "quoteId" | "quoteTotal">;
+  recipient?: string;
   inline?: boolean;
   draft?: MailMessage;
   received?: boolean;
@@ -72,6 +74,8 @@ export function ComposeMail({ inline = false, draft, received = false, onClose, 
     setError("");
     try {
       onSaved(await saveMail({
+        quoteId: quotation?.quoteId ?? draft?.quoteId,
+        quoteTotal: quotation?.quoteTotal ?? draft?.quoteTotal,
         address, subject, body,
         senderName: received ? field("senderName") || undefined : undefined,
         action: action as SaveMailInput["action"],
@@ -88,11 +92,14 @@ export function ComposeMail({ inline = false, draft, received = false, onClose, 
       <form className={inline ? "card space-y-5 p-5 sm:p-7" : "space-y-4"} onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-3">
           <label className="grid gap-1 text-sm font-medium">{received ? "From" : "To"}
-            <input autoFocus placeholder="recipient@example.com" name="address" type="email" className="input" required maxLength={254} defaultValue={draft?.address} />
+            <input autoFocus placeholder="recipient@example.com" name="address" type="email" className="input" required maxLength={254} defaultValue={draft?.address ?? recipient} />
           </label>
           {received && <label className="grid gap-1 text-sm font-medium">Sender name<input className="input" name="senderName" maxLength={140} /></label>}
-          <label className="grid gap-1 text-sm font-medium">Subject<input className="input" placeholder="What is this email about?" name="subject" required maxLength={180} defaultValue={draft?.subject} /></label>
-          <label className="grid gap-1 text-sm font-medium">Message<textarea className="textarea" name="body" placeholder="Write your message..." rows={inline ? 11 : 6} maxLength={12000} defaultValue={draft?.body} /></label>
+          {(quotation || draft?.quoteId) && <p className="text-sm text-muted">
+            Sending marks the quotation as sent. For open deals, a positive INR total updates the deal value in whole rupees.
+          </p>}
+          <label className="grid gap-1 text-sm font-medium">Subject<input className="input" placeholder="What is this email about?" name="subject" required maxLength={180} defaultValue={draft?.subject ?? quotation?.subject} /></label>
+          <label className="grid gap-1 text-sm font-medium">Message<textarea className="textarea" name="body" placeholder="Write your message..." rows={inline ? 11 : 6} maxLength={12000} defaultValue={draft?.body ?? quotation?.body} /></label>
           {!received && signatures.length > 0 && (
             <label className="grid gap-1 text-sm font-medium">Signature
               <select className="select" value={chosenSignatureId} onChange={(event) => setSignatureId(event.target.value)}>

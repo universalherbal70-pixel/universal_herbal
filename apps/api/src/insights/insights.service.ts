@@ -5,8 +5,8 @@ import type {
   CallDetails,
   CategorySales,
   ChartPoint,
-  DocumentLink,
-  DocumentRecordKind,
+  TaskLink,
+  TaskRecordKind,
   InsightsSummary,
   Kpi,
   MetricKey,
@@ -45,9 +45,10 @@ const callKindByOutcome = {
 } as const;
 
 const meetingKind = SALES_ACTIVITY_PREFIX + "meeting";
-const salesRecordPaths = { deal: "deals", company: "accounts", contact: "customers" } as const;
+const salesRecordPaths = { lead: "leads", deal: "deals", company: "accounts", contact: "customers" } as const;
 
-function mapSalesActivity(row: Activity, link?: DocumentLink): SalesActivityEntry {
+function mapSalesActivity(row: Activity, link?: TaskLink): SalesActivityEntry {
+  const quotation = row.emailFolder === "sent" && (row.emailDetails as { quoteSummary?: string } | null)?.quoteSummary;
   const meeting = row.meetingStartsAt && row.meetingDetails
     ? { ...(row.meetingDetails as Omit<MeetingDetails, "startsAt">), startsAt: row.meetingStartsAt.toISOString() }
     : undefined;
@@ -57,8 +58,8 @@ function mapSalesActivity(row: Activity, link?: DocumentLink): SalesActivityEntr
   return {
     id: row.id,
     kind: row.kind.slice(SALES_ACTIVITY_PREFIX.length) as SalesActivityKind,
-    title: row.title,
-    detail: row.detail,
+    title: quotation ? "Quotation sent - " + row.title : row.title,
+    detail: quotation ? quotation + "\n" + row.detail : row.detail,
     actor: row.actor,
     actorId: row.actorId ?? "",
     createdAt: row.createdAt.toISOString(),
@@ -523,10 +524,13 @@ export class InsightsService {
       if (!row) throw new NotFoundException("Meeting not found.");
       return mapSalesActivity(row);
     }
+    const href = dto.recordKind && dto.recordId ? `/${salesRecordPaths[dto.recordKind]}/${dto.recordId}` : null;
+    const link = href ? (await this.salesRecordLinks([{ href }])).get(href) : undefined;
+    if (href && !link) throw new NotFoundException("Linked record not found.");
     const row = await this.prisma.activity.create({
-      data: { ...data, kind: meetingKind, detail: "", actorId: user.id, actor: user.name },
+      data: { ...data, kind: meetingKind, detail: "", actorId: user.id, actor: user.name, href },
     });
-    return mapSalesActivity(row);
+    return mapSalesActivity(row, link);
   }
 
   async calls(userId: string) {
@@ -578,20 +582,23 @@ export class InsightsService {
   }
 
   private async salesRecordLinks(rows: { href: string | null }[]) {
-    const ids = (kind: DocumentRecordKind) => {
+    const ids = (kind: TaskRecordKind) => {
       const prefix = `/${salesRecordPaths[kind]}/`;
       return [...new Set(rows.flatMap(({ href }) => href?.startsWith(prefix) ? [href.slice(prefix.length)] : []))];
     };
+    const leadIds = ids("lead");
     const dealIds = ids("deal");
     const companyIds = ids("company");
     const contactIds = ids("contact");
     const select = { id: true, name: true };
-    const [deals, companies, contacts] = await Promise.all([
+    const [deals, companies, contacts, leads] = await Promise.all([
       dealIds.length ? this.prisma.deal.findMany({ where: { id: { in: dealIds } }, select: { ...select, company: true, details: true } }) : [],
       companyIds.length ? this.prisma.businessAccount.findMany({ where: { id: { in: companyIds } }, select }) : [],
       contactIds.length ? this.prisma.customer.findMany({ where: { id: { in: contactIds } }, select }) : [],
+      leadIds.length ? this.prisma.lead.findMany({ where: { id: { in: leadIds } }, select }) : [],
     ]);
-    const results: DocumentLink[] = [
+    const results: TaskLink[] = [
+      ...leads.map((lead) => ({ kind: "lead" as const, ...lead })),
       ...deals.map((deal) => ({ kind: "deal" as const, id: deal.id, name: (deal.details as { deal?: unknown } | null)?.deal ? deal.name : deal.company?.trim() || deal.name })),
       ...companies.map((company) => ({ kind: "company" as const, ...company })),
       ...contacts.map((contact) => ({ kind: "contact" as const, ...contact })),

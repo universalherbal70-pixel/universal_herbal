@@ -78,7 +78,7 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
   pending: "Pending",
   confirmed: "Confirmed",
   packed: "Packed",
-  shipped: "Dispatched",
+  shipped: "Shipped",
   delivered: "Delivered",
   cancelled: "Cancelled",
 };

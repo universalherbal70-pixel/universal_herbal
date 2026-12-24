@@ -10,10 +10,11 @@ type PipelineItem = { id: string; stage: string; value?: number };
 type PipelineStage<Stage extends string> = { id: Stage; label: string; accent: string };
 
 export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
-  label, itemLabel, stages, items, onMove, canMove, addHref, emptyText, renderCard, showValue = true,
+  label, itemLabel, addLabel, stages, items, onMove, canMove, addHref, emptyText, renderCard, showValue = true,
 }: {
   label: string;
   itemLabel: string;
+  addLabel?: string;
   stages: readonly PipelineStage<Stage>[];
   items: Item[];
   onMove: (item: Item, stage: Stage) => void;
@@ -105,7 +106,7 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
               </ul>
               {href && (
                 <Link href={href} className="flex items-center gap-1.5 border-t border-line px-3 py-2.5 text-xs font-semibold text-forest hover:bg-mint/35">
-                  <Plus aria-hidden="true" className="size-3.5" /> Add {itemLabel}
+                  <Plus aria-hidden="true" className="size-3.5" /> Add {addLabel ?? itemLabel}
                 </Link>
               )}
             </section>

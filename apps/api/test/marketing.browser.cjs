@@ -141,7 +141,6 @@ module.exports = async ({ base, token, other, call, plan }) => {
           (l) => l.kind === "sample",
         ).recordId;
         const path = "samples/" + sampleId;
-        await call(path + "/progress", { trialStatus: "Awaiting approval" }, "PATCH");
         await call(path + "/approve", {}, "PATCH");
         for (const trialStatus of ["Dispatched", "Testing in progress", "Trial complete"])
           await call(path + "/progress", { trialStatus }, "PATCH");

@@ -2,7 +2,7 @@ import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min } from "cl
 import type { DocumentCategory, DocumentRecordKind } from "@herbal/types";
 
 const categories = ["proposal", "contract", "marketing", "billing", "onboarding"];
-const recordKinds = ["deal", "company", "contact"];
+const recordKinds = ["lead", "deal", "company", "contact"];
 
 export class DocumentQuery {
   @IsOptional() @IsString() @Length(0, 180)

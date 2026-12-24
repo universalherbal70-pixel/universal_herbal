@@ -36,7 +36,7 @@ import {
 
 const salesOrderTabs: { id: SalesOrderTab; label: string }[] = [
   { id: "all", label: "All" },
-  ...orderStatuses.map((id) => ({ id, label: orderStatusLabels[id] })),
+  ...orderStatuses.filter(id => id !== "packed").map((id) => ({ id, label: orderStatusLabels[id] })),
 ];
 
 function OrdersPageContent() {
@@ -49,7 +49,9 @@ function OrdersPageContent() {
   const overviewLimit =
     Number.isFinite(limitParam) && limitParam > 0 ? Math.min(Math.floor(limitParam), 100) : null;
   const requestedTab = searchParams.get("tab");
-  const status = requestedTab === "dispatch" ? "packed" : salesOrderTabs.find(({ id }) => id === requestedTab)?.id ?? "all";
+  const status = requestedTab === "dispatch" || requestedTab === "packed" ? "confirmed"
+    : requestedTab === "dispatched" ? "shipped"
+    : salesOrderTabs.find(({ id }) => id === requestedTab)?.id ?? "all";
   const [searchFilter, setSearchFilter] = useState({ tab: status, value: "" });
   const search = searchFilter.tab === status ? searchFilter.value : "";
   const setSearch = (value: string) => setSearchFilter({ tab: status, value });
@@ -121,7 +123,7 @@ function OrdersPageContent() {
       ["pending", "partial", "overdue"].includes(order.paymentStatus),
     );
     const awaitingValue = awaiting.reduce((sum, order) => sum + order.total, 0);
-    const inTransit = baseOrders.filter((order) => ["packed", "shipped"].includes(order.status)).length;
+    const inTransit = baseOrders.filter((order) => order.status === "shipped").length;
     return {
       total: baseOrders.length,
       revenue,
@@ -143,7 +145,7 @@ function OrdersPageContent() {
 
   function orderStatus(order: Order) {
     return <>
-      {orderIsAwaitingDispatch(order) ? <span className="chip bg-gold-soft text-amber-900">Ready for dispatch</span>
+      {orderIsAwaitingDispatch(order) ? <span className="chip bg-gold-soft text-amber-900">Ready to ship</span>
         : <StatusBadge kind="order" value={order.status} />}
       {order.courierPartner && <span className="text-xs text-muted">{order.courierPartner}</span>}
     </>;
@@ -171,7 +173,7 @@ function OrdersPageContent() {
       <PageHeader
         eyebrow="Inventory / Orders"
         title="Sales Orders"
-        description="Track chemical sample orders, dispatches, and payments."
+        description="Track sales orders, shipments, and payments."
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary hidden sm:inline-flex">
@@ -199,7 +201,7 @@ function OrdersPageContent() {
           { label: "Total orders", value: String(stats.total), hint: "All catalogue types", icon: FlaskConical, color: "bg-mint text-forest" },
           { label: "Order value", value: currency(stats.revenue, true), hint: "Excluding cancellations", icon: IndianRupee, color: "bg-sky/15 text-sky" },
           { label: "Awaiting payment", value: currency(stats.awaitingValue, true), hint: `${stats.awaiting} orders to collect`, icon: Wallet, color: "bg-clay/10 text-clay" },
-          { label: "In transit", value: String(stats.inTransit), hint: "Packed or dispatched", icon: Truck, color: "bg-gold-soft text-forest" },
+          { label: "In transit", value: String(stats.inTransit), hint: "Shipped, awaiting delivery", icon: Truck, color: "bg-gold-soft text-forest" },
         ]} />
 
       <section className="card overflow-hidden" aria-label="Sales order list">

@@ -3,29 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, FlaskConical, Pencil } from "lucide-react";
 import { sampleTrialStatuses, type SampleRequest } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { OrderWorkspace } from "@/components/orders/order-workspace";
+import { SampleRequestForm } from "./sample-request-form";
 import { useToast } from "@/components/ui/toast";
-import { approveSampleRequest, getSampleRequest, updateSampleProgress } from "@/lib/api";
+import { approveSampleRequest, getSampleRequest, listSampleAssignees, updateSampleProgress } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { sampleDate, sampleErrorText, sampleNumber, sampleStatusStyles, sampleWorkflow } from "@/lib/sample-requests";
 import { cn } from "@/lib/utils";
 
 const nextActions = {
-  Requested: "Send for approval",
+  Requested: "Approve request",
   "Awaiting approval": "Approve request",
   "Awaiting dispatch": "Mark dispatched",
   Dispatched: "Start testing",
   "Testing in progress": "Complete trial",
 } as const;
 
-const queueLabels = { requests: "Request", approvals: "Approve", dispatch: "Dispatch", tracking: "Tracking", feedback: "Feedback", conversion: "Conversion" };
-
 export function SampleRequestDetail({ id, backHref }: { id: string; backHref: string }) {
   const router = useRouter();
-  const { user } = useCrm();
+  const { user, state, hydrated, error: catalogueError } = useCrm();
+  const [assignees, setAssignees] = useState<Awaited<ReturnType<typeof listSampleAssignees>>>();
   const { toast } = useToast();
   const [request, setRequest] = useState<SampleRequest>();
   const [loadError, setLoadError] = useState("");
@@ -82,79 +82,72 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
   }
 
   const currentStep = sampleTrialStatuses.indexOf(request.trialStatus);
-  const nextStatus = sampleTrialStatuses[currentStep + 1];
+  const nextStatus = request.trialStatus === "Requested" ? "Awaiting dispatch" : sampleTrialStatuses[currentStep + 1];
   const nextLabel = nextStatus ? nextActions[request.trialStatus as keyof typeof nextActions] : undefined;
   const workflow = sampleWorkflow(request);
   const canAdvance = user?.role === "admin";
-  const conversionActions = request.conversionStatus === "Pending" ? ["Converted", "Rejected"] as const : ["Pending"] as const;
 
-  return <div className="space-y-5">
-    {back}
-    <PageHeader eyebrow="Samples / Request" title={sampleNumber(request.number)} description={request.customerName}
-      actions={currentStep >= sampleTrialStatuses.indexOf("Dispatched") || request.dispatchedOn
-        ? <Link href={`/logistics?section=sample-dispatch&search=${sampleNumber(request.number)}`} className="btn-secondary">
-          View in Logistics
-        </Link> : undefined} />
-    {actionError && <p role="alert" className="card p-4 text-sm text-clay">{actionError}</p>}
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <section className="card overflow-hidden" aria-labelledby="sample-progress-heading">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-mint/40 p-5">
-          <h2 id="sample-progress-heading" className="section-title flex items-center gap-2">
-            <ClipboardCheck aria-hidden="true" className="size-5 text-forest" /> Sample progress
-          </h2>
-          <span className={cn("chip", sampleStatusStyles[workflow.label])}>{workflow.label}</span>
+  const card = "card [overflow-wrap:anywhere]";
+  const fields = (items: [string, string | null][]) => <dl className="grid gap-4 text-sm">
+    {items.map(([label, value]) => <div key={label}>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-1 whitespace-pre-wrap font-medium">{value || "—"}</dd>
+    </div>)}
+  </dl>;
+  const summary = "cursor-pointer p-4 font-semibold";
+  return <>
+    <OrderWorkspace sample={request} header={<>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
+          {back}
+          {canAdvance && <button type="button" disabled={!hydrated || busy} className="btn-ghost text-sm"
+            onClick={() => void run(async () => setAssignees(await listSampleAssignees()))}>
+            <Pencil className="size-4" /> Edit
+          </button>}
         </div>
-        <div className="space-y-4 p-5">
-          <ol className="space-y-3" aria-label="Trial progress">
-            {sampleTrialStatuses.map((step, index) => <li key={step} aria-current={index === currentStep ? "step" : undefined}
-              className="flex items-center gap-3 text-sm">
-              <span aria-hidden="true" className={cn("grid size-7 place-items-center rounded-full border border-line", index < currentStep && "bg-forest text-white", index === currentStep && "border-forest bg-mint text-forest")}>
-                {index < currentStep ? <Check className="size-4" /> : index + 1}
-              </span>
-              <span className={index === currentStep ? "font-semibold text-forest" : "text-muted"}>{step}</span>
-            </li>)}
-          </ol>
-          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-            {canAdvance && nextLabel && nextStatus && <button type="button" className="btn-primary" disabled={busy}
-              onClick={() => void saveProgress(() => nextStatus === "Awaiting dispatch"
-                ? approveSampleRequest(id) : updateSampleProgress(id, { trialStatus: nextStatus }))}>
-              {busy ? "Updating..." : nextLabel} <ArrowRight aria-hidden="true" className="size-3.5" />
-            </button>}
-            <Link href={`/samples?view=${workflow.view}`} className="btn-secondary">Open {queueLabels[workflow.view]}</Link>
+        <div className="space-y-3 p-4">
+          <div className="flex items-center gap-3">
+            <FlaskConical className="size-8 shrink-0 rounded-full bg-paper-deep p-2 text-ink" />
+            <div className="min-w-0">
+              <p className="text-xs text-muted">{sampleNumber(request.number)}</p>
+              <h1 className="text-lg font-semibold">{request.customerName}</h1>
+            </div>
           </div>
+          <p className="text-sm">{request.productName} · {request.quantity}</p>
+          <p className="text-sm text-muted">Requested {sampleDate(request.requestedOn)}</p>
+          <div className="flex flex-wrap items-center gap-2 text-sm">Status
+            <span className={cn("chip", sampleStatusStyles[workflow.label])}>{workflow.label}</span>
+          </div>
+          {canAdvance && nextLabel && nextStatus && <button type="button" className="btn-primary w-full" disabled={busy}
+            onClick={() => void saveProgress(() => nextStatus === "Awaiting dispatch"
+              ? approveSampleRequest(id) : updateSampleProgress(id, { trialStatus: nextStatus }))}>
+            {busy ? "Updating..." : nextLabel} <ArrowRight aria-hidden="true" className="size-4" />
+          </button>}
+          {actionError && <p role="alert" className="text-sm text-clay">{actionError}</p>}
         </div>
-      </section>
-      <div className="min-w-0 space-y-4">
-        <section className="card space-y-3 p-5" aria-labelledby="sample-details-heading">
-          <h2 id="sample-details-heading" className="section-title">Request details</h2>
-          <dl className="grid grid-cols-2 gap-3 break-words text-sm">
-            {[
-              ["Customer", request.customerName], ["Contact", request.contactPerson],
-              ["Product", `${request.productName} (${request.productSku})`], ["Quantity", request.quantity],
-              ["Application", request.application], ["Assigned to", request.assigneeName],
-              ["Requested on", sampleDate(request.requestedOn)], ["Batch", request.batchNumber],
-              ["Dispatched on", sampleDate(request.dispatchedOn)], ["Courier tracking", request.trackingNumber],
-              ["Follow-up", sampleDate(request.followUpOn)],
-            ].map(([label, value]) => <div key={label}>
-              <dt className="text-xs text-muted">{label}</dt><dd className="font-medium">{value || "—"}</dd>
-            </div>)}
-          </dl>
-          {request.feedback && <div className="border-t border-line pt-3">
-            <h3 className="text-xs font-semibold text-muted">Customer feedback</h3>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm">{request.feedback}</p>
-          </div>}
+    </>} overview={<>
+        <section className={cn(card, "p-5")}>
+          <h2 className="mb-4 font-semibold">Request details</h2>
+          {fields([["Product", request.productName], ["Quantity", request.quantity], ["Application", request.application],
+            ["Customer feedback", request.feedback]])}
         </section>
-        {canAdvance && request.trialStatus === "Trial complete" && <section className="card space-y-3 p-5" aria-labelledby="sample-conversion-heading">
-          <h2 id="sample-conversion-heading" className="section-title">Conversion</h2>
-          <div className="flex flex-wrap gap-2">
-            {conversionActions.map((conversionStatus) => <button key={conversionStatus} type="button"
-              className={conversionStatus === "Converted" ? "btn-primary" : "btn-secondary"} disabled={busy}
-              onClick={() => void saveProgress(() => updateSampleProgress(id, { conversionStatus }))}>
-              {conversionStatus === "Pending" ? "Reopen conversion" : `Mark ${conversionStatus.toLowerCase()}`}
-            </button>)}
-          </div>
-        </section>}
-      </div>
-    </div>
-  </div>;
+        <section className={cn(card, "p-5")}>
+          <h2 className="mb-4 font-semibold">Shipment</h2>
+          {fields([["Batch", request.batchNumber], ["Dispatched on", sampleDate(request.dispatchedOn)], ["Courier tracking", request.trackingNumber]])}
+          {(currentStep >= sampleTrialStatuses.indexOf("Dispatched") || request.dispatchedOn) &&
+            <Link href={"/logistics?section=sample-dispatch&search=" + sampleNumber(request.number)} className="btn-secondary mt-4">View in Logistics</Link>}
+        </section>
+    </>}>
+      <details open className={card}>
+        <summary className={summary}>About this sample</summary>
+        <div className="px-4 pb-5">
+          {fields([["Assigned to", request.assigneeName], ["Contact", request.contactPerson],
+            ["Product SKU", request.productSku], ["Application", request.application],
+            ["Follow-up", sampleDate(request.followUpOn)]])}
+        </div>
+      </details>
+    </OrderWorkspace>
+    {assignees && <SampleRequestForm item={request} customers={state.customers} products={state.products} assignees={assignees}
+      defaultAssignee={request.assigneeId} catalogueError={catalogueError} onClose={() => setAssignees(undefined)}
+      onSaved={saved => { setRequest(saved); setAssignees(undefined); toast({ title: "Sample order updated" }); }} />}
+  </>;
 }

@@ -47,6 +47,9 @@ class SaveQuoteDto implements Omit<QuoteDraft, "createdAt"> {
   @IsOptional() @IsString() @Length(1, 100)
   customerId?: string;
 
+  @IsOptional() @IsString() @Length(1, 100)
+  dealId?: string;
+
   @IsString() @Length(1, 140) @Matches(/\S/)
   customer!: string;
 
@@ -148,7 +151,7 @@ class QuotesController {
 
   private async readQuotes(userId: string, admin: boolean, id?: string) {
     const rows = await this.prisma.$queryRaw<QuoteRow[]>`
-      SELECT q.id, q."ownerId", q.number, q.title, q."customerId", q.customer, q.contact, q."issuedOn", q."validUntil",
+      SELECT q.id, q."ownerId", q.number, q.title, q."dealId", q."customerId", q.customer, q.contact, q."issuedOn", q."validUntil",
         q.currency, q.lines, q.notes, q."showBrand", q.status, q.opens, q."sentAt", q."signedAt", q."acceptedAt", q."createdAt",
         COALESCE(u.name, 'Unassigned') AS owner,
         COALESCE((${admin} OR q."ownerId" = ${userId}) AND q.status = 'Draft', false) AS editable
@@ -161,6 +164,7 @@ class QuotesController {
     return rows.map(({ ownerId, customerId, ...row }) => ({
       ...row,
       customerId: customerId ?? undefined,
+      dealId: row.dealId ?? undefined,
       canAccept: row.status === "Sent" && (admin || ownerId === userId),
       createdAt: row.createdAt.toISOString(),
       sentAt: row.sentAt?.toISOString() ?? null,
@@ -185,6 +189,9 @@ class QuotesController {
     if (linkedIds.length && await this.prisma.product.count({ where: { id: { in: linkedIds } } }) !== linkedIds.length) {
       throw new BadRequestException("Choose products from the catalogue.");
     }
+    if (quote.dealId && !await this.prisma.deal.findUnique({ where: { id: quote.dealId }, select: { id: true } })) {
+      throw new BadRequestException("Choose an existing deal.");
+    }
     const crmCustomer = quote.customerId ? await this.prisma.customer.findUnique({
       where: { id: quote.customerId },
       select: { company: true, name: true },
@@ -204,8 +211,8 @@ class QuotesController {
         WHERE id = ${quote.id} AND (${admin} OR "ownerId" = ${user.id}) AND status = 'Draft' AND NOT "isSample"
         RETURNING id
       ` : await this.prisma.$queryRaw<{ id: string }[]>`
-        INSERT INTO quotes (id, "ownerId", number, title, "customerId", customer, contact, "issuedOn", "validUntil", currency, lines, notes, "showBrand")
-        VALUES (${quote.id}, ${user.id}, ${quote.number.trim()}, ${quote.title.trim()}, ${quote.customerId ?? null}, ${customer},
+        INSERT INTO quotes (id, "ownerId", "dealId", number, title, "customerId", customer, contact, "issuedOn", "validUntil", currency, lines, notes, "showBrand")
+        VALUES (${quote.id}, ${user.id}, ${quote.dealId ?? null}, ${quote.number.trim()}, ${quote.title.trim()}, ${quote.customerId ?? null}, ${customer},
           ${quote.contact.trim()}, ${quote.issuedOn}, ${quote.validUntil}, ${quote.currency}, ${lines}::jsonb, ${quote.notes?.trim() ?? ""}, ${quote.showBrand})
         ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number, title = EXCLUDED.title, customer = EXCLUDED.customer,
           "customerId" = EXCLUDED."customerId", contact = EXCLUDED.contact, "issuedOn" = EXCLUDED."issuedOn", "validUntil" = EXCLUDED."validUntil",

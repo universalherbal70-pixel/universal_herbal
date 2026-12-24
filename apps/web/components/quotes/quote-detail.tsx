@@ -9,7 +9,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { acceptQuote, getQuote } from "@/lib/api";
 import { formatOptionalDate, formatOptionalDateTime } from "@/lib/utils";
 import { quoteMoney, quoteStatusStyles, quoteTotals, quotesPath } from "./quotes";
-import styles from "./quote-detail.module.css";
 
 function formatQuoteDate(date: string) {
   return formatOptionalDate(`${date}T00:00:00`);
@@ -92,7 +91,7 @@ export function QuoteDetail({ id }: { id: string }) {
       </div>
       {error && <p role="alert" className="rounded-xl bg-clay/10 p-4 text-sm text-clay print:hidden">{error}</p>}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)] print:block">
-        <article className={`card min-w-0 overflow-hidden p-5 sm:p-7 ${styles.document}`} aria-label={`Quote document ${quote.number}`}>
+        <article className="quote-print-document card min-w-0 overflow-hidden p-5 sm:p-7" aria-label={`Quote document ${quote.number}`}>
           <header className="flex flex-wrap justify-between gap-4">
             {quote.showBrand && <div className="flex items-center gap-2.5 self-start font-semibold text-ink">
               <span className="grid size-9 place-items-center rounded-lg bg-emerald text-white"><FlaskConical aria-hidden="true" className="size-5" /></span>

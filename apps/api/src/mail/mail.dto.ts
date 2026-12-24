@@ -2,6 +2,12 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEmail, IsIn, IsISO860
 import type { MailChanges, SaveMailInput } from "@herbal/types";
 
 export class SaveMailDto implements SaveMailInput {
+  @IsOptional() @IsString() @Length(1, 100)
+  quoteId?: string;
+
+  @IsOptional() @Matches(/^(INR|USD|GBP|EUR):\d+$/) @MaxLength(30)
+  quoteTotal?: string;
+
   @IsString() @Matches(/\S/) @MaxLength(180)
   subject!: string;
 
