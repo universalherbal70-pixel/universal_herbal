@@ -5,7 +5,7 @@ import { ContactAddressDto } from "../customers/dto/customer.dto";
 
 export class CreateBusinessAccountDto {
   @IsString()
-  @Matches(/\S/, { message: "Enter the account name." })
+  @Matches(/\S/, { message: "Enter the company name." })
   @MaxLength(160)
   name!: string;
 
@@ -104,7 +104,7 @@ export class CreateBusinessAccountDto {
 export class UpdateBusinessAccountDto {
   @IsOptional()
   @IsString()
-  @Matches(/\S/, { message: "Enter the account name." })
+  @Matches(/\S/, { message: "Enter the company name." })
   @MaxLength(160)
   name?: string;
 

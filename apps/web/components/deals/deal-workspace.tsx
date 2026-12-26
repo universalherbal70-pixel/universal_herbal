@@ -1,9 +1,10 @@
 ﻿"use client";
 
+import { RecordList } from "@/components/ui/record-list";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, ChevronDown, Ellipsis, FileText, Handshake, Mail, PanelRight, Pencil, Phone, Plus, StickyNote, ClipboardCheck, Trophy } from "lucide-react";
-import type { CrmTask, Lead, SalesActivityKind } from "@herbal/types";
+import type { CrmTask, Lead, LeadStage, SalesActivityKind } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
 import { AllActivities } from "@/components/activity/all-activities";
 import { TaskDrawer } from "@/components/tasks/task-drawer";
@@ -11,7 +12,7 @@ import { TaskDue } from "@/components/tasks/task-badges";
 import { useQuotes, quotesPath } from "@/components/quotes/quotes";
 import { useToast } from "@/components/ui/toast";
 import { changeTaskStatus, getDeal, listTasks, moveDeal } from "@/lib/api";
-import { dealStage, dealStages, dealTypeLabels, type DealStage } from "@/lib/deals";
+import { dealFormStages, dealTimelineRecords, dealStage, dealTypeLabels } from "@/lib/deals";
 import { useCrm } from "@/lib/crm-store";
 import { cn } from "@/lib/utils";
 import { CollapsibleRecords, CompanyRecords } from "@/components/accounts/company-records";
@@ -20,6 +21,7 @@ import { ComposeMail } from "@/components/activity/compose-mail";
 import { MeetingForm } from "@/components/activity/meeting-form";
 import { DocumentsWorkspace } from "@/components/documents/documents-workspace";
 import { RelatedPayments } from "@/components/accounts/related-payments";
+import { RecordSamples } from "@/components/products/record-samples";
 import { CreateDealForm } from "./create-deal-form";
 
 const action = "inline-flex items-center justify-center gap-2 rounded-lg border border-blue-800 px-4 py-2.5 text-sm font-medium text-blue-900 hover:bg-blue-50";
@@ -46,7 +48,7 @@ export function DealWorkspace({ id }: { id: string }) {
   const [more, setMore] = useState(false);
   const [sidebar, setSidebar] = useState(true);
   const [attachments, setAttachments] = useState(false);
-  const directory = useDealDirectory();
+  const { directory, onCompany } = useDealDirectory();
   const [now] = useState(() => new Date());
   const { data, error: quoteError } = useQuotes();
 
@@ -60,8 +62,8 @@ export function DealWorkspace({ id }: { id: string }) {
   }, [id]);
 
 
-  async function move(stage: DealStage) {
-    if (moving || (record && stage === dealStage(record.stage))) return;
+  async function move(stage: LeadStage) {
+    if (moving || (record && stage === record.stage)) return;
     setMoving(true);
     try {
       setRecord(await moveDeal(id, stage));
@@ -96,8 +98,17 @@ export function DealWorkspace({ id }: { id: string }) {
   const owner = record.ownerName || state.insights.team.find(person => person.id === record.ownerId)?.name || "Unassigned";
   const person = record.details?.deal?.contactName;
   const contacts = state.customers.filter(row => record.details?.linkedContactIds?.includes(row.id) ||
-    (person && normalize(row.name) === normalize(person) && normalize(row.company) === normalize(record.company)));
+    (!record.details?.linkedContactIds?.length && person && normalize(row.name) === normalize(person) && normalize(row.company) === normalize(record.company)));
   const primary = contacts.length === 1 && (!person || normalize(contacts[0].name) === normalize(person)) ? contacts[0] : undefined;
+  const linkedCompanies = directory?.filter(row => record.details?.linkedCompanyIds?.includes(row.id)) ?? [];
+  const sampleCompany = directory?.find(row => row.id === companyId) ?? (linkedCompanies.length === 1 ? linkedCompanies[0] : undefined);
+  const companyContacts = sampleCompany ? state.customers.filter(row => row.contactDetails?.linkedCompanyIds?.length
+    ? row.contactDetails.linkedCompanyIds.includes(sampleCompany.id)
+    : normalize(row.company) === normalize(sampleCompany.name)) : [];
+  const dealContacts = companyContacts.filter(row => contacts.includes(row) ||
+    (!record.details?.linkedContactIds?.length && person && normalize(row.name) === normalize(person)));
+  const sampleContacts = record.details?.linkedContactIds?.length || person ? dealContacts : companyContacts;
+  const namedContacts = sampleContacts.filter(row => person && normalize(row.name) === normalize(person));
   const email = primary?.email || record.email || "";
   const quotes = data?.rows.filter(quote => quote.dealId === id);
   const customerIds = new Set(record.details?.linkedContactIds);
@@ -105,8 +116,9 @@ export function DealWorkspace({ id }: { id: string }) {
   const linkedOrders = state.orders.filter(order => customerIds.has(order.customerId));
   const refreshActivity = () => { setDialog(undefined); setRevision(value => value + 1); };
   const scope = {
+    dealDetails: record.details,
     deal: { kind: "deal" as const, id, name: record.name, email, createdAt: record.createdAt },
-    records: new Set([`deal:${id}`]), emails: new Set(email ? [normalize(email)] : []),
+    records: new Set([`deal:${id}`, ...dealTimelineRecords(record)]), emails: new Set(email ? [normalize(email)] : []),
     quotes, quoteError, quickKind, closeQuickAction: () => setQuickKind(undefined),
   };
   return (
@@ -127,8 +139,9 @@ export function DealWorkspace({ id }: { id: string }) {
               <p><span className="text-muted">Pipeline: </span><span className="rounded-md bg-paper-deep px-2 py-0.5 text-xs">Sales Pipeline</span></p>
               <label className="flex flex-wrap items-center gap-2 text-muted">Deal Stage:
                 <select className="max-w-full rounded-md bg-blue-700 px-2 py-1 text-xs font-semibold text-white" disabled={moving}
-                  value={dealStage(record.stage)} onChange={event => void move(event.target.value as DealStage)}>
-                  {dealStages.map(step => <option className="bg-surface text-ink" key={step.id} value={step.id}>{step.label}</option>)}
+                  value={dealFormStages.some(step => step.id === record.stage) ? record.stage : dealStage(record.stage)}
+                  onChange={event => void move(event.target.value as LeadStage)}>
+                  {dealFormStages.map(step => <option className="bg-surface text-ink" key={step.id} value={step.id}>{step.label}</option>)}
                 </select>
               </label>
             </div>
@@ -156,6 +169,10 @@ export function DealWorkspace({ id }: { id: string }) {
             <summary className="cursor-pointer p-5 font-semibold">About this deal</summary>
             <dl className="space-y-5 px-5 pb-5 text-sm [&_dt]:mb-1 [&_dt]:text-sm [&_dt]:text-muted">
               <div><dt>Deal owner</dt><dd>{owner}</dd></div>
+              {record.details?.deal?.priority && <div><dt>Priority</dt><dd>{record.details.deal.priority}</dd></div>}
+              {record.details?.lineItems?.length ? <div><dt>Line items</dt><dd>
+                <RecordList label="Line items">{record.details.lineItems.map(item => <li key={item.productId}>{item.name} &times; {item.quantity}</li>)}</RecordList>
+              </dd></div> : record.details?.requestedItem && <div><dt>Line item</dt><dd>{record.details.requestedItem} &times; {record.details.requestedQuantity}</dd></div>}
               <div><dt>Deal type</dt><dd>{record.details?.deal?.type ? dealTypeLabels[record.details.deal.type] : "Unavailable"}</dd></div>
               <div><dt>Probability</dt><dd>{probability == null ? "Unavailable" : probability + "%"}</dd></div>
               <div><dt>Deal age</dt><dd>{age} days</dd></div>
@@ -177,7 +194,9 @@ export function DealWorkspace({ id }: { id: string }) {
         </div>
         <aside aria-label="Related deal records" tabIndex={0} className={cn("scroll-thin min-w-0 space-y-4", !sidebar && "lg:hidden")}>
           <CollapsibleRecords.Provider value="deal">
-            <DealRelatedRecords record={record} source="deal" directory={directory} onChange={setRecord} />
+            <DealRelatedRecords onCompany={onCompany} record={record} source="deal" directory={directory} onChange={setRecord} />
+            <RecordSamples contacts={namedContacts.length === 1 ? namedContacts : sampleContacts} companyId={sampleCompany?.id}
+              deal={{ id, companyName: sampleCompany?.name, contactId: namedContacts.length === 1 ? namedContacts[0].id : undefined }} />
             <RelatedPayments orders={linkedOrders} />
             <section className="card flex flex-wrap items-center justify-between gap-2 p-4">
               <button type="button" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold" aria-expanded={attachments}

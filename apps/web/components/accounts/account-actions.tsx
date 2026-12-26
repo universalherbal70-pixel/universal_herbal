@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import { Pencil, Trash2 } from "lucide-react";
 import type { BusinessAccount } from "@herbal/types";
 import { deleteBusinessAccount } from "@/lib/api";
@@ -10,13 +10,15 @@ import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
 
-export function AccountActions({ account, onDeleted, compact = false }: {
+export function AccountActions({ account, onUpdated, onDeleted, compact = false }: {
   account: BusinessAccount;
+  onUpdated: (account: BusinessAccount) => void;
   onDeleted?: () => void;
   compact?: boolean;
 }) {
   const { user } = useCrm();
   const { toast } = useToast();
+  const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -40,10 +42,12 @@ export function AccountActions({ account, onDeleted, compact = false }: {
 
   return (
     <div className={compact ? "flex w-max items-center gap-1.5" : "flex flex-wrap gap-2"}>
-      <Link href={`/accounts/${account.id}/edit`} className={compact ? "icon-btn size-8" : "btn-secondary"}
+      <button type="button" aria-haspopup="dialog" onClick={() => setEditing(true)} className={compact ? "icon-btn size-8" : "btn-secondary"}
         aria-label={`Edit ${account.name}`} title={compact ? "Edit account" : undefined}>
         <Pencil className="size-3.5" /> {compact ? null : "Edit"}
-      </Link>
+      </button>
+      {editing && createPortal(<DealRecordDrawer kind="company" editAccount={account}
+        onCompany={onUpdated} close={() => setEditing(false)} />, document.body)}
       <button type="button" className={compact ? "icon-btn size-8 text-clay" : "btn-ghost text-clay"}
         aria-label={`Delete ${account.name}`} title={compact ? "Delete account" : undefined}
         onClick={() => {

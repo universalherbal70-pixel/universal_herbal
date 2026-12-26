@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, FlaskConical, Pencil } from "lucide-react";
-import { sampleTrialStatuses, type SampleRequest } from "@herbal/types";
+import { SampleSummary } from "./sample-summary";
+import { SampleRequestProducts } from "./sample-request-products";
+import { SampleCourierDrawer } from "./sample-courier-drawer";
+import { SampleQuotationButton } from "./sample-quotation-button";
+import { sampleProgressStatus, sampleTrialStatuses, type SampleRequest } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { OrderWorkspace } from "@/components/orders/order-workspace";
 import { SampleRequestForm } from "./sample-request-form";
@@ -15,11 +19,11 @@ import { sampleDate, sampleErrorText, sampleNumber, sampleStatusStyles, sampleWo
 import { cn } from "@/lib/utils";
 
 const nextActions = {
-  Requested: "Approve request",
+  Requested: "Send for approval",
   "Awaiting approval": "Approve request",
-  "Awaiting dispatch": "Mark dispatched",
-  Dispatched: "Start testing",
-  "Testing in progress": "Complete trial",
+  "Awaiting dispatch": "Confirm material packed",
+  Packed: "Assign courier",
+  Dispatched: "Mark Delivered",
 } as const;
 
 export function SampleRequestDetail({ id, backHref }: { id: string; backHref: string }) {
@@ -31,6 +35,7 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [assigning, setAssigning] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
 
@@ -81,9 +86,10 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
       </div>;
   }
 
-  const currentStep = sampleTrialStatuses.indexOf(request.trialStatus);
-  const nextStatus = request.trialStatus === "Requested" ? "Awaiting dispatch" : sampleTrialStatuses[currentStep + 1];
-  const nextLabel = nextStatus ? nextActions[request.trialStatus as keyof typeof nextActions] : undefined;
+  const status = sampleProgressStatus(request.trialStatus);
+  const currentStep = sampleTrialStatuses.findIndex(step => step === status);
+  const nextStatus = sampleTrialStatuses[currentStep + 1];
+  const nextLabel = nextStatus ? nextActions[status as keyof typeof nextActions] : undefined;
   const workflow = sampleWorkflow(request);
   const canAdvance = user?.role === "admin";
 
@@ -96,7 +102,12 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
   </dl>;
   const summary = "cursor-pointer p-4 font-semibold";
   return <>
-    <OrderWorkspace sample={request} header={<>
+    <OrderWorkspace sample={request}
+      sampleProducts={<>
+        <SampleRequestProducts sample={request} onUpdated={setRequest} backHref={backHref} />
+        <SampleSummary sample={request} />
+      </>}
+      header={<>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           {back}
           {canAdvance && <button type="button" disabled={!hydrated || busy} className="btn-ghost text-sm"
@@ -118,10 +129,11 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
             <span className={cn("chip", sampleStatusStyles[workflow.label])}>{workflow.label}</span>
           </div>
           {canAdvance && nextLabel && nextStatus && <button type="button" className="btn-primary w-full" disabled={busy}
-            onClick={() => void saveProgress(() => nextStatus === "Awaiting dispatch"
+            onClick={() => nextStatus === "Dispatched" ? setAssigning(true) : void saveProgress(() => nextStatus === "Awaiting dispatch"
               ? approveSampleRequest(id) : updateSampleProgress(id, { trialStatus: nextStatus }))}>
             {busy ? "Updating..." : nextLabel} <ArrowRight aria-hidden="true" className="size-4" />
           </button>}
+          <SampleQuotationButton sample={request} />
           {actionError && <p role="alert" className="text-sm text-clay">{actionError}</p>}
         </div>
     </>} overview={<>
@@ -132,11 +144,12 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
         </section>
         <section className={cn(card, "p-5")}>
           <h2 className="mb-4 font-semibold">Shipment</h2>
-          {fields([["Batch", request.batchNumber], ["Dispatched on", sampleDate(request.dispatchedOn)], ["Courier tracking", request.trackingNumber]])}
+          {fields([["Batch", request.batchNumber], ["Shipped on", sampleDate(request.dispatchedOn)], ["Courier", request.courierPartner ?? null], ["Courier tracking", request.trackingNumber]])}
           {(currentStep >= sampleTrialStatuses.indexOf("Dispatched") || request.dispatchedOn) &&
             <Link href={"/logistics?section=sample-dispatch&search=" + sampleNumber(request.number)} className="btn-secondary mt-4">View in Logistics</Link>}
         </section>
     </>}>
+
       <details open className={card}>
         <summary className={summary}>About this sample</summary>
         <div className="px-4 pb-5">
@@ -146,8 +159,13 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
         </div>
       </details>
     </OrderWorkspace>
+    {assigning && request.trialStatus === "Packed" && <SampleCourierDrawer sample={request}
+      onClose={() => setAssigning(false)} onDispatched={saved => {
+        setRequest(saved);
+        router.push("/samples?view=shipped");
+      }} />}
     {assignees && <SampleRequestForm item={request} customers={state.customers} products={state.products} assignees={assignees}
       defaultAssignee={request.assigneeId} catalogueError={catalogueError} onClose={() => setAssignees(undefined)}
-      onSaved={saved => { setRequest(saved); setAssignees(undefined); toast({ title: "Sample order updated" }); }} />}
+      onSaved={saved => { setRequest(saved); setAssignees(undefined); toast({ title: "Sample request updated" }); }} />}
   </>;
 }

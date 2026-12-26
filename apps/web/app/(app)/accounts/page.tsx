@@ -4,14 +4,17 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { customerTypeLabels, customerTypes, type BusinessAccount } from "@herbal/types";
+import { dealStage } from "@/lib/deals";
 import { Building2, ChevronRight, Globe, Mail, Phone, Plus } from "lucide-react";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import { AccountActions } from "@/components/accounts/account-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { CompaniesHeader } from "@/components/accounts/companies-header";
 import { SearchFilters } from "@/components/ui/search-filters";
-import { useDirectoryTabs } from "@/components/ui/directory-tabs";
+import { directorySelect, CompanyFilter, useDirectoryActivity, leadStatusOptions, matchesDate, matchesValues } from "@/components/accounts/company-filter";
+import { useDirectoryTabs, type QuickFilters } from "@/components/ui/directory-tabs";
 import { useCrm } from "@/lib/crm-store";
 import { listBusinessAccounts } from "@/lib/api";
 
@@ -32,9 +35,14 @@ export default function AccountsPage() {
 
 function CompanyDirectory() {
   const router = useRouter();
-  const { user } = useCrm();
+  const { user, state } = useCrm();
+  const { activity, activityError } = useDirectoryActivity("company", user?.id);
   const isAdmin = user?.role === "admin";
+  const [creating, setCreating] = useState(false);
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>();
+  function updateCompany(saved: BusinessAccount) {
+    setBusinessAccounts(rows => rows?.map(row => row.id === saved.id ? saved : row));
+  }
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   useEffect(() => {
@@ -50,8 +58,38 @@ function CompanyDirectory() {
 
   const accounts = businessAccounts ?? [];
   const mine = accounts.filter((account) => user?.id && account.ownerId === user.id);
-  const { tabBar, scope, search, type, owner, updateFilters } = useDirectoryTabs("company", user, accounts.length, mine.length,
-    (filters) => accounts.filter((account) => matchesCompany(account, filters)).length);
+  const names = new Map<string, string[]>();
+  for (const account of accounts) {
+    const name = account.name.trim().toLowerCase();
+    if (!name) continue;
+    names.set(name, [...(names.get(name) ?? []), account.id]);
+  }
+  const contactCompanyIds = new Map<string, string[]>();
+  for (const contact of state.customers) {
+    const linked = contact.contactDetails?.linkedCompanyIds;
+    const ids = linked?.length ? linked : (names.get(contact.company?.trim().toLowerCase() ?? "") ?? []);
+    if (ids.length) contactCompanyIds.set(contact.id, ids);
+  }
+  const stages = new Map<string, string[]>();
+  for (const record of [...state.leads, ...state.deals]) {
+    const stage = dealStage(record.stage);
+    const linked = record.details?.linkedCompanyIds;
+    let ids = linked?.length ? linked : (names.get(record.company?.trim().toLowerCase() ?? "") ?? []);
+    if (!ids.length) {
+      ids = (record.details?.linkedContactIds ?? []).flatMap((contactId) => contactCompanyIds.get(contactId) ?? []);
+    }
+    for (const id of new Set(ids)) stages.set(id, [...(stages.get(id) ?? []), stage]);
+  }
+  function matches(account: BusinessAccount, filters: CompanyFilters & { quick?: QuickFilters }) {
+    const rules = filters.quick;
+    return matchesCompany(account, filters) &&
+      matchesValues(rules?.owner, [account.ownerId ?? "unassigned"]) &&
+      matchesValues(rules?.stage, stages.get(account.id) ?? ["none"]) &&
+      matchesDate(rules?.created, account.createdAt) &&
+      matchesDate(rules?.activity, activity?.get(account.id));
+  }
+  const { tabBar, scope, search, type, owner, quick, updateFilters } = useDirectoryTabs("company", user, accounts.length, mine.length,
+    (filters) => accounts.filter((account) => matches(account, filters)).length);
   const scoped = scope === "mine" ? mine : accounts;
 
   const ownerOptions = new Map(accounts.flatMap((account) =>
@@ -61,16 +99,18 @@ function CompanyDirectory() {
     const id = account.type ?? "uncategorized";
     typeCounts.set(id, (typeCounts.get(id) ?? 0) + 1);
   }
-  const visible = scoped.filter((account) => matchesCompany(account, { search, type, owner }));
-  const pagination = usePagination(visible, JSON.stringify([scope, search, type, owner]), 10);
+  const visible = scoped.filter((account) => matches(account, { search, type, owner, quick: scope === "mine" ? { ...quick, owner: undefined } : quick }));
+  const pagination = usePagination(visible, JSON.stringify([scope, search, type, owner, quick]), 10);
 
   return (
     <div className="space-y-4">
+      {creating && <DealRecordDrawer kind="company" close={() => setCreating(false)}
+        onCompany={row => setBusinessAccounts(previous => [row, ...(previous ?? []).filter(item => item.id !== row.id)])} />}
       <CompaniesHeader
         actions={
-          <Link href="/accounts/new" className="btn-primary">
+          <button type="button" aria-haspopup="dialog" onClick={() => setCreating(true)} className="btn-primary">
             <Plus aria-hidden="true" className="size-4" /> Create Company
-          </Link>
+          </button>
         }
       />
       {error ? (
@@ -82,13 +122,16 @@ function CompanyDirectory() {
       <section aria-label="Company directory" className="card min-w-0 overflow-hidden max-sm:[&_input[type=search]]:text-base">
         <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4 max-sm:p-3">
           {tabBar}
-          <SearchFilters search={search} onSearch={(search) => updateFilters({ search })} label="Search companies" placeholder="Search name, email, phone or website">
-            {scope !== "mine" && <select aria-label="Company owner" className="select w-auto py-2 text-[11.5px] max-sm:min-h-11 max-sm:min-w-0 max-sm:max-w-full max-sm:flex-1 max-sm:truncate max-sm:pl-3 max-sm:pr-7" value={owner} onChange={(event) => updateFilters({ owner: event.target.value })}>
-              <option value="">All owners</option>
-              {[...ownerOptions].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              {accounts.some((account) => !account.ownerId) && <option value="unassigned">Unassigned</option>}
-            </select>}
-            <select aria-label="Company type" className="select w-auto py-2 text-[11.5px] max-sm:min-h-11 max-sm:min-w-0 max-sm:max-w-full max-sm:flex-1 max-sm:truncate max-sm:pl-3 max-sm:pr-7" value={type} onChange={(event) => updateFilters({ type: event.target.value })}>
+          <SearchFilters inline search={search} onSearch={(search) => updateFilters({ search })} label="Search companies" placeholder="Search name, email, phone or website">
+            {scope !== "mine" && <CompanyFilter label="Company owner"
+              options={[...[...ownerOptions].sort((a,b) => a[1].localeCompare(b[1])), ["unassigned", "Unassigned"]]}
+              rule={owner ? { values: [owner] } : quick.owner}
+              change={value => updateFilters({ owner: "", quick: { ...quick, owner: value } })} />}
+            <CompanyFilter label="Create date" presets rule={quick.created} change={created => updateFilters({ quick: { ...quick, created } })} />
+            <CompanyFilter label="Last activity date" presets rule={quick.activity} change={activity => updateFilters({ quick: { ...quick, activity } })} />
+            <CompanyFilter label="Lead status" rule={quick.stage} change={stage => updateFilters({ quick: { ...quick, stage } })}
+              options={leadStatusOptions} />
+            <select aria-label="Company type" className={directorySelect} value={type} onChange={(event) => updateFilters({ type: event.target.value })}>
               <option value="all">All types</option>
               {customerTypes.map((id) => (
                 <option key={id} value={id}>{customerTypeLabels[id]} ({typeCounts.get(id) ?? 0})</option>
@@ -98,6 +141,7 @@ function CompanyDirectory() {
               )}
             </select>
           </SearchFilters>
+          {activityError && <p role="alert" className="text-sm text-clay">Last activity dates could not be loaded. Refresh to retry.</p>}
         </div>
         {visible.length ? <>
           <ul className="divide-y divide-line sm:hidden" aria-label="Companies">
@@ -124,7 +168,7 @@ function CompanyDirectory() {
                 )}
                 <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2">
                   <div className="min-w-0 text-xs"><span className="block text-muted">Company owner</span>{account.ownerName ?? "Unassigned"}</div>
-                  {isAdmin && <AccountActions account={account} compact onDeleted={() => setReload((value) => value + 1)} />}
+                  {isAdmin && <AccountActions account={account} onUpdated={updateCompany} compact onDeleted={() => setReload((value) => value + 1)} />}
                 </div>
               </li>
             ))}
@@ -171,7 +215,7 @@ function CompanyDirectory() {
                     <td className="px-4 py-3">{account.type ? customerTypeLabels[account.type] : "—"}</td>
                     {isAdmin ? (
                       <td data-actions className="w-px cursor-default px-4 py-3">
-                        <AccountActions account={account} compact onDeleted={() => setReload((value) => value + 1)} />
+                        <AccountActions account={account} onUpdated={updateCompany} compact onDeleted={() => setReload((value) => value + 1)} />
                       </td>
                     ) : null}
                   </tr>

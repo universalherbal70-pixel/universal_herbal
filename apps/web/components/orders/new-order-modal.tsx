@@ -1,31 +1,12 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { ArrowRight, Check, Loader2, Minus, Package, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
-import type { Order, OrderStatus, PaymentMethod } from "@herbal/types";
-import { currency } from "@herbal/shared";
-import { orderSchema } from "@herbal/validations";
-import { quoteOrder } from "@/lib/api";
-import { orderChemicalIdentifiers } from "@/lib/orders";
+import { useState } from "react";
+import Link from "next/link";
+import type { Order, PaymentMethod } from "@herbal/types";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { Modal } from "@/components/ui/modal";
-import { Avatar } from "@/components/ui/avatar";
-import type { OrderDraft } from "@/lib/crm-store-types";
-
-interface NewOrderModalProps {
-  open: boolean;
-  onClose: () => void;
-  onCreated?: (order: Order) => void;
-  initialCustomerId?: string;
-  initialDraft?: OrderDraft;
-  onBrowseProducts: (draft: OrderDraft) => void;
-}
-
-interface Line {
-  productId: string;
-  quantity: number;
-}
+import { quoteMoney, quoteTotals, quotesPath, useQuotes } from "@/components/quotes/quotes";
 
 const paymentMethods: Array<{ id: PaymentMethod; label: string }> = [
   { id: "upi", label: "UPI" },
@@ -35,332 +16,80 @@ const paymentMethods: Array<{ id: PaymentMethod; label: string }> = [
   { id: "cod", label: "Cash on delivery" },
 ];
 
-const statuses: Array<{ id: OrderStatus; label: string }> = [
-  { id: "pending", label: "Pending" },
-  { id: "confirmed", label: "Confirmed" },
-  { id: "packed", label: "Packed" },
-];
-
-export function NewOrderModal({ open, onClose, onCreated, initialCustomerId, initialDraft, onBrowseProducts }: NewOrderModalProps) {
-  const { state, hydrated, addOrder } = useCrm();
+export function NewOrderModal({ onClose, onCreated, initialCustomerId, customerIds, related }: {
+  customerIds?: string[]; related?: import("@/components/ui/modal").RelatedRow[];
+  onClose: () => void; onCreated: (order: Order) => void; initialCustomerId?: string;
+}) {
+  const { data, error, retry } = useQuotes();
+  const { state, addOrder, hydrated } = useCrm();
   const { toast } = useToast();
-  const customerSearchId = useId();
-  const [customerId, setCustomerId] = useState(initialDraft?.customerId ?? initialCustomerId ?? "");
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [lines, setLines] = useState<Line[]>(initialDraft?.items ?? []);
-  const selectedCustomer = state.customers.find((customer) => customer.id === customerId);
-  const customerTerm = customerSearch.trim().toLowerCase();
-  const matchingCustomers = selectedCustomer ? [] : state.customers.filter((customer) =>
-    [customer.name, customer.city, customer.company, customer.email].some((value) => value?.toLowerCase().includes(customerTerm)),
-  );
-
-  const [status, setStatus] = useState<OrderStatus>(initialDraft?.status ?? "pending");
-  const [method, setMethod] = useState<PaymentMethod>(initialDraft?.paymentMethod ?? "upi");
-  const [discount, setDiscount] = useState(initialDraft?.discount ?? "0");
-  const [note, setNote] = useState(initialDraft?.note ?? "");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("upi");
+  const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
+  const linked = new Set(state.orders.map(order => order.quoteId));
+  const available = data?.rows.filter(row => row.customerId && (!customerIds || customerIds.includes(row.customerId)) && (!initialCustomerId || row.customerId === initialCustomerId)
+    && !linked.has(row.id) && row.currency === "INR" && row.status !== "Rejected" && row.lines.length
+    && row.lines.every(line => line.productId && Number(line.quantity) > 0 && line.unitPrice.trim())) ?? [];
+  const quote = available.find(row => row.id === selected) ?? (related && available.length === 1 ? available[0] : undefined);
+  const close = () => { if (!saving) onClose(); };
 
-  const [quote, setQuote] = useState<{
-    lines: Line[];
-    discount: string;
-    totals?: Awaited<ReturnType<typeof quoteOrder>>;
-    error?: string;
-  }>();
-  const currentQuote = quote?.lines === lines && quote.discount === discount ? quote : undefined;
-  const totals = currentQuote?.totals;
-
-  useEffect(() => {
-    if (!open || !lines.length) return;
-    const discountValue = Number(discount);
-    if (!Number.isInteger(discountValue) || discountValue < 0) return;
-    let active = true;
-    const timeout = window.setTimeout(() => {
-      quoteOrder({ items: lines, discount: discountValue }).then(
-        (totals) => { if (active) setQuote({ lines, discount, totals }); },
-        (error: unknown) => {
-          if (active) setQuote({ lines, discount, error: error instanceof Error ? error.message : "Unable to calculate totals." });
-        },
-      );
-    }, 200);
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [open, lines, discount]);
-
-  const changeQuantity = (productId: string, delta: number) => {
-    setLines((current) =>
-      current
-        .map((line) =>
-          line.productId === productId
-            ? { ...line, quantity: Math.max(0, line.quantity + delta) }
-            : line,
-        )
-        .filter((line) => line.quantity > 0),
-    );
-  };
-
-  const close = () => {
-    if (saving) return;
-    setErrors({});
-    onClose();
-  };
-
-  const submit = async () => {
-    if (saving || !selectedCustomer || !totals) return;
-    const parsed = orderSchema.safeParse({
-      customerId: selectedCustomer.id,
-      items: lines,
-      status,
-      paymentMethod: method,
-      discount: Number(discount) || 0,
-      note,
-    });
-    if (!parsed.success) {
-      const fieldErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0];
-        if (typeof key === "string" && !fieldErrors[key]) fieldErrors[key] = issue.message;
-      }
-      setErrors(fieldErrors);
-      return;
-    }
-
+  async function submit() {
+    if (!quote?.customerId || saving) return;
     setSaving(true);
+    setFailure("");
     try {
-      const order = await addOrder(parsed.data);
-      setErrors({});
-      setLines([]);
-      setDiscount("0");
-      setNote("");
-      toast({
-        title: "Order placed",
-        description: `${order.customerName} · ${currency(order.total)}`,
+      const order = await addOrder({
+        quoteId: quote.id, customerId: quote.customerId, paymentMethod: method, note, status: "pending",
+        discount: Math.round(quoteTotals(quote.lines).discount / 100),
+        items: quote.lines.map(line => ({ productId: line.productId!, quantity: Number(line.quantity) })),
       });
-      onClose();
-      onCreated?.(order);
-    } catch (caught) {
-      setErrors({ form: caught instanceof Error ? caught.message : "Could not place the order." });
+      toast({ title: "Pending order created", description: order.number });
+      onCreated(order);
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "Could not create the order.");
     } finally {
       setSaving(false);
     }
-  };
+  }
 
-  return (
-    <Modal
-      open={open}
-      onClose={close}
-      title="New Sales Order"
-      size="lg"
-      footer={
-        <>
-          <button type="button" onClick={close} className="btn-ghost">
-            Cancel
-          </button>
-          <button type="button" onClick={() => void submit()} disabled={saving || !totals || !selectedCustomer} className="btn-primary">
-            {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {saving ? "Placing…" : totals ? `Place order · ${currency(totals.total)}` : "Place order"}
-          </button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-4">
-              <section className="rounded-2xl border border-line bg-surface p-4">
-                <div className="min-w-0">
-                  {selectedCustomer ? (
-                    <>
-                      <span className="label">Customer</span>
-                      <div className="flex items-center gap-2.5 rounded-2xl border border-emerald/20 bg-mint/35 px-3 py-2">
-                        <Avatar initials={selectedCustomer.initials} name={selectedCustomer.name} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-ink">{selectedCustomer.name}</p>
-                          <p className="truncate text-xs text-muted">{[selectedCustomer.city, selectedCustomer.company].filter(Boolean).join(" · ")}</p>
-                        </div>
-                        <button type="button" className="btn-ghost shrink-0 text-xs" disabled={saving}
-                          onClick={() => { setCustomerId(""); setCustomerSearch(""); }}>
-                          Change
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <label htmlFor={customerSearchId} className="label">Customer</label>
-                      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-                        <div className="relative border-b border-line/70">
-                          <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                          <input id={customerSearchId} type="search" placeholder="Search by name, city or email"
-                            className="w-full bg-transparent py-3 pl-9 pr-3 text-sm text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald"
-                            value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} />
-                        </div>
-                        {matchingCustomers.length ? (
-                          <ul aria-label="Matching customers" className="scroll-thin max-h-40 divide-y divide-line/60 overflow-y-auto">
-                            {matchingCustomers.map((customer) => (
-                              <li key={customer.id}>
-                                <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-mint/35 focus-visible:bg-mint/35"
-                                  onClick={() => setCustomerId(customer.id)}>
-                                  <Avatar initials={customer.initials} name={customer.name} size="sm" />
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-sm font-semibold text-ink">{customer.name}</span>
-                                    <span className="block truncate text-xs text-muted">{[customer.city, customer.company || customer.email].filter(Boolean).join(" · ")}</span>
-                                  </span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p role="status" className="px-3 py-3 text-xs text-muted">{hydrated ? "No matching customers." : "Loading customers…"}</p>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </section>
+  return <Modal open related={related} busy={saving} onClose={close} title="New Sales Order"
+    description="Choose a quotation to reserve stock and create a pending order."
+    footer={<>
+      <button className="btn-secondary" disabled={saving} onClick={close}>Cancel</button>
+      <button className="btn-primary" disabled={!hydrated || !quote || saving} onClick={submit}>{saving ? "Saving..." : "Create pending order"}</button>
+    </>}>
+    {error ? <p role="alert">{error} <button onClick={retry} className="btn-secondary">Retry</button></p>
+      : !data || !hydrated ? <p role="status">Loading quotations...</p>
+      : !available.length ? <div className="space-y-3">
+        <p>No unused INR quotations available for this selection.</p>
+        <Link className="btn-secondary" href={quotesPath}>View quotations</Link>
+      </div> : <fieldset disabled={saving} className="grid gap-4 text-sm">
+        <label>Quotation<select className="select mt-1 w-full" value={quote?.id ?? ""} onChange={e => { setSelected(e.target.value); setFailure(""); }}>
+          <option value="">Select quotation</option>
+          {available.map(row => <option key={row.id} value={row.id}>{row.number} / {row.customer} / {row.status}</option>)}
+        </select></label>
+        {quote && <div className="space-y-2 rounded-xl bg-paper p-4">
+          <p className="font-semibold">{quote.customer}</p>
+          {quote.lines.map(line => <p key={line.id}>{line.product} &times; {line.quantity}</p>)}
+          <p className="font-semibold">Order total {quoteMoney(Math.round(quoteTotals(quote.lines).total / 100) * 100, quote.currency)}</p>
+          <p className="text-xs text-muted">Includes quoted tax and discounts, rounded to whole rupees.</p>
+        </div>}
+        <label>Payment method<select className="select mt-1 w-full" value={method} onChange={e => setMethod(e.target.value as PaymentMethod)}>
+          {paymentMethods.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select></label>
+        <label>Note<textarea className="textarea mt-1 w-full" value={note} onChange={e => setNote(e.target.value)} /></label>
+      </fieldset>}
+    {failure && <p role="alert" className="mt-2 text-sm text-clay">{failure}</p>}
+  </Modal>;
+}
 
-              <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 px-4 py-3">
-                  <h3 className="text-sm font-bold text-ink">Order items</h3>
-                  <button type="button" className="btn-secondary text-xs" disabled={saving}
-                    onClick={() => onBrowseProducts({ customerId, items: lines, status, paymentMethod: method, discount, note })}>
-                    Browse catalogue <ArrowRight className="size-3.5" />
-                  </button>
-                </div>
-                {lines.length ? (
-                  <ul className="divide-y divide-line/70">
-                    {lines.map((line) => {
-                      const product = state.products.find((item) => item.id === line.productId);
-                      const name = product?.name ?? "Unavailable product";
-                      const identifiers = orderChemicalIdentifiers(product);
-                      return (
-                        <li key={line.productId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                          <div className="min-w-0 flex-1">
-                            <p className="break-words text-sm font-semibold text-ink">{name}</p>
-                            {product ? <p className="text-xs text-muted">{[product.sku, identifiers, `${currency(product.price)} each`].filter(Boolean).join(" ? ")}</p> : null}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button type="button" className="icon-btn size-7" aria-label={`Remove one ${name}`}
-                              onClick={() => changeQuantity(line.productId, -1)}><Minus className="size-3" /></button>
-                            <span className="min-w-5 text-center text-xs font-bold tabular-nums">{line.quantity}</span>
-                            <button type="button" className="icon-btn size-7" aria-label={`Add one ${name}`}
-                              disabled={!product || product.status === "archived" || line.quantity >= product.stock}
-                              onClick={() => changeQuantity(line.productId, 1)}><Plus className="size-3" /></button>
-                            <button type="button" className="icon-btn size-7 text-clay" aria-label={`Remove ${name}`}
-                              onClick={() => setLines((current) => current.filter((item) => item.productId !== line.productId))}>
-                              <Trash2 className="size-3" />
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <div className="flex items-center gap-3 px-4 py-5 text-sm text-muted">
-                    <Package aria-hidden="true" className="size-5 text-emerald" />
-                    No products selected
-                  </div>
-                )}
-              </section>
-          </div>
-
-          <aside className="space-y-4 rounded-2xl border border-line/75 bg-paper/35 p-4">
-            <h3 className="text-sm font-bold text-ink">Checkout</h3>
-            <label className="block">
-              <span className="label">Payment method</span>
-              <select
-                value={method}
-                onChange={(event) => setMethod(event.target.value as PaymentMethod)}
-                className="select"
-              >
-                {paymentMethods.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="label">Initial status</span>
-                <select
-                  value={status}
-                  onChange={(event) => setStatus(event.target.value as OrderStatus)}
-                  className="select"
-                >
-                  {statuses.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="label">Discount (₹)</span>
-                <input
-                  value={discount}
-                  onChange={(event) => setDiscount(event.target.value.replace(/\D/g, ""))}
-                  inputMode="numeric"
-                  className="input"
-                  placeholder="0"
-                />
-              </label>
-            </div>
-
-            <label className="block">
-              <span className="label">Note</span>
-              <textarea
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                className="textarea min-h-[70px]"
-                placeholder="Delivery instructions, gift wrap, credit terms…"
-              />
-            </label>
-
-            <div className="rounded-2xl bg-forest p-4 text-cream">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-cream">
-                  <ShoppingBag className="size-3.5" /> Order summary
-                </span>
-                <span className="text-[10.5px] text-cream/70">
-                  {lines.reduce((sum, line) => sum + line.quantity, 0)} items
-                </span>
-              </div>
-              {totals ? <dl className="mt-2 space-y-1 text-[11px] text-cream/80">
-                <div className="flex justify-between">
-                  <dt>Subtotal</dt>
-                  <dd className="font-semibold tabular">{currency(totals.subtotal)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt>Tax</dt>
-                  <dd className="font-semibold tabular">{currency(totals.tax)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt>Shipping</dt>
-                  <dd className="font-semibold tabular">{totals.shipping === 0 ? "Free" : currency(totals.shipping)}</dd>
-                </div>
-                {totals.discount > 0 ? (
-                  <div className="flex justify-between">
-                    <dt>Discount</dt>
-                    <dd className="font-semibold tabular">-{currency(totals.discount)}</dd>
-                  </div>
-                ) : null}
-                <div className="flex justify-between border-t border-white/25 pt-1.5 text-[13px] font-bold text-cream">
-                  <dt>Total</dt>
-                  <dd className="tabular">{currency(totals.total)}</dd>
-                </div>
-              </dl> : lines.length ? (
-                <p role="status" className="mt-2 text-[11px]">
-                  {currentQuote?.error ?? (!Number.isInteger(Number(discount)) || Number(discount) < 0
-                    ? "Enter a non-negative whole-number discount."
-                    : "Calculating order totals…")}
-                </p>
-              ) : null}
-            </div>
-          </aside>
-        </div>
-      </div>
-    </Modal>
-  );
+export function AddRelatedOrder({ orders, customerIds }: { orders: Order[]; customerIds: string[] }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" aria-label="Add sales order" className="text-sm font-semibold text-forest" onClick={() => setOpen(true)}>+ Add</button>
+    {open && <NewOrderModal customerIds={customerIds} onClose={() => setOpen(false)} onCreated={() => setOpen(false)}
+      related={orders.map(row => ({ id: row.id, name: row.number, detail: row.customerName + " \u00b7 " + row.status }))} />}
+  </>;
 }

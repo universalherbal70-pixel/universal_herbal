@@ -13,9 +13,11 @@ const kinds = [personalMail, sentActivity];
 const folderByAction = { send: "sent", draft: "drafts", schedule: "scheduled", "log-sent": "sent", "log-received": "inbox" } as const;
 
 function mapMail(row: Activity): MailMessage {
-  const details = row.emailDetails as { quoteId?: string; quoteTotal?: string; address?: string; name?: string; scheduledAt?: string } | null;
+  const details = row.emailDetails as { companyId?: string; quoteId?: string; quoteTotal?: string; address?: string; name?: string; scheduledAt?: string } | null;
   return {
     id: row.id,
+    companyId: details?.companyId,
+    contactId: row.href?.startsWith("/customers/") ? row.href.slice("/customers/".length) : undefined,
     quoteId: details?.quoteId,
     quoteTotal: details?.quoteTotal,
     subject: row.title,
@@ -55,6 +57,9 @@ export class MailService {
       throw new BadRequestException("Choose a future date and time for the scheduled draft.");
     }
     if (id && folder === "inbox") throw new BadRequestException("A draft cannot be converted to received email.");
+    if (dto.companyId && !await this.prisma.businessAccount.findUnique({ where: { id: dto.companyId }, select: { id: true } })) {
+      throw new NotFoundException("Company not found.");
+    }
     const address = dto.address.trim().toLowerCase();
     const contact = await this.prisma.customer.findUnique({ where: { email: address }, select: { id: true, name: true } });
     const data = {
@@ -64,6 +69,7 @@ export class MailService {
       emailFolder: folder,
       emailRead: folder !== "inbox",
       emailDetails: {
+        ...(dto.companyId ? { companyId: dto.companyId } : {}),
         address,
         name: (folder === "inbox" ? dto.senderName?.trim() : undefined) || contact?.name || address,
         ...(folder === "scheduled" ? { scheduledAt: dto.scheduledAt } : {}),

@@ -3,6 +3,9 @@ import type { MailChanges, SaveMailInput } from "@herbal/types";
 
 export class SaveMailDto implements SaveMailInput {
   @IsOptional() @IsString() @Length(1, 100)
+  companyId?: string;
+
+  @IsOptional() @IsString() @Length(1, 100)
   quoteId?: string;
 
   @IsOptional() @Matches(/^(INR|USD|GBP|EUR):\d+$/) @MaxLength(30)

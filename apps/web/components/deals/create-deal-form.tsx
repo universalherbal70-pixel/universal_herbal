@@ -4,13 +4,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import type { DealDetails, Lead, LeadSource } from "@herbal/types";
+import type { DealDetails, Lead, LeadSource, LeadStage } from "@herbal/types";
 import { Field } from "@/components/ui/address-fields";
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { associateDeal, createDeal, editDeal, listBusinessAccounts } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { dealStage, dealStages, dealTypeLabels } from "@/lib/deals";
+import { dealFormStages, defaultDealFormStage, dealTypeLabels } from "@/lib/deals";
 import { leadSourceLabels } from "@/lib/lead-sources";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -23,8 +23,8 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
   const requestedStage = params.get("stage");
   const companyId = initial ? null : params.get("companyId");
   const back = companyId ? `/accounts/${encodeURIComponent(companyId)}` : "/deals";
-  const defaultStage = initial ? dealStage(initial.stage) : dealStages.find(({ id }) => id === requestedStage)?.id ?? "new";
   const submitting = useRef(false);
+  const [stage, setStage] = useState<LeadStage>(initial?.stage ?? defaultDealFormStage(requestedStage));
   const [accounts, setAccounts] = useState<{ id: string; name: string }[]>();
   const [value, setValue] = useState(initial?.value.toString() ?? "");
   const [probability, setProbability] = useState(initial?.probability?.toString() ?? "");
@@ -69,14 +69,14 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
     const name = read("name");
     const company = read("company");
     const expectedCloseAt = read("expectedCloseAt");
-    const stage = dealStages.find(({ id }) => id === read("stage"))?.id;
+    const selectedStage = dealFormStages.find(({ id }) => id === read("stage"))?.id;
     if (name.length < 2) invalid.name = "Enter a deal name with at least two characters.";
-    if (!company) invalid.company = "Enter or choose an account name.";
+    if (!company && initial?.company) invalid.company = "Enter or choose a company name.";
     if (!expectedCloseAt) invalid.expectedCloseAt = "Choose a closing date.";
-    if (!stage) invalid.stage = "Choose a deal stage.";
+    if (!selectedStage) invalid.stage = "Choose a deal stage.";
     setErrors(invalid);
     setError("");
-    if (Object.keys(invalid).length || !stage) {
+    if (Object.keys(invalid).length || !selectedStage) {
       const first = Object.keys(invalid)[0];
       const control = form.elements.namedItem(first);
       if (control instanceof HTMLElement) requestAnimationFrame(() => control.focus());
@@ -89,7 +89,7 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
       const input = {
         name,
         company,
-        stage: initial && stage === defaultStage ? initial.stage : stage,
+        stage: selectedStage,
         source: read("source") as LeadSource,
         value: Number(value),
         probability: probability === "" ? null : Number(probability),
@@ -98,6 +98,9 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
         notes: read("description"),
         details: {
           deal: {
+            priority: initial?.details?.deal?.priority,
+            contactTimeline: initial?.details?.deal?.contactTimeline,
+            companyTimeline: initial?.details?.deal?.companyTimeline,
             type: optional("type") as DealDetails["type"],
             nextStep: optional("nextStep"),
             campaignSource: optional("campaignSource"),
@@ -155,12 +158,12 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
           </Field>
           <Field label="Deal name *" error={errors.name}><input name="name" defaultValue={initial?.name} className="input" maxLength={160} required /></Field>
           <Field label="Closing date *" error={errors.expectedCloseAt}><input name="expectedCloseAt" defaultValue={initial?.expectedCloseAt.slice(0, 10)} type="date" className="input" max="9999-12-31" required /></Field>
-          <Field label="Account name *" error={errors.company}>
-            <input name="company" defaultValue={initial?.company ?? selectedCompany?.name ?? customer?.company} readOnly={!!selectedCompany} list="deal-account-names" className="input" maxLength={160} required />
+          <Field label={initial?.company ? "Company name *" : "Company name"} error={errors.company}>
+            <input name="company" defaultValue={initial?.company ?? selectedCompany?.name ?? customer?.company} readOnly={!!selectedCompany} list="deal-account-names" className="input" maxLength={160} required={!!initial?.company} />
           </Field>
           <Field label="Stage *" error={errors.stage}>
-            <select name="stage" defaultValue={defaultStage} className="select">
-              {dealStages.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            <select name="stage" className="select" value={stage} onChange={(event) => setStage(event.target.value as LeadStage)}>
+              {dealFormStages.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
             </select>
           </Field>
           <Field label="Type">

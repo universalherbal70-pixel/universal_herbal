@@ -4,7 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Customer } from "@herbal/types";
-import { AddCustomerModal } from "@/components/customers/add-customer-modal";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
@@ -50,7 +50,7 @@ export function CustomerActions({ customer, onDeleted, compact = false }: { cust
       </button>
       {dialog ? createPortal(
         dialog === "edit" ? (
-          <AddCustomerModal open customer={customer} onClose={() => setDialog(null)} />
+          <DealRecordDrawer kind="contact" editing={customer} close={() => setDialog(null)} />
         ) : (
           <Modal
             open

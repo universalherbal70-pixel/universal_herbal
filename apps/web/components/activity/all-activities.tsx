@@ -1,5 +1,8 @@
 "use client";
 
+import { EditableContent, EditLog, type EditableLog } from "./edit-activity";
+import { ComposeMail } from "./compose-mail";
+import { CompanyNote, NoteText } from "./company-note";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -12,13 +15,18 @@ import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import { Tabs } from "@/components/ui/tabs";
+import { TaskDrawer } from "@/components/tasks/task-drawer";
 import { TaskPriorityBadge, TaskStatusBadge } from "@/components/tasks/task-badges";
-import { getSalesActivity, listMail, listTasks } from "@/lib/api";
+import { Modal } from "@/components/ui/modal";
+import { commentOnMeeting, changeMail, editActivity, deleteActivity, deleteTask, getSalesActivity, listMail, listTasks } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { activityTimestamp, activityType } from "@/lib/sales-activity";
 import { taskRecordHref } from "@/lib/tasks";
 import { formatOptionalDate, formatOptionalDateTime } from "@/lib/utils";
 import type { pipelineDeal } from "@/lib/deals";
+import { MeetingForm } from "./meeting-form";
+import { CallForm } from "./call-form";
+import { callOutcome } from "@/lib/calls";
 import { CompanyTimeline } from "./company-timeline";
 import { LogActivityModal } from "./log-activity-modal";
 
@@ -35,10 +43,10 @@ const count = (value: number) => value.toLocaleString("en-IN");
 function logRow(entry: SalesActivityEntry) {
   return {
     recordingUrl: entry.call?.recordingUrl ?? entry.meeting?.recordingUrl,
-    meeting: entry.meeting, call: entry.call,
+    meetingComments: entry.meetingComments, meeting: entry.meeting, call: entry.call, callResult: activityType(entry.kind) === "call" ? callOutcome(entry) : undefined,
     id: `log-${entry.id}`, subject: entry.title, detail: entry.detail,
     type: activityType(entry.kind), link: entry.link, ownerId: entry.actorId,
-    ownerName: entry.actor, date: activityTimestamp(entry), dateOnly: false,
+    ownerName: entry.actor, createdAt: entry.createdAt, date: activityTimestamp(entry), dateOnly: false,
     occurredAt: activityTimestamp(entry), scheduled: entry.call?.outcome === "scheduled", task: undefined as CrmTask | undefined,
     mailStatus: undefined, relatedName: entry.link?.name ?? entry.call?.company,
   };
@@ -49,6 +57,7 @@ function taskRow(task: CrmTask) {
     id: `task-${task.id}`, subject: task.title, detail: task.description,
     type: "task" as const, link: task.link, ownerId: task.assigneeId,
     ownerName: task.assigneeName ?? "Unassigned",
+    createdAt: task.createdAt,
     date: task.completedAt ?? task.dueAt ?? task.dueDate ?? task.createdAt,
     dateOnly: !task.completedAt && !task.dueAt && !!task.dueDate,
     occurredAt: task.completedAt ?? task.createdAt, scheduled: false, task,
@@ -68,6 +77,7 @@ function mailRow(message: MailMessage, user: SessionUser) {
   return {
     id: `log-${message.id}`, subject: message.subject, detail: message.body,
     type: "email" as const, link: undefined, ownerId: user.id, ownerName: user.name,
+    createdAt: message.createdAt,
     date: message.scheduledAt ?? message.createdAt, dateOnly: false, occurredAt: message.createdAt,
     scheduled: message.folder === "drafts" || message.folder === "scheduled", task: undefined,
     mailStatus: mailStatuses[message.folder], relatedName: message.senderName ?? message.address,
@@ -75,6 +85,8 @@ function mailRow(message: MailMessage, user: SessionUser) {
 }
 
 export type RecordScope = {
+  dealDetails?: import("@herbal/types").LeadDetails;
+  activityTabs?: React.RefObject<{ open: (tab: "Notes" | "Emails") => void } | null>;
   salesOrder?: import("@herbal/types").Order;
   sample?: import("@herbal/types").SampleRequest;
   quotes?: QuoteRecord[];
@@ -82,7 +94,7 @@ export type RecordScope = {
   contacts?: Customer[];
   deals?: ReturnType<typeof pipelineDeal>[];
   account?: BusinessAccount;
-  contact?: { id: string; name: string };
+  contact?: { id: string; name: string; email?: string; phone?: string; company?: string };
   deal?: { id: string; name: string; kind: "deal" | "lead"; createdAt: string; email: string };
   records: Set<string>;
   emails: Set<string>;
@@ -101,6 +113,18 @@ export function AllActivities({ company }: { company?: RecordScope }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [owner, setOwner] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; type: string; subject: string; task?: CrmTask }>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [editingMeeting, setEditingMeeting] = useState<SalesActivityEntry>();
+  const [editingCall, setEditingCall] = useState<SalesActivityEntry>();
+  const [editingLog, setEditingLog] = useState<EditableLog>();
+  const [editingMail, setEditingMail] = useState<MailMessage>();
+  const [editingTask, setEditingTask] = useState<CrmTask>();
+  const target = company?.account ?? company?.contact;
+  const taskLink = target && !company?.salesOrder && !company?.sample && !company?.deal
+    ? { kind: company?.account ? "company" as const : "contact" as const, id: target.id, name: target.name }
+    : undefined;
   const [logging, setLogging] = useState(false);
   const [logKind, setLogKind] = useState<SalesActivityEntry["kind"]>();
 
@@ -113,6 +137,7 @@ export function AllActivities({ company }: { company?: RecordScope }) {
   }, []);
 
   const userId = user?.id;
+  const includeExistingTasks = Boolean(taskLink);
   useEffect(() => {
     if (!userId) return;
     let active = true;
@@ -129,12 +154,12 @@ export function AllActivities({ company }: { company?: RecordScope }) {
         userId,
         entries: activity.status === "fulfilled" ? activity.value.entries.filter(sinceReset) : [],
         now: activity.status === "fulfilled" ? activity.value.now : new Date().toISOString(),
-        tasks: tasks.status === "fulfilled" ? tasks.value.filter(sinceReset) : [],
+        tasks: tasks.status === "fulfilled" ? (includeExistingTasks ? tasks.value : tasks.value.filter(sinceReset)) : [],
         mail: mail.status === "fulfilled" ? mail.value.filter(sinceReset) : [],
       });
     });
     return () => { active = false; };
-  }, [attempt, userId]);
+  }, [attempt, userId, includeExistingTasks]);
 
   const current = data?.userId === userId ? data : undefined;
   const mailById = new Map((current?.mail ?? []).map((message) => [message.id, message]));
@@ -147,11 +172,29 @@ export function AllActivities({ company }: { company?: RecordScope }) {
     const message = mailById.get(entry.id);
     if (message?.trashed) return false;
     if (!company) return true;
+    if (company.account && message?.companyId) return message.companyId === company.account.id;
     if (entry.link) return company.records.has(`${entry.link.kind}:${entry.link.id}`);
     if (entry.recordId) return company.records.has(`${entry.recordKind}:${entry.recordId}`);
     return (company.uniqueName && entry.call?.company?.trim().toLowerCase() === company.uniqueName)
       || company.emails.has(message?.address?.trim().toLowerCase() ?? "");
   });
+  const entriesById = new Map(entries.map(entry => ["log-" + entry.id, entry]));
+  function editFor(row: { id: string; type: string; ownerId?: string | null; task?: CrmTask; subject: string; detail?: string }) {
+    const task = row.task;
+    if (task) return () => setEditingTask(task);
+    const kind = row.type;
+    const entry = entriesById.get(row.id);
+    if (entry && userId && entry.actorId === userId) {
+      if (kind === "call") return () => setEditingCall(entry);
+      if (kind === "meeting") return () => setEditingMeeting(entry);
+    }
+    if (!userId || row.ownerId !== userId || (kind !== "note" && kind !== "email" && kind !== "task")) return;
+    const id = row.id.slice(4);
+    const mail = mailById.get(id);
+    if (mail?.trashed) return;
+    if (mail?.folder === "drafts" || mail?.folder === "scheduled") return () => setEditingMail(mail);
+    return () => setEditingLog({ id, kind, title: mail?.subject ?? row.subject, detail: mail?.body ?? row.detail ?? "" });
+  }
   const rows = [
     ...entries.map((entry) => {
       const message = mailById.get(entry.id);
@@ -162,10 +205,11 @@ export function AllActivities({ company }: { company?: RecordScope }) {
         relatedName: row.relatedName ?? message.senderName ?? message.address,
       } : row;
     }),
-    ...(current?.tasks ?? []).filter(({ link }) =>
-      !company || (link && company.records.has(`${link.kind}:${link.id}`))).map(taskRow),
+    ...(current?.tasks ?? []).filter(task =>
+      !company || (task.link && company.records.has(`${task.link.kind}:${task.link.id}`))).map(taskRow),
     ...(user ? (current?.mail ?? []).filter((message) => !message.trashed && !loggedIds.has(message.id)
-      && (!company || company.emails.has(message.address?.trim().toLowerCase() ?? ""))).map((message) => mailRow(message, user)) : []),
+      && (!company || (taskLink?.kind === "contact" && message.contactId ? message.contactId === taskLink.id
+        : company.account && message.companyId ? message.companyId === company.account.id : company.emails.has(message.address?.trim().toLowerCase() ?? "")))).map((message) => mailRow(message, user)) : []),
   ];
   const owners = new Map<string, string>();
   for (const row of rows) if (row.ownerId) owners.set(row.ownerId, row.ownerName);
@@ -177,16 +221,95 @@ export function AllActivities({ company }: { company?: RecordScope }) {
     (!query || [row.subject, row.detail, row.relatedName, row.ownerName].some((value) => value?.toLocaleLowerCase().includes(query))),
   ).sort((first, second) =>
     Number(second.id === selectedId) - Number(first.id === selectedId) ||
-    second.date.localeCompare(first.date) || first.id.localeCompare(second.id)
+    (type ? Date.parse(second.date) - Date.parse(first.date) : Date.parse(second.createdAt) - Date.parse(first.createdAt)) ||
+    second.id.localeCompare(first.id)
   );
-  const selected = rows.find((row) => row.id === selectedId);
-  const pagination = usePagination(filtered, JSON.stringify([query, type, owner, selectedId]));
+  const selected = filtered.find((row) => row.id === selectedId);
+  const pagination = usePagination(filtered, JSON.stringify([query, type, owner, selectedId, filtered[0]?.id]));
   const closeLog = () => {
+    setEditingMeeting(undefined);
+    setEditingCall(undefined);
+    setEditingLog(undefined);
+    setEditingMail(undefined);
+    setEditingTask(undefined);
     setLogging(false);
     setLogKind(undefined);
     company?.closeQuickAction();
   };
-  const modal = (logging || company?.quickKind) && <LogActivityModal full company={company?.account} contact={company?.contact} deal={company?.deal} initialKind={company?.quickKind ?? logKind} onClose={closeLog} onSaved={(entry) => {
+  const refreshEdited = () => {
+    setAttempt(value => value + 1);
+    closeLog();
+  };
+  async function confirmDelete() {
+    if (!pendingDelete || deleting) return;
+    const { task, type } = pendingDelete;
+    const id = task?.id ?? pendingDelete.id.slice(4);
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      if (task) await deleteTask(id);
+      else if (type === "email") await changeMail({ ids: [id], trashed: true });
+      else await deleteActivity(id);
+      setData(previous => previous && ({
+        ...previous,
+        entries: previous.entries.filter(entry => entry.id !== id || activityType(entry.kind) !== type),
+        tasks: task ? previous.tasks.filter(item => item.id !== id) : previous.tasks,
+        mail: type === "email" ? previous.mail.filter(item => item.id !== id) : previous.mail,
+      }));
+      setPendingDelete(undefined);
+      setAttempt(value => value + 1);
+    } catch (reason) {
+      setDeleteError(reason instanceof Error ? reason.message : "Could not delete this activity.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+  function cancelDelete() {
+    if (deleting) return;
+    setPendingDelete(undefined);
+    setDeleteError("");
+  }
+  const modal = pendingDelete ? <Modal open size="sm" title={"Delete " + pendingDelete.type + "?"} onClose={cancelDelete}>
+    <p className="mb-3 line-clamp-3 break-words font-medium">{pendingDelete.subject}</p>
+    <p className="text-sm text-muted">{pendingDelete.type === "email" ? "Move this email to CRM Trash? You can restore it later." :
+      "This permanently deletes the " + pendingDelete.type + ". This cannot be undone."}</p>
+    {deleteError && <p role="alert" className="mt-3 text-clay">{deleteError}</p>}
+    <div className="mt-5 flex justify-end gap-2">
+      <button type="button" className="btn-secondary" disabled={deleting} onClick={cancelDelete}>Cancel</button>
+      <button type="button" className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white" disabled={deleting} onClick={confirmDelete}>
+        {deleting ? "Deleting?" : pendingDelete.type === "email" ? "Move to Trash" : "Delete"}
+      </button>
+    </div>
+  </Modal> : editingMeeting || (taskLink && (company?.quickKind ?? logKind) === "meeting") ?
+    <MeetingForm entry={editingMeeting} logging={!editingMeeting && logging}
+      record={taskLink}
+      onClose={closeLog} onSaved={entry => {
+        setData(previous => previous && { ...previous, entries: [entry, ...previous.entries.filter(item => item.id !== entry.id)] });
+        refreshEdited();
+      }} />
+    : editingCall || (taskLink && (company?.quickKind ?? logKind) === "call-connected") ?
+    <CallForm entry={editingCall} initialContact={editingCall ? undefined : company?.contact} account={company?.account ? { id: company.account.id, name: company.account.name,
+      contactIds: new Set(company.contacts?.map(contact => contact.id)) } : undefined}
+      onClose={closeLog} onSaved={entry => {
+        setData(previous => previous && { ...previous, entries: [entry, ...previous.entries.filter(item => item.id !== entry.id)] });
+        refreshEdited();
+      }} />
+    : editingMail ? <ComposeMail draft={editingMail} onClose={closeLog} onSaved={refreshEdited} />
+    : editingLog ? <EditLog log={editingLog} onClose={closeLog} onSaved={refreshEdited} />
+    : user && (editingTask || (taskLink && (company?.quickKind ?? logKind) === "task"))
+    ? <TaskDrawer user={user} task={editingTask} initialLink={editingTask ? undefined : taskLink}
+        onClose={closeLog} onSaved={saved => {
+          setData(previous => previous && { ...previous, tasks: [saved, ...previous.tasks.filter(task => task.id !== saved.id)] });
+          setAttempt(value => value + 1);
+          closeLog();
+        }} />
+    : user && taskLink && (company?.quickKind ?? logKind) === "note"
+    ? <CompanyNote record={taskLink} userId={user.id} onClose={closeLog} onSaved={entry => {
+        setData(previous => previous && { ...previous, entries: [entry, ...previous.entries], now: entry.createdAt });
+        setAttempt(value => value + 1);
+        closeLog();
+      }} />
+    : (logging || company?.quickKind) && <LogActivityModal full company={company?.account} contact={company?.contact} deal={company?.deal} initialKind={company?.quickKind ?? logKind} onClose={closeLog} onSaved={(entry) => {
         setData((current) => current && { ...current, entries: [entry, ...current.entries], now: entry.createdAt });
         closeLog();
       }} />;
@@ -194,7 +317,44 @@ export function AllActivities({ company }: { company?: RecordScope }) {
   if (company) return (
     <>
       <CompanyTimeline key={company.account?.id ?? company.contact?.id ?? company.deal?.id}
-        scope={company} rows={rows} now={current?.now} owners={owners}
+        onEditTask={taskLink ? setEditingTask : undefined}
+        availableDrafts={current?.mail.filter(mail => mail.folder === "drafts" && !mail.trashed && !mail.companyId && !mail.quoteId &&
+          !company.emails.has(mail.address?.trim().toLowerCase() ?? ""))}
+        scope={company} rows={rows.map(row => {
+          const edit = editFor(row);
+          const remove = edit ? () => setPendingDelete(row) : undefined;
+          if (row.task) return { ...row, edit, remove, onTaskSaved: (saved: CrmTask) => {
+            setData(previous => previous && { ...previous, tasks: previous.tasks.map(task => task.id === saved.id ? saved : task) });
+          } };
+          const id = row.id.slice(4);
+          if (row.type === "meeting") return { ...row, edit, remove, addComment: async (text: string) => {
+            const comment = await commentOnMeeting(id, text);
+            setData(previous => previous && {
+              ...previous, entries: previous.entries.map(entry => entry.id === id
+                ? { ...entry, meetingComments: [...(entry.meetingComments ?? []), comment] } : entry),
+            });
+          } };
+          if (row.type === "note" && edit) return { ...row, remove, saveNote: async (subject: string, detail: string) => {
+            await editActivity(id, "note", subject, detail);
+            setData(previous => previous && {
+              ...previous,
+              entries: previous.entries.map(entry => entry.id === id ? { ...entry, title: subject, detail } : entry),
+            });
+          } };
+          const mail = mailById.get(id);
+          const href = mail && row.type === "email" && !mail.trashed && mail.folder !== "inbox"
+            ? "/activity/email?message=" + encodeURIComponent(mail.id) : undefined;
+          if (!edit || row.type !== "email" || mail?.folder === "drafts" || mail?.folder === "scheduled") return { ...row, address: mail?.address, href, edit, remove };
+          const email = { id, kind: "email" as const, title: mail?.subject ?? row.subject, detail: mail?.body ?? row.detail ?? "" };
+          return { ...row, address: mail?.address, href, edit, remove, email, onEmailSaved: (subject: string, body: string) => {
+            setData(previous => previous && {
+              ...previous,
+              entries: previous.entries.map(entry => entry.id === id ? { ...entry, title: subject, detail: body } : entry),
+              mail: previous.mail.map(message => message.id === id ? { ...message, subject, body } : message),
+            });
+            setAttempt(n => n + 1);
+          } };
+        })} now={current?.now} owners={owners}
         error={error} onRefresh={() => setAttempt(n => n + 1)}
         onLog={(kind) => { setLogKind(kind); setLogging(true); }} />
       {modal}
@@ -278,6 +438,7 @@ export function AllActivities({ company }: { company?: RecordScope }) {
               </thead>
               <tbody role="rowgroup" className="block divide-y divide-line lg:table-row-group">
                 {pagination.items.map((row) => {
+                  const edit = editFor(row);
                   const style = typeStyles[row.type];
                   const Icon = style.icon;
                   const person = row.ownerId ? team.get(row.ownerId) : undefined;
@@ -290,9 +451,13 @@ export function AllActivities({ company }: { company?: RecordScope }) {
                         </span>
                       </td>
                       <td role="cell" className="col-start-2 row-start-1 min-w-0 pb-1 lg:px-2 lg:py-3">
-                        <p className="break-words font-semibold text-ink">{row.link?.kind === "company" ? <Link className="hover:underline" href={taskRecordHref("company", row.link.id)}>{row.subject}</Link> : row.subject}</p>
+                        <EditableContent label={row.type} onDelete={() => setPendingDelete(row)} onEdit={row.task || !row.detail ? edit : undefined}>
+                          <p className="min-w-0 break-words font-semibold text-ink">{row.link?.kind === "company" ? <Link className="hover:underline" href={taskRecordHref("company", row.link.id)}>{row.subject}</Link> : row.subject}</p>
+                        </EditableContent>
                         {row.task ? <div className="mt-1"><TaskPriorityBadge priority={row.task.priority} /></div>
-                          : row.detail && <p className={row.id === selectedId ? "whitespace-pre-wrap break-words text-sm text-ink" : "line-clamp-2 break-words text-xs text-muted"}>{row.detail}</p>}
+                          : row.detail && <EditableContent label={row.type} onDelete={() => setPendingDelete(row)} onEdit={edit}>
+                            <p className={row.id === selectedId ? "whitespace-pre-wrap break-words text-sm text-ink" : "line-clamp-2 break-words text-xs text-muted"}>{row.type === "note" ? <NoteText text={row.detail} /> : row.detail}</p>
+                          </EditableContent>}
                       </td>
                       <td role="cell" className="col-start-2 row-start-2 break-words text-xs text-muted lg:px-2">
                         {row.link ? <Link className="text-forest hover:underline" href={taskRecordHref(row.link.kind, row.link.id)}>{row.link.name}</Link> : row.relatedName || <span className="hidden lg:inline">Unlinked</span>}

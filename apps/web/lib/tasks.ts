@@ -1,8 +1,9 @@
-import type { CrmTask, TaskPriority, TaskRecordKind, TaskStatus } from "@herbal/types";
+import type { CrmTask, TaskPriority, TaskRecordKind, TaskStatus, TaskType } from "@herbal/types";
 import { documentRecordHref, recordKinds } from "./documents";
 
-export const taskPriorities: Record<TaskPriority, string> = { low: "Low", medium: "Medium", high: "High" };
-export const taskStatuses: Record<TaskStatus, string> = { todo: "To Do", "in-progress": "In Progress", done: "Done" };
+export const taskPriorities: Record<TaskPriority, string> = { none: "None", low: "Low", medium: "Medium", high: "High" };
+export const taskTypes: Record<TaskType, string> = { call: "Call", email: "Email", todo: "To-do" };
+export const taskStatuses: Record<TaskStatus, string> = { todo: "Not Started", "in-progress": "In Progress", waiting: "Waiting", done: "Completed", deferred: "Deferred" };
 export const taskRecordKinds: Record<TaskRecordKind, string> = recordKinds;
 export const taskRecordHref = documentRecordHref;
 

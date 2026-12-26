@@ -1,9 +1,9 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, type SampleRequest } from "@prisma/client";
-import { sampleTrialStatuses, type SessionUser } from "@herbal/types";
+import { sampleProgressStatus, sampleTrialStatuses, type SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateSampleRequestDto, SampleProgressDto, SampleRequestDto } from "./sample-requests.dto";
+import { CreateSampleGroupDto, EditSampleDescriptionDto, CreateSampleRequestDto, SampleProgressDto, SampleRequestDto } from "./sample-requests.dto";
 
 const sampleRoles = ["admin", "sales"];
 
@@ -32,6 +32,93 @@ export class SampleRequestsController {
     return request;
   }
 
+  @Get(":id/products")
+  async products(@Param("id") id: string) {
+    const sample = await this.findOne(id);
+    if (!sample.groupId) return [sample];
+    return this.prisma.sampleRequest.findMany({
+      where: { groupId: sample.groupId, customerId: sample.customerId, companyId: sample.companyId },
+      orderBy: { number: "asc" },
+    });
+  }
+
+  @Post(":id/products")
+  async addProducts(@Param("id") id: string, @Body() { items }: CreateSampleGroupDto, @CurrentUser() user: SessionUser) {
+    if (user.role !== "admin") throw new ForbiddenException("Only admins can add sample products.");
+    const sample = await this.findOne(id);
+    if (new Set(items.map(item => item.productId)).size !== items.length ||
+        new Set(items.map(item => item.requestId)).size !== items.length) {
+      throw new BadRequestException("Choose different products for each line.");
+    }
+    const groupId = sample.groupId ?? sample.requestId;
+    const data = await Promise.all(items.map(async ({ requestId, ...input }) => {
+      if (input.customerId !== sample.customerId || input.trialStatus !== "Requested" ||
+          input.conversionStatus !== "Pending" || input.dispatchedOn) {
+        throw new BadRequestException("Add new products for the original sample contact.");
+      }
+      const row = await this.prepare({ ...input, contactPerson: sample.contactPerson,
+        requestedOn: sample.requestedOn, assigneeId: sample.assigneeId });
+      return { ...row, customerName: sample.customerName, companyId: sample.companyId,
+        groupId, requestId, createdBy: user.id };
+    }));
+    return this.prisma.$transaction(async tx => {
+      if (!sample.groupId) {
+        const linked = await tx.sampleRequest.updateMany({
+          where: { id, groupId: null, customerId: sample.customerId }, data: { groupId },
+        });
+        if (!linked.count) throw new ConflictException("Sample changed. Refresh and try again.");
+      }
+      const where = { groupId, customerId: sample.customerId, companyId: sample.companyId };
+      const existing = await tx.sampleRequest.findMany({ where });
+      if (!existing.some(row => row.id === id)) throw new ConflictException("Sample changed. Refresh and try again.");
+      const pending = data.filter(item => !existing.some(row => row.requestId === item.requestId &&
+        row.productId === item.productId && row.createdBy === user.id));
+      if (pending.some(item => existing.some(row => row.productId === item.productId))) {
+        throw new ConflictException("This product is already on the request.");
+      }
+      if (pending.length) await tx.sampleRequest.createMany({ data: pending });
+      return tx.sampleRequest.findMany({ where, orderBy: { number: "asc" } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  @Post("group")
+  async createGroup(@Body() { companyId, items }: CreateSampleGroupDto, @CurrentUser() user: SessionUser) {
+    const first = items[0];
+    if (items.some(row => row.customerId !== first.customerId || row.requestedOn !== first.requestedOn ||
+      row.assigneeId !== first.assigneeId || row.contactPerson !== first.contactPerson ||
+      row.trialStatus !== "Requested" || row.conversionStatus !== "Pending" || row.dispatchedOn)) {
+      throw new BadRequestException("Use the same contact, request date and employee for all new products.");
+    }
+    if (new Set(items.map(row => row.productId)).size !== items.length ||
+        new Set(items.map(row => row.requestId)).size !== items.length) {
+      throw new BadRequestException("Choose a different product on each line.");
+    }
+    const groupId = first.requestId;
+    const previous = await this.prisma.sampleRequest.findMany({ where: { groupId } });
+    if (previous.length) {
+      if (previous.length === items.length && previous.every(row => row.createdBy === user.id &&
+        row.companyId === (companyId ?? null) && row.customerId === first.customerId &&
+        items.some(item => item.requestId === row.requestId && item.productId === row.productId))) return previous;
+      throw new ConflictException("This sample request already exists. Refresh the record.");
+    }
+    let companyName: string | undefined;
+    if (companyId) {
+      const company = await this.prisma.businessAccount.findUnique({ where: { id: companyId }, select: { name: true } });
+      const contact = await this.prisma.customer.findUnique({ where: { id: first.customerId }, select: { company: true, contactDetails: true } });
+      const ids = (contact?.contactDetails as { linkedCompanyIds?: string[] } | null)?.linkedCompanyIds;
+      const linked = company && (ids?.length ? ids.includes(companyId) :
+        contact?.company?.trim().toLowerCase() === company.name.trim().toLowerCase() &&
+        await this.prisma.businessAccount.count({ where: { name: { equals: company.name, mode: "insensitive" } } }) === 1);
+      if (!company || !linked) throw new BadRequestException("Choose a contact linked to this company.");
+      companyName = company.name;
+    }
+    const data = await Promise.all(items.map(async ({ requestId, ...input }) => {
+      const row = await this.prepare(input);
+      return { ...row, customerName: companyName ?? row.customerName, requestId, groupId, companyId, createdBy: user.id };
+    }));
+    return this.prisma.sampleRequest.createManyAndReturn({ data });
+  }
+
   @Post()
   async create(@Body() { requestId, ...input }: CreateSampleRequestDto, @CurrentUser() user: SessionUser) {
     const existing = await this.prisma.sampleRequest.findUnique({ where: { requestId } });
@@ -58,12 +145,14 @@ export class SampleRequestsController {
   @Patch(":id")
   async update(@Param("id") id: string, @Body() input: SampleRequestDto) {
     const existing = await this.findOne(id);
+    if (existing.groupId && input.customerId !== existing.customerId) {
+      throw new BadRequestException("A grouped sample must stay with its original contact.");
+    }
     if ((input.trialStatus && input.trialStatus !== existing.trialStatus) ||
         (input.conversionStatus && input.conversionStatus !== existing.conversionStatus)) {
       throw new BadRequestException("Use the progress actions to change the sample status.");
     }
-    if (input.dispatchedOn && !existing.dispatchedOn &&
-        ["Requested", "Awaiting approval", "Awaiting dispatch"].includes(existing.trialStatus)) {
+    if (input.dispatchedOn && !existing.dispatchedOn) {
       throw new BadRequestException("Mark the sample dispatched before editing the dispatch date.");
     }
     const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
@@ -76,6 +165,21 @@ export class SampleRequestsController {
       }, existing),
     });
     if (!updated) throw new ConflictException("This request changed. Refresh and try again.");
+    return updated;
+  }
+
+  @Patch(":id/description")
+  async description(@Param("id") id: string, @Body() input: EditSampleDescriptionDto, @CurrentUser() user: SessionUser) {
+    if (user.role !== "admin") throw new ForbiddenException("Only admins can edit sample descriptions.");
+    const note = (value?: string | null) => value === undefined ? undefined : value?.trim() || null;
+    const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
+      where: { id },
+      data: {
+        discussion: note(input.discussion), samplingNotes: note(input.samplingNotes),
+        feedback: note(input.feedback), followUpOn: input.followUpOn, followUpNotes: note(input.followUpNotes),
+      },
+    });
+    if (!updated) throw new NotFoundException("Sample request not found.");
     return updated;
   }
 
@@ -103,13 +207,16 @@ export class SampleRequestsController {
     const data: Prisma.SampleRequestUpdateManyMutationInput = {};
     if (input.trialStatus) {
       if (input.trialStatus === current.trialStatus) return current;
-      const step = sampleTrialStatuses.findIndex((status) => status === current.trialStatus);
+      const step = sampleTrialStatuses.findIndex((status) => status === sampleProgressStatus(current.trialStatus));
       if (step < 0 || input.trialStatus === "Awaiting dispatch" || sampleTrialStatuses[step + 1] !== input.trialStatus ||
-          input.trialStatus === "Awaiting approval") {
+          (input.trialStatus === "Awaiting approval" && Boolean(current.dispatchedOn))) {
         throw new ConflictException("This request has moved. Refresh to see its next action.");
       }
       data.trialStatus = input.trialStatus;
-      if (input.trialStatus === "Dispatched" && !current.dispatchedOn) {
+      if (input.trialStatus === "Dispatched") {
+        const courier = input.courierPartner?.trim();
+        if (!courier) throw new BadRequestException("Assign a courier before dispatching the sample.");
+        data.courierPartner = courier;
         const today = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
         if (today < current.requestedOn) throw new BadRequestException("Dispatch date must be on or after the request date.");
         data.dispatchedOn = today;
@@ -168,9 +275,12 @@ export class SampleRequestsController {
     }
 
     return {
-      ...input, customerName, productName, productSku, assigneeName, batchNumber,
+      ...input, customerName: existing?.companyId ? existing.customerName : customerName, productName, productSku, assigneeName, batchNumber,
       trialStatus: input.dispatchedOn && input.trialStatus === "Awaiting dispatch" ? "Dispatched" : input.trialStatus,
       contactPerson: input.contactPerson.trim(), quantity: input.quantity.trim(), application: input.application.trim(),
+      discussion: input.discussion === undefined ? undefined : input.discussion?.trim() || null,
+      samplingNotes: input.samplingNotes === undefined ? undefined : input.samplingNotes?.trim() || null,
+      followUpNotes: input.followUpNotes === undefined ? undefined : input.followUpNotes?.trim() || null,
       trackingNumber: input.trackingNumber?.trim() || null, feedback: input.feedback?.trim() || null,
       dispatchedOn: input.dispatchedOn ?? null, followUpOn: input.followUpOn ?? null,
     };

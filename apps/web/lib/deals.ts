@@ -1,5 +1,13 @@
 import type { Lead, LeadStage } from "@herbal/types";
 
+export function dealTimelineRecords(record: Lead) {
+  const details = record.details;
+  return [
+    ...(details?.deal?.contactTimeline ? details.linkedContactIds ?? [] : []).slice(0, 1).map(id => "contact:" + id),
+    ...(details?.deal?.companyTimeline ? details.linkedCompanyIds ?? [] : []).slice(0, 1).map(id => "company:" + id),
+  ];
+}
+
 export const dealStages = [
   { id: "new", label: "Lead In", accent: "#3978a6" },
   { id: "qualified", label: "Qualified", accent: "#8a6bbe" },
@@ -11,15 +19,31 @@ export const dealStages = [
 
 export type DealStage = (typeof dealStages)[number]["id"];
 
-// Older deals used "contacted" for the retired Discovery step.
+// Both "new" and "contacted" are grouped under the Lead In column.
 export function dealStage(stage: LeadStage): DealStage;
 export function dealStage(stage: string): string;
 export function dealStage(stage: string) {
-  return stage === "contacted" ? "proposal" : stage;
+  return stage === "contacted" ? "new" : stage;
 }
 
 export function dealStageLabel(stage: LeadStage) {
   return dealStages.find(item => item.id === dealStage(stage))!.label;
+}
+
+// Stages selectable when adding or editing a deal. "New" and "Contacted" are
+// distinct records that both appear in the Lead In column.
+export const dealFormStages: readonly { id: LeadStage; label: string; column: DealStage }[] = [
+  { id: "new", label: "New (Lead In)", column: "new" },
+  { id: "contacted", label: "Contacted (Lead In)", column: "new" },
+  { id: "qualified", label: "Qualified", column: "qualified" },
+  { id: "proposal", label: "Proposal", column: "proposal" },
+  { id: "negotiation", label: "Negotiation", column: "negotiation" },
+  { id: "won", label: "Closed Won", column: "won" },
+  { id: "lost", label: "Closed Lost", column: "lost" },
+];
+
+export function defaultDealFormStage(requested?: string | null): LeadStage {
+  return dealFormStages.find(({ id, column }) => id === requested || column === requested)?.id ?? "new";
 }
 
 export const dealTypeLabels = {

@@ -28,7 +28,11 @@ export default function SalesInvoicesPage() {
     if (!userId) return;
     const controller = new AbortController();
     listInvoices(controller.signal).then(
-      (records) => { if (!controller.signal.aborted) setSaved(records); },
+      (records) => { if (!controller.signal.aborted) {
+        setSaved(records);
+        const id = new URLSearchParams(window.location.search).get("invoiceId");
+        if (id) setSelected(records.find(row => row.id === id));
+      } },
       (cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load saved invoices."); },
     );
     return () => controller.abort();

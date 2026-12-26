@@ -143,9 +143,9 @@ class QuotesController {
   async remove(@CurrentUser() user: SessionUser, @Param("id") id: string) {
     await this.users.requireAdmin(user.id);
     const [removed] = await this.prisma.$queryRaw<{ id: string }[]>`
-      DELETE FROM quotes WHERE id = ${id} AND status = 'Draft' AND NOT "isSample" RETURNING id
+      DELETE FROM quotes WHERE id = ${id} AND NOT EXISTS (SELECT 1 FROM orders WHERE "quoteId" = quotes.id) AND status = 'Draft' AND NOT "isSample" RETURNING id
     `;
-    if (!removed) throw new ConflictException("Only existing draft quotations can be deleted.");
+    if (!removed) throw new ConflictException("Only draft quotations without a sales order can be deleted.");
     return removed;
   }
 
@@ -186,6 +186,18 @@ class QuotesController {
       throw new BadRequestException("Line item IDs must be unique.");
     }
     const linkedIds = [...new Set(quote.lines.flatMap(({ productId }) => productId ? [productId] : []))];
+    if (!quote.customerId || quote.lines.some(line => !line.productId)) {
+      throw new BadRequestException("Choose a CRM customer and a catalogue product for each line.");
+    }
+    if (quote.number.trim().startsWith("Q-SMP-")) {
+      const delivered = await this.prisma.sampleRequest.findMany({
+        where: { customerId: quote.customerId, trialStatus: "Delivered", productId: { in: linkedIds } },
+        select: { productId: true },
+      });
+      if (new Set(delivered.map(row => row.productId)).size !== linkedIds.length) {
+        throw new BadRequestException("Sample quotations require delivered products. Use New Quote for a direct quotation.");
+      }
+    }
     if (linkedIds.length && await this.prisma.product.count({ where: { id: { in: linkedIds } } }) !== linkedIds.length) {
       throw new BadRequestException("Choose products from the catalogue.");
     }

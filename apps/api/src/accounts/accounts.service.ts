@@ -11,6 +11,7 @@ const include = { owner: { select: { name: true } }, parent: { select: { name: t
 function mapAccount(row: Prisma.BusinessAccountGetPayload<{ include: typeof include }>): BusinessAccount {
   return {
     id: row.id,
+    createdAt: row.createdAt.toISOString(),
     name: row.name,
     ownerId: row.ownerId ?? undefined,
     ownerName: row.owner?.name,
@@ -109,7 +110,7 @@ export class AccountsService {
     if (dto.ownerId) await this.users.findOne(dto.ownerId);
 
     const name = dto.name?.trim();
-    if (name !== undefined && !name) throw new BadRequestException("Enter the account name.");
+    if (name !== undefined && !name) throw new BadRequestException("Enter the company name.");
     const text = (value: string | undefined) =>
       value === undefined ? undefined : value.trim() || null;
 

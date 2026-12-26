@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
@@ -18,7 +19,9 @@ import { currency, formatDate } from "@herbal/shared";
 import { useCrm } from "@/lib/crm-store";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/ui/page-header";
-import { useDirectoryTabs } from "@/components/ui/directory-tabs";
+import { CompanyFilter, matchesDate, matchesValues, useDirectoryActivity, leadStatusOptions } from "@/components/accounts/company-filter";
+import { dealStage } from "@/lib/deals";
+import { useDirectoryTabs, type QuickFilters } from "@/components/ui/directory-tabs";
 import { CompaniesHeader } from "@/components/accounts/companies-header";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { Avatar } from "@/components/ui/avatar";
@@ -36,9 +39,9 @@ const customerStatusTabs = [
   { id: "inactive", label: "Inactive" },
 ] as const satisfies readonly { id: CustomerStatus; label: string }[];
 
-function filterContacts(records: Customer[], { search, status, type, owner }: {
-  search: string; status: string; type: string; owner: string;
-}) {
+function filterContacts(records: Customer[], { search, status, type, owner, quick }: {
+  search: string; status: string; type: string; owner: string; quick?: QuickFilters;
+}, stages: Map<string, string[]>, activity?: Map<string, string>) {
   const term = search.trim().toLowerCase();
   return records.filter((customer) => {
     const matchesSearch =
@@ -48,7 +51,13 @@ function filterContacts(records: Customer[], { search, status, type, owner }: {
         .includes(term);
     const matchesStatus = status === "all" || customer.status === status;
     const matchesType = type === "all" || customer.type === type;
-    return (!owner || customer.ownerId === owner) && matchesSearch && matchesStatus && matchesType;
+    return (!owner || customer.ownerId === owner) && matchesSearch && matchesStatus && matchesType &&
+      matchesValues(quick?.owner, [customer.ownerId || "unassigned"]) &&
+      matchesValues(quick?.status, [customer.status]) &&
+      matchesValues(quick?.type, [customer.type]) &&
+      matchesValues(quick?.stage, stages.get(customer.id) ?? ["none"]) &&
+      matchesDate(quick?.created, customer.createdAt) &&
+      matchesDate(quick?.activity, activity?.get(customer.id));
   });
 }
 
@@ -71,28 +80,54 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
   const { toast } = useToast();
   const router = useRouter();
   const mine = useMemo(() => state.customers.filter((customer) => user && customer.ownerId === user.id), [state.customers, user]);
-  const { tabBar, scope, search, type, owner, status, updateFilters } = useDirectoryTabs(
+  const { activity, activityError } = useDirectoryActivity("contact", user?.id);
+  const owners = new Map(state.insights.team.map(row => [row.id, row.name]));
+  if (user) owners.set(user.id, user.name);
+  for (const contact of state.customers) {
+    if (contact.ownerId && !owners.has(contact.ownerId)) owners.set(contact.ownerId, contact.ownerName || "Owner unavailable");
+  }
+  const stages = useMemo(() => {
+    const result = new Map<string, string[]>();
+    const emails = new Map<string, string>();
+    const converted = new Map<string, string>();
+    const names = new Map<string, string>();
+    const key = (name: string, company?: string) => JSON.stringify([name.trim().toLowerCase(), company?.trim().toLowerCase() || ""]);
+    for (const row of state.customers) {
+      const email = row.email.trim().toLowerCase();
+      if (email) emails.set(email, emails.has(email) ? "" : row.id);
+      const name = key(row.name, row.company);
+      names.set(name, names.has(name) ? "" : row.id);
+      for (const id of row.contactDetails?.convertedLeadIds ?? []) converted.set(id, row.id);
+    }
+    for (const row of [...state.leads, ...state.deals]) {
+      const linked = row.details?.linkedContactIds;
+      const person = row.details?.deal?.contactName;
+      const fallback = converted.get(row.details?.convertedLeadId ?? row.id) ||
+        emails.get(row.email.trim().toLowerCase()) || (person && names.get(key(person, row.company)));
+      for (const id of linked?.length ? linked : [fallback]) {
+        if (id) result.set(id, [...(result.get(id) ?? []), dealStage(row.stage)]);
+      }
+    }
+    return result;
+  }, [state.customers, state.leads, state.deals]);
+  const { tabBar, scope, search, type, owner, status, quick, updateFilters } = useDirectoryTabs(
     "contact", user, state.customers.length, mine.length,
-    (filters) => filterContacts(state.customers, filters).length, initialType,
+    (filters) => filterContacts(state.customers, filters, stages, activity).length, initialType,
   );
   const [sort, setSort] = useState<SortKey>("recent");
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") {
-      router.replace("/customers/new");
-    }
-  }, [router]);
+  const requested = useSearchParams().get("new") === "1";
+  const [creating, setCreating] = useState(false);
 
   const customers = useMemo(() => {
-    const filtered = filterContacts(scope === "mine" ? mine : state.customers, { search, status, type, owner });
+    const filtered = filterContacts(scope === "mine" ? mine : state.customers, { search, status, type, owner, quick }, stages, activity);
     return filtered.sort((a, b) => {
       if (sort === "ltv") return b.lifetimeValue - a.lifetimeValue;
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "orders") return b.ordersCount - a.ordersCount;
       return (b.lastOrderAt ?? "").localeCompare(a.lastOrderAt ?? "");
     });
-  }, [state.customers, mine, scope, owner, search, status, type, sort]);
+  }, [state.customers, mine, scope, owner, search, status, type, sort, quick, stages, activity]);
 
   const stats = useMemo(() => {
     const vip = state.customers.filter((customer) => customer.status === "vip").length;
@@ -130,19 +165,23 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
     toast({ title: "Customers exported", description: `${customers.length} records saved as CSV.` });
   };
 
-  const pagination = usePagination(customers, JSON.stringify([scope, owner, search, status, type, sort]));
+  const pagination = usePagination(customers, JSON.stringify([scope, owner, search, status, type, sort, quick]));
 
   return (
     <div className="space-y-5">
+      {(creating || requested) && <DealRecordDrawer kind="contact" close={() => {
+        setCreating(false);
+        if (requested) router.replace("/customers");
+      }} />}
       <CompaniesHeader contacts
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary">
               <Download className="size-3.5" /> Export
             </button>
-            <Link href="/customers/new" className="btn-primary">
-              <Plus className="size-3.5" /> Add Contact
-            </Link>
+            <button type="button" aria-haspopup="dialog" onClick={() => setCreating(true)} className="btn-primary">
+              <Plus className="size-3.5" /> Create Contact
+            </button>
           </>
         }
       />
@@ -179,22 +218,24 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
           {tabBar}
-          <SearchFilters search={search} onSearch={(search) => updateFilters({ search })} label="Search customers" placeholder="Search name, company, city or tag">
-            <select aria-label="Contact status" value={status} onChange={(event) => updateFilters({ status: event.target.value })} className="select w-auto py-2 text-[11.5px]">
-              <option value="all">All statuses</option>
-              {customerStatusTabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
-            <select aria-label="Customer type" value={type} onChange={(event) => updateFilters({ type: event.target.value })} className="select w-auto py-2 text-[11.5px]">
-              <option value="all">All types</option>
-              {customerTypes.map((id) => <option key={id} value={id}>{customerTypeLabels[id]}</option>)}
-            </select>
-            <select aria-label="Sort customers" value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className="select w-auto py-2 text-[11.5px]">
-              <option value="recent">Recent order</option>
-              <option value="ltv">Highest value</option>
-              <option value="orders">Most orders</option>
-              <option value="name">Name A–Z</option>
-            </select>
+          <SearchFilters inline search={search} onSearch={(search) => updateFilters({ search })} label="Search customers" placeholder="Search name, company, city or tag">
+            {scope !== "mine" && <CompanyFilter label="Contact owner"
+              options={[...[...owners].sort((a,b) => a[1].localeCompare(b[1])), ["unassigned", "Unassigned"]]}
+              rule={owner ? { values: [owner] } : quick.owner}
+              change={value => updateFilters({ owner: "", quick: { ...quick, owner: value } })} />}
+            <CompanyFilter label="Create date" presets rule={quick.created} change={created => updateFilters({ quick: { ...quick, created } })} />
+            <CompanyFilter label="Last activity date" presets rule={quick.activity} change={activity => updateFilters({ quick: { ...quick, activity } })} />
+            <CompanyFilter label="Lead status" options={leadStatusOptions} rule={quick.stage} change={stage => updateFilters({ quick: { ...quick, stage } })} />
+            <CompanyFilter label="Contact status" options={customerStatusTabs.map(row => [row.id, row.label])}
+              rule={status === "all" ? quick.status : { values: [status] }}
+              change={value => updateFilters({ status: "all", quick: { ...quick, status: value } })} />
+            <CompanyFilter label="Customer type" options={customerTypes.map(id => [id, customerTypeLabels[id]])}
+              rule={type === "all" ? quick.type : { values: [type] }}
+              change={value => updateFilters({ type: "all", quick: { ...quick, type: value } })} />
+            <CompanyFilter label="Sort by" single options={[["recent", "Recent order"], ["ltv", "Highest value"], ["orders", "Most orders"], ["name", "Name A-Z"]]}
+              rule={{ values: [sort] }} change={rule => setSort((rule.values?.[0] || "recent") as SortKey)} />
           </SearchFilters>
+          {activityError && <p role="alert" className="text-sm text-clay">Last activity dates could not be loaded. Refresh to retry.</p>}
         </div>
 
         <div className="hidden justify-end px-4 py-2.5 text-[10.5px] text-muted sm:flex">
@@ -209,9 +250,9 @@ function CustomerList({ initialType }: { initialType: "all" | CustomerType }) {
               title="No customers match those filters"
               description="Try a different search, or add the person you had in mind."
               action={
-                <Link href="/customers/new" className="btn-primary">
+                <button type="button" aria-haspopup="dialog" onClick={() => setCreating(true)} className="btn-primary">
                   <Plus className="size-3.5" /> Add Contact
-                </Link>
+                </button>
               }
             />
           </div>

@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Bell, Building2, ChevronLeft, MessageSquarePlus, Plus, Send, StickyNote } from "lucide-react";
+import { AddRelatedOrder } from "@/components/orders/new-order-modal";
 import { RelatedPayments } from "@/components/accounts/related-payments";
 import { QuickActions, RecordOverview } from "@/components/accounts/record-overview";
+import { DealLineItems } from "@/components/deals/deal-products";
+import { AddRelatedDeal } from "@/components/deals/new-deal-form";
 import { CompanyRecords } from "@/components/accounts/company-records";
 import { CompanyTickets } from "@/components/accounts/company-tickets";
 import { AllActivities } from "@/components/activity/all-activities";
 import { DocumentsWorkspace } from "@/components/documents/documents-workspace";
-import { Modal } from "@/components/ui/modal";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import { CustomerActions } from "./customer-actions";
 import { pipelineDeal, dealStageLabel } from "@/lib/deals";
 import type { BusinessAccount, SalesActivityKind } from "@herbal/types";
@@ -33,9 +36,9 @@ export function CustomerDetail({ id }: { id: string }) {
   const { team } = state.insights;
   const router = useRouter();
   const [directory, setDirectory] = useState<BusinessAccount[] | null>();
+  const activityTabs = useRef<{ open: (tab: "Notes" | "Emails") => void }>(null);
   const [quickKind, setQuickKind] = useState<SalesActivityKind>();
   const [addingCompany, setAddingCompany] = useState(false);
-  const [linking, setLinking] = useState(false);
   const [documents, setDocuments] = useState(false);
   useEffect(() => {
     let active = true;
@@ -136,7 +139,6 @@ export function CustomerDetail({ id }: { id: string }) {
   const linkedIds = new Set(customer.contactDetails?.linkedCompanyIds);
   if (companies.length === 1) linkedIds.add(companies[0].id);
   const linked = directory?.filter((row) => linkedIds.has(row.id)) ?? [];
-  const available = directory?.filter((row) => !linkedIds.has(row.id)) ?? [];
   const unresolved = companyName && companies.length !== 1 && directory
     ? customer.company + (companies.length ? " (multiple matches)" : " (no matching company)") : undefined;
   const name = normalize(customer.name);
@@ -144,13 +146,13 @@ export function CustomerDetail({ id }: { id: string }) {
     normalize(other.name) === name && normalize(other.company) === companyName);
   const deals = state.deals.map(pipelineDeal).filter((row) =>
     row.details?.linkedContactIds?.includes(id) ||
-    (uniqueContact && normalize(row.company) === companyName && normalize(row.details?.deal?.contactName) === name));
+    (!row.details?.linkedContactIds?.length && uniqueContact && normalize(row.company) === companyName && normalize(row.details?.deal?.contactName) === name));
   const email = normalize(customer.email);
   const emails = new Set<string>();
   if (email && directory && hydrated && !directory.some((row) => normalize(row.email) === email) &&
     !state.customers.some((row) => row.id !== id && normalize(row.email) === email)) emails.add(email);
   const scope = {
-    contact: customer, deals, emails, records: new Set([`contact:${id}`, ...(customer.contactDetails?.convertedLeadIds ?? []).map((leadId) => `lead:${leadId}`), ...deals.map((deal) => deal.id)]),
+    activityTabs, contact: customer, deals, emails, records: new Set([`contact:${id}`, ...(customer.contactDetails?.convertedLeadIds ?? []).map((leadId) => `lead:${leadId}`), ...deals.map((deal) => deal.id)]),
     quickKind, closeQuickAction: () => setQuickKind(undefined),
   };
   const address = customer.address;
@@ -189,46 +191,22 @@ export function CustomerDetail({ id }: { id: string }) {
         </>}
       </CompanyRecords>
       {linked.length > 0 && unresolved && <p className="text-sm text-muted">{unresolved}</p>}
-      <Modal open={addingCompany} onClose={() => setAddingCompany(false)} title="Add company" size="sm">
-        <form className="space-y-4" onSubmit={async (event) => {
-          event.preventDefault();
-          const linkCompanyId = String(new FormData(event.currentTarget).get("company") ?? "");
-          if (!linkCompanyId || linking) return;
-          setLinking(true);
-          try {
-            await updateCustomer(id, { linkCompanyId });
-            setAddingCompany(false);
-            toast({ title: "Company added" });
-          } catch (error) {
-            toast({ title: "Could not add company", description: error instanceof Error ? error.message : undefined, tone: "error" });
-          } finally {
-            setLinking(false);
-          }
-        }}>
-          <label className="block"><span className="label">Company</span>
-            <select required name="company" className="select w-full" defaultValue="">
-              <option value="">{!directory ? "Company directory unavailable" : available.length ? "Select a company" : "No more companies available"}</option>
-              {available.map((row) => <option key={row.id} value={row.id}>
-                {[row.name, row.number || row.email || row.website].filter(Boolean).join(" - ")}
-              </option>)}
-            </select>
-          </label>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link className="btn-secondary" href="/accounts/new">Create company</Link>
-            <button type="submit" disabled={linking || !available.length} className="btn-primary">{linking ? "Adding..." : "Add company"}</button>
-          </div>
-        </form>
-      </Modal>
-      <CompanyRecords kind="deals" rows={deals} fields={(row) => [row.name, dealStageLabel(row.stage)]}>
+      {addingCompany && <DealRecordDrawer kind="company" customerId={id} directory={directory} linked={linkedIds}
+        onCompany={row => setDirectory(previous => [row, ...(previous ?? []).filter(item => item.id !== row.id)])}
+        close={() => setAddingCompany(false)} />}
+      <CompanyRecords kind="deals" rows={deals}
+        addAction={<AddRelatedDeal related={deals.map(row => ({ id: row.id, name: row.name, detail: dealStageLabel(row.stage) }))} origin={{ kind: "contact", id, name: customer.name, associations: linked }} />}
+        fields={(row) => [row.name, dealStageLabel(row.stage)]}>
         {(row) => <>
           <Link href={row.href} className="font-semibold text-forest hover:underline">{row.name}</Link>
           <p className="capitalize">{dealStageLabel(row.stage)} &middot; {currency(row.value)}</p>
+          <DealLineItems details={row.details} />
         </>}
       </CompanyRecords>
-      {uniqueContact && <CompanyTickets companyName={customer.company ?? ""} contactName={customer.name} />}
-      <RecordSamples contactIds={[id]} />
+      {uniqueContact && <CompanyTickets orderIds={orders.map(order => order.id)} companyName={customer.company ?? ""} contactName={customer.name} />}
+      <RecordSamples contacts={[customer]} company={linked.length === 1 ? linked[0] : undefined} />
       <RelatedPayments orders={orders} />
-      <CompanyRecords kind="orders" rows={orders} fields={(row) => [row.number, row.status]}>
+      <CompanyRecords kind="orders" rows={orders} addAction={<AddRelatedOrder orders={orders} customerIds={[id]} />} fields={(row) => [row.number, row.status]}>
         {(row) => <>
           <Link href={`/orders/${encodeURIComponent(row.id)}`} className="font-semibold text-forest hover:underline">{row.number}</Link>
           <p>{formatDate(row.createdAt)}</p>
@@ -260,7 +238,7 @@ export function CustomerDetail({ id }: { id: string }) {
           {customer.phone && <a href={"tel:" + customer.phone} className="hover:underline">{customer.phone}</a>}
           {customer.email && <a href={"mailto:" + customer.email} className="hover:underline">{customer.email}</a>}
         </div>
-        <QuickActions setQuickKind={setQuickKind} setDocuments={setDocuments} />
+        <QuickActions activityTabs={activityTabs} setQuickKind={setQuickKind} setDocuments={setDocuments} />
       </section>
       <details open className="card p-5">
         <summary className="cursor-pointer font-semibold">About this contact</summary>
@@ -324,18 +302,11 @@ function AdditionalContactDetails({ details }: { details: NonNullable<Customer["
   const fields = [
     ["Title", details.title],
     ["Department", details.department],
-    ["Vendor", details.vendorName],
     ["Lead source", details.leadSource ? leadSourceLabels[details.leadSource] : undefined],
     ["Mobile", details.mobile],
     ["Other phone", details.otherPhone],
-    ["Home phone", details.homePhone],
-    ["Fax", details.fax],
-    ["Assistant", details.assistant],
-    ["Assistant phone", details.assistantPhone],
     ["Date of birth", details.dateOfBirth],
-    ["Mailing coordinates", [details.mailingLatitude, details.mailingLongitude].join(", ").replace(/^, $/, "")],
     ["Other address", other ? [other.building, other.line1, other.city, other.state, other.postalCode, other.country].filter(Boolean).join(", ") : undefined],
-    ["Other coordinates", other ? [other.latitude, other.longitude].join(", ").replace(/^, $/, "") : undefined],
   ].filter(([, value]) => value);
 
   if (!fields.length) return null;

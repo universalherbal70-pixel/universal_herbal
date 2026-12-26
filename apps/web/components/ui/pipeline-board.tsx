@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+
 import { CalendarDays, GripVertical, Plus } from "lucide-react";
 import { currency } from "@herbal/shared";
 import { cn, formatOptionalDate } from "@/lib/utils";
@@ -10,7 +10,7 @@ type PipelineItem = { id: string; stage: string; value?: number };
 type PipelineStage<Stage extends string> = { id: Stage; label: string; accent: string };
 
 export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
-  label, itemLabel, addLabel, stages, items, onMove, canMove, addHref, emptyText, renderCard, showValue = true,
+  label, itemLabel, addLabel, stages, items, onMove, canMove, addAction, emptyText, renderCard, showValue = true,
 }: {
   label: string;
   itemLabel: string;
@@ -19,7 +19,7 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
   items: Item[];
   onMove: (item: Item, stage: Stage) => void;
   canMove: (item: Item) => boolean;
-  addHref: (stage: Stage) => string | undefined;
+  addAction?: (stage: Stage) => (() => void) | undefined;
   emptyText?: string;
   showValue?: boolean;
   renderCard: (item: Item, draggable: boolean) => ReactNode;
@@ -40,7 +40,7 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
         {stages.map((stage) => {
           const cards = items.filter((item) => item.stage === stage.id);
           const total = cards.reduce((sum, item) => sum + (item.value ?? 0), 0);
-          const href = addHref(stage.id);
+          const add = addAction?.(stage.id);
           const highlighted = destination === stage.id;
           return (
             <section
@@ -104,10 +104,10 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
                   </li>
                 )}
               </ul>
-              {href && (
-                <Link href={href} className="flex items-center gap-1.5 border-t border-line px-3 py-2.5 text-xs font-semibold text-forest hover:bg-mint/35">
+              {add && (
+                <button type="button" onClick={add} aria-haspopup="dialog" className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2.5 text-xs font-semibold text-forest hover:bg-mint/35">
                   <Plus aria-hidden="true" className="size-3.5" /> Add {addLabel ?? itemLabel}
-                </Link>
+                </button>
               )}
             </section>
           );

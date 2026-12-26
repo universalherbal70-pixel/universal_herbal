@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { OrderStatus } from "@herbal/types";
 import {
@@ -22,7 +22,7 @@ import { useApp } from "@/store";
 const journey: Array<{ status: OrderStatus; title: string; detail: string }> = [
   { status: "pending", title: "Order placed", detail: "Written into the ledger" },
   { status: "confirmed", title: "Confirmed", detail: "Payment and stock checked" },
-  { status: "packed", title: "Packed", detail: "Wrapped and ready to ship" },
+  { status: "packed", title: "Packed", detail: "Ready for courier assignment" },
   { status: "shipped", title: "On the way", detail: "Handed to the courier" },
   { status: "delivered", title: "Delivered", detail: "Safely in their hands" },
 ];
@@ -30,8 +30,9 @@ const journey: Array<{ status: OrderStatus; title: string; detail: string }> = [
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { orders, customers, advanceOrder, markOrderPaid } = useApp();
+  const { user, orders, customers, advanceOrder, markOrderPaid } = useApp();
   const order = orders.find((item) => item.id === id);
+  const [courier, setCourier] = useState("");
   const [flash, setFlash] = useState("");
   const customer = order ? customers.find((item) => item.id === order.customerId) : undefined;
 
@@ -55,7 +56,7 @@ export default function OrderDetailScreen() {
   const move = async () => {
     if (!next) return;
     try {
-      const updated = await advanceOrder(order.id);
+      const updated = await advanceOrder(order.id, courier.trim() || order.courierPartner || undefined);
       if (!updated) return;
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setFlash(`Order moved to ${titleCase(updated.status)}.`);
@@ -264,9 +265,11 @@ export default function OrderDetailScreen() {
         </FadeIn>
       </ScrollView>
 
-      {next ? (
+      {next && (next !== "shipped" || user?.role === "admin") ? (
         <View style={styles.footer}>
+          {next === "shipped" && <TextInput placeholder={order.courierPartner || "Courier name"} accessibilityLabel="Courier name" maxLength={100} value={courier} onChangeText={setCourier} style={{ padding: 12, color: colors.forest }} />}
           <Pressable
+            disabled={next === "shipped" && !courier.trim() && !order.courierPartner}
             onPress={() => void move()}
             style={({ pressed }) => [styles.action, pressed && { transform: [{ scale: 0.99 }] }]}
           >

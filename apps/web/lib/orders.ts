@@ -1,6 +1,6 @@
 import { isChemicalCategory, type Order, type OrderStatus, type Product } from "@herbal/types";
 
-export type SalesOrderTab = "all" | Exclude<OrderStatus, "packed">;
+export type SalesOrderTab = "all" | OrderStatus;
 
 export function salesOrdersHref(tab: SalesOrderTab) {
   const params = new URLSearchParams();
@@ -13,7 +13,7 @@ export function orderIsAwaitingDispatch(order: Pick<Order, "status" | "courierPa
 }
 
 export function orderMatchesTab(order: Pick<Order, "status">, tab: SalesOrderTab) {
-  return tab === "all" || order.status === tab || (tab === "confirmed" && order.status === "packed");
+  return tab === "all" || order.status === tab;
 }
 
 /**

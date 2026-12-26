@@ -13,7 +13,16 @@ const couriers = [
   "India Post", "Safexpress", "Shadowfax", "Xpressbees",
 ];
 
-export function CourierDrawer({ order, onClose, onAssigned }: { order: Order; onClose: () => void; onAssigned?: () => void }) {
+type CourierDrawerProps = { onClose: () => void } & (
+  | { order: Order; onAssigned?: () => void; dispatchSample?: never }
+  | { order: {
+      number: string; customerName: string; city: string; courierPartner?: string | null;
+      items: { productId: string; name: string; quantity: string }[];
+    }; dispatchSample: (partner: string) => Promise<void>; onAssigned?: never }
+);
+
+export function CourierDrawer(props: CourierDrawerProps) {
+  const { order, onClose, onAssigned } = props;
   const { editOrder } = useCrm();
   const { toast } = useToast();
   const router = useRouter();
@@ -47,7 +56,12 @@ export function CourierDrawer({ order, onClose, onAssigned }: { order: Order; on
     setBusy(true);
     setError("");
     try {
-      await editOrder(order.id, { courierPartner, status: "shipped" });
+      if (props.dispatchSample) {
+        await props.dispatchSample(courierPartner);
+        onClose();
+        return;
+      }
+      await editOrder(props.order.id, { courierPartner, status: "shipped" });
       toast({ title: "Order shipped", description: `${order.number} · ${courierPartner}` });
       onClose();
       const href = salesOrdersHref("shipped");
@@ -82,7 +96,7 @@ export function CourierDrawer({ order, onClose, onAssigned }: { order: Order; on
         </button>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-paper/40 p-5">
-        <ul className="space-y-1 text-sm text-muted" aria-label="Packed items">
+        <ul className="space-y-1 text-sm text-muted" aria-label="Order items">
           {order.items.map((item, index) => <li key={`${item.productId}-${index}`}>{item.name} × {item.quantity}</li>)}
         </ul>
         <fieldset disabled={busy} className="space-y-2">
@@ -102,7 +116,7 @@ export function CourierDrawer({ order, onClose, onAssigned }: { order: Order; on
               defaultValue={order.courierPartner && !couriers.includes(order.courierPartner) ? order.courierPartner : ""} />
           </label>}
         </fieldset>
-        <p className="text-sm text-muted">Saving the courier moves this order to Shipped.</p>
+        <p className="text-sm text-muted">{props.dispatchSample ? "Saving the courier moves this sample to Shipped." : "Saving the courier moves this order to Shipped."}</p>
         {error && <p role="alert" className="text-sm text-clay">{error}</p>}
       </div>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-line p-5">

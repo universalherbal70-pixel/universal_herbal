@@ -52,7 +52,7 @@ export function QuoteDetail({ id }: { id: string }) {
         {error ? <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
           <span className="text-clay">{error}</span>
           <button type="button" className="btn-secondary" onClick={() => { setError(""); setAttempt((current) => current + 1); }}>Retry</button>
-        </div> : <p role="status" className="text-sm text-muted">Loading quote details?</p>}
+        </div> : <p role="status" className="text-sm text-muted">Loading quote details...</p>}
       </div>
     );
   }
@@ -68,7 +68,7 @@ export function QuoteDetail({ id }: { id: string }) {
   ];
   const summary = [
     ["Subtotal", money(totals.subtotal)],
-    ["Discount", totals.discount ? `?${money(totals.discount)}` : money(0)],
+    ["Discount", totals.discount ? `-${money(totals.discount)}` : money(0)],
     ["Tax", money(totals.tax)],
     ["Total", money(totals.total)],
   ];
@@ -79,13 +79,13 @@ export function QuoteDetail({ id }: { id: string }) {
         <div className="flex items-center gap-3">
           {back}
           <PageHeader eyebrow={`Quotes / ${quote.number}`} title={`Quote ${quote.number}`}
-            description={[quote.customer, money(totals.total), quote.status, quote.opens ? `${quote.opens} opens` : ""].filter(Boolean).join(" ? ")} />
+            description={[quote.customer, money(totals.total), quote.status, quote.opens ? `${quote.opens} opens` : ""].filter(Boolean).join(" \u00b7 ")} />
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-secondary" onClick={() => window.print()}><Printer aria-hidden="true" className="size-4" /> Print / Save PDF</button>
           {quote.editable && <Link href={`${quotesPath}/new?draft=${encodeURIComponent(quote.id)}`} className="btn-secondary"><Pencil aria-hidden="true" className="size-4" /> Edit</Link>}
           {quote.canAccept && <button type="button" className="btn-primary" disabled={accepting} onClick={() => void markAccepted()}>
-            <CheckCircle2 aria-hidden="true" className="size-4" /> {accepting ? "Saving?" : "Mark Accepted"}
+            <CheckCircle2 aria-hidden="true" className="size-4" /> {accepting ? "Saving..." : "Mark Accepted"}
           </button>}
         </div>
       </div>
@@ -99,7 +99,7 @@ export function QuoteDetail({ id }: { id: string }) {
             </div>}
             <div className="ml-auto text-right">
               <h2 className="display text-3xl text-forest">Quote {quote.number}</h2>
-              <p className="mt-1 text-sm text-muted">Issued: {formatQuoteDate(quote.issuedOn)}{quote.validUntil && ` ? Valid until: ${formatQuoteDate(quote.validUntil)}`}</p>
+              <p className="mt-1 text-sm text-muted">Issued: {formatQuoteDate(quote.issuedOn)}{quote.validUntil && ` \u00b7 Valid until: ${formatQuoteDate(quote.validUntil)}`}</p>
             </div>
           </header>
           <h3 className="section-title mt-6">{quote.title}</h3>
@@ -115,7 +115,7 @@ export function QuoteDetail({ id }: { id: string }) {
               <tbody className="divide-y divide-line">
                 {quote.lines.map((line) => {
                   const sample = line.productId ? samples.get(line.productId) : undefined;
-                  const identifiers = sample && [sample.sku, sample.casNumber && `CAS ${sample.casNumber}`, sample.grade, sample.lotNumber && `Lot ${sample.lotNumber}`, sample.unit].filter(Boolean).join(" ? ");
+                  const identifiers = sample && [sample.sku, sample.casNumber && `CAS ${sample.casNumber}`, sample.grade, sample.lotNumber && `Lot ${sample.lotNumber}`, sample.unit].filter(Boolean).join(" \u00b7 ");
                   return <tr key={line.id}>
                     <th scope="row" className="px-3 py-4 font-medium text-ink">
                       <div className="flex items-start gap-2">
@@ -127,8 +127,12 @@ export function QuoteDetail({ id }: { id: string }) {
                       </div>
                     </th>
                     <td className="whitespace-nowrap px-3 py-4 text-right tabular">{line.quantity || "0"}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-right tabular">{money(Math.round(Number(line.unitPrice) * 100))}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-semibold tabular">{money(quoteTotals([line]).total)}</td>
+                    <td className="whitespace-nowrap px-3 py-4 text-right tabular">{money(Math.round(Number(line.unitPrice) * 100))}
+                      {Number(line.discount) > 0 && <span className="block text-xs text-muted">{line.discount}% discount</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-4 text-right font-semibold tabular">{money(quoteTotals([line]).total)}
+                      {Number(line.tax) > 0 && <span className="block text-xs font-normal text-muted">Includes {line.tax}% tax</span>}
+                    </td>
                   </tr>;
                 })}
               </tbody>
@@ -151,7 +155,7 @@ export function QuoteDetail({ id }: { id: string }) {
               {timeline.map(({ label, date, icon: Icon, detail }) => (
                 <li key={label} className="flex items-start gap-3 rounded-xl border border-line p-3">
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-mint text-emerald"><Icon aria-hidden="true" className="size-4" /></span>
-                  <div><p className="text-sm font-semibold text-ink">{label}</p><p className="mt-1 text-xs text-muted">{formatOptionalDateTime(date)}{detail && ` ? ${detail}`}</p></div>
+                  <div><p className="text-sm font-semibold text-ink">{label}</p><p className="mt-1 text-xs text-muted">{formatOptionalDateTime(date)}{detail && ` \u00b7 ${detail}`}</p></div>
                 </li>
               ))}
             </ol>

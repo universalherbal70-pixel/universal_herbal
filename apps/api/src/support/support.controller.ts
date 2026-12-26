@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { Prisma } from "@prisma/client";
 import { CurrentUser } from "../common/current-user.decorator";
@@ -6,7 +6,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CreateSupportCaseDto, SupportMessageDto, SupportSolutionDto, UpdateSupportCaseDto } from "./support.dto";
 
 const responseHours = { high: 4, medium: 24, low: 48 };
-const conversation = { messages: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } satisfies Prisma.SupportCaseInclude;
+const eligibleOrder = { status: "delivered", paymentStatus: "paid", payment: { is: { status: "paid" } } } satisfies Prisma.OrderWhereInput;
+const ticketOrder = { order: { select: { number: true } } };
+const conversation = { ...ticketOrder, messages: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } satisfies Prisma.SupportCaseInclude;
 
 @Controller("support")
 export class SupportController {
@@ -14,7 +16,7 @@ export class SupportController {
 
   @Get("cases")
   list() {
-    return this.prisma.supportCase.findMany({ orderBy: { createdAt: "desc" } });
+    return this.prisma.supportCase.findMany({ include: ticketOrder, orderBy: { createdAt: "desc" } });
   }
 
   @Get("assignees")
@@ -26,18 +28,40 @@ export class SupportController {
     });
   }
 
-  @Post("cases")
-  create(@Body() { body, ...input }: CreateSupportCaseDto) {
-    return this.prisma.supportCase.create({
-      data: {
-        ...input,
-        subject: input.subject.trim(), customer: input.customer.trim(),
-        contact: input.contact.trim(), category: input.category.trim(),
-        responseDueAt: new Date(Date.now() + responseHours[input.priority] * 3600000),
-        messages: { create: { author: input.contact.trim(), body: body.trim(), customer: true } },
-      },
-      include: conversation,
+  @Get("eligible-orders")
+  eligibleOrders() {
+    return this.prisma.order.findMany({
+      where: eligibleOrder,
+      select: { id: true, number: true, customer: { select: { company: true, name: true } } },
+      orderBy: { createdAt: "desc" },
     });
+  }
+
+  @Post("cases")
+  create(@Body() { body, orderId, subject, channel, category, priority, status, assigneeId }: CreateSupportCaseDto) {
+    if (!orderId) throw new BadRequestException("Select a paid and delivered sales order.");
+    return this.prisma.$transaction(async tx => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, ...eligibleOrder },
+        select: { customer: { select: { name: true, company: true } } },
+      });
+      if (!order) throw new BadRequestException("Tickets require a paid and delivered sales order.");
+      const assignee = assigneeId ? await tx.user.findFirst({
+        where: { id: assigneeId, role: { in: ["admin", "sales"] } }, select: { id: true, name: true },
+      }) : null;
+      if (assigneeId && !assignee) throw new NotFoundException("Assignee not found.");
+      const contact = order.customer.name;
+      return tx.supportCase.create({
+        data: {
+          orderId, subject: subject.trim(), customer: order.customer.company?.trim() || contact,
+          contact, channel, category: category.trim(), priority, status: status ?? "open",
+          assigneeId: assignee?.id, assigneeName: assignee?.name,
+          responseDueAt: new Date(Date.now() + responseHours[priority] * 3600000),
+          messages: { create: { author: contact, body: body.trim(), customer: true } },
+        },
+        include: conversation,
+      });
+    }, { isolationLevel: "Serializable" });
   }
 
   @Get("cases/:id")

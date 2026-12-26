@@ -5,17 +5,24 @@ import Link from "next/link";
 import type { QuoteRecord } from "@herbal/types";
 import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Clock3, Pencil, Plus, Send, Trash2, TrendingUp } from "lucide-react";
-import { Avatar } from "@/components/ui/avatar";
+import { initialsOf } from "@herbal/shared";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { Tabs } from "@/components/ui/tabs";
-import { SearchFilters } from "@/components/ui/search-filters";
+
 import { deleteQuote } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { formatOptionalDate } from "@/lib/utils";
-import { clearLocalQuoteDraft, quoteMoney, quoteStatusStyles, quoteTotals, quotesPath, useQuoteDrafts, useQuotes } from "./quotes";
+import { formatOptionalDate, timeAgoWithReference } from "@/lib/utils";
+import { clearLocalQuoteDraft, quoteMoney, quoteTotals, quotesPath, useQuoteDrafts, useQuotes } from "./quotes";
 
 const day = 86_400_000;
+const ownerColors = ["bg-amber-400 text-blue-950", "bg-blue-900 text-white", "bg-emerald-700 text-white", "bg-cyan-700 text-white"];
+const statusColors = {
+  Draft: "bg-slate-100 text-slate-700",
+  Sent: "bg-amber-50 text-amber-800",
+  Signed: "bg-emerald-50 text-emerald-700",
+  Accepted: "bg-emerald-50 text-emerald-700",
+  Rejected: "bg-rose-50 text-rose-700",
+};
 
 function quoteVolume(rows: QuoteRecord[]) {
   const amounts = new Map<string, number>();
@@ -89,9 +96,12 @@ export function QuoteList() {
   const pagination = usePagination(visible, JSON.stringify([status, owner, query]));
   return (
     <div className="space-y-7">
-      <PageHeader eyebrow="Quotes / All Quotes" title="All Quotes" description="Manage proposals across draft, sent, accepted, and rejected."
+      <PageHeader eyebrow="Quotes / All Quotes" title="All Quotes" description="Create a quotation directly or start from a delivered sample."
         titleBadge={<span className="chip ml-3 align-middle font-sans tracking-normal bg-mint text-forest ring-emerald/20">{rows.length}</span>}
-        actions={<Link href={quotesPath + "/new"} className="btn-primary"><Plus aria-hidden="true" className="size-4" /> New Quote</Link>}
+        actions={<div className="flex flex-wrap gap-2">
+          <Link href={quotesPath + "/new?from=sample"} className="btn-secondary">From delivered sample</Link>
+          <Link href={quotesPath + "/new"} className="btn-primary"><Plus aria-hidden="true" className="size-4" /> New Quote</Link>
+        </div>}
       />
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
         {stats.map(({ label, value, hint, icon: Icon, tone }) => (
@@ -109,27 +119,27 @@ export function QuoteList() {
         <p className="text-clay">{error}</p>
         <button type="button" className="btn-secondary" onClick={retry}>Retry</button>
       </div>}
-      {!data && !error && <p role="status" className="text-sm text-muted">Loading quotes?</p>}
+      {!data && !error && <p role="status" className="text-sm text-muted">Loading quotes...</p>}
       <section aria-label="Quotes" className="card min-w-0 overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
-          <SearchFilters search={search} onSearch={setSearch} label="Search quotes" placeholder="Search quote number, title or customer">
-            <select aria-label="Quote owner" className="select w-auto py-2 text-[11.5px]" value={owner} onChange={(event) => setOwner(event.target.value)}>
-              <option value="">All owners</option>
-              {owners.map((value) => <option key={value}>{value}</option>)}
-            </select>
-          </SearchFilters>
-          <Tabs items={[
-            { id: "", label: "All", count: rows.length },
-            ...Object.keys(quoteStatusStyles).map((value) => ({
-              id: value, label: value, count: rows.filter((row) => row.status === value).length,
-            })),
-          ]} value={status} onChange={setStatus} layoutId="quote-status-tabs" />
+        <div className="grid grid-cols-2 gap-2.5 border-b border-line/70 px-5 py-4 md:grid-cols-[minmax(14rem,22rem)_12.5rem_12.5rem]">
+          <input type="search" aria-label="Search quotes" placeholder="Search Q-1042..." value={search}
+            onChange={event => setSearch(event.target.value)} className="input col-span-2 h-11 min-w-0 rounded-lg md:col-span-1" />
+          <select aria-label="Quote status" className="select h-11 min-w-0 rounded-lg" value={status} onChange={event => setStatus(event.target.value)}>
+            <option value="">All statuses</option>
+            {Object.keys(statusColors).map(value => <option key={value}>{value}</option>)}
+          </select>
+          <select aria-label="Quote owner" className="select h-11 min-w-0 rounded-lg" value={owner} onChange={event => setOwner(event.target.value)}>
+            <option value="">All owners</option>
+            {owners.map(value => <option key={value}>{value}</option>)}
+          </select>
         </div>
         <div role="region" aria-label="Quote records" tabIndex={0} className="overflow-x-auto focus-visible:outline-emerald">
           <table className="w-full min-w-[54rem] text-left text-sm text-ink">
-            <thead className="bg-paper/60">
+            <thead className="border-b border-line">
               <tr>{["Quote #", "Title", "Customer", "Status", "Amount", "Created", "Owner", "Actions"].map((label) => (
-                <th key={label} scope="col" className="eyebrow px-4 py-3">{label}</th>
+                <th key={label} scope="col" className={`px-5 py-4 text-xs font-semibold uppercase tracking-wide text-muted ${label === "Amount" ? "text-right" : ""}`}>
+                  <span className={label === "Actions" ? "sr-only" : undefined}>{label}</span>
+                </th>
               ))}</tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -137,23 +147,37 @@ export function QuoteList() {
                 const id = encodeURIComponent(row.id);
                 const href = persistedIds.has(row.id) ? `${quotesPath}/${id}` : `${quotesPath}/new?draft=${id}`;
                 return (
-                  <tr key={row.id} className="hover:bg-mint/15">
-                    <th scope="row" className="whitespace-nowrap px-4 py-4 font-semibold">{row.number}</th>
-                    <td className="px-4 py-4"><Link className="font-semibold text-forest hover:underline" href={href}>{row.title}</Link></td>
-                    <td className="px-4 py-4">{row.customer}</td>
-                    <td className="px-4 py-4"><span className={`chip whitespace-nowrap ${quoteStatusStyles[row.status]}`}>{row.status}{row.opens > 0 && ` ? ${row.opens} opens`}</span></td>
-                    <td className="whitespace-nowrap px-4 py-4 font-semibold">{quoteMoney(quoteTotals(row.lines).total, row.currency)}</td>
-                    <td className="whitespace-nowrap px-4 py-4 text-muted">{formatOptionalDate(row.createdAt)}</td>
-                    <td className="px-4 py-4"><Avatar name={row.owner} initials={row.owner.split(/\s+/).slice(0, 2).map((name) => name[0]).join("").toUpperCase()} size="xs" /></td>
+                  <tr key={row.id} className="group h-[72px] hover:bg-paper/50">
+                    <th scope="row" className="whitespace-nowrap px-5 py-4 font-semibold">{row.number}</th>
+                    <td className="px-5 py-4"><Link className="text-blue-800 hover:underline" href={href}>{row.title}</Link></td>
+                    <td className="px-5 py-4">{row.customer}</td>
+                    <td className="px-5 py-4">
+                      <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${statusColors[row.status]}`}>
+                        {row.status}{row.opens > 0 && <> &middot; {row.opens} {row.opens === 1 ? "open" : "opens"}</>}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right font-semibold tabular-nums">{quoteMoney(quoteTotals(row.lines).total, row.currency)}</td>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <time dateTime={row.createdAt} title={formatOptionalDate(row.createdAt)}>{timeAgoWithReference(row.createdAt, data?.now)}</time>
+                    </td>
+                    <td className="px-5 py-4">
+                      <span title={row.owner} aria-label={row.owner} className={`inline-grid size-8 place-items-center rounded-full text-xs font-semibold ${ownerColors[owners.indexOf(row.owner) % ownerColors.length]}`}>
+                        {initialsOf(row.owner)}
+                      </span>
+                    </td>
                     <td className="px-4 py-4">
-                      <div className="flex items-center gap-1">
-                        <Link href={href} aria-label={`Open ${row.number}`} className="icon-btn size-8"><ArrowRight aria-hidden="true" className="size-3.5" /></Link>
+                      <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center gap-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                         {isAdmin && row.editable && <Link href={`${quotesPath}/new?draft=${id}`} className="icon-btn size-8" title="Edit quotation"
                           aria-label={`Edit ${row.number}`}><Pencil aria-hidden="true" className="size-3.5" /></Link>}
                         {isAdmin && data && row.status === "Draft" && <button type="button" className="icon-btn size-8 text-clay" title="Delete draft quotation"
                           aria-label={`Delete ${row.number}`} onClick={() => { setDeleteError(""); setDeleteTarget(row); }}>
                           <Trash2 aria-hidden="true" className="size-3.5" />
                         </button>}
+                        </div>
+                        <Link href={href} aria-label={`Open ${row.number}`} className="grid size-8 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink">
+                          <ArrowRight aria-hidden="true" className="size-4" />
+                        </Link>
                       </div>
                     </td>
                   </tr>

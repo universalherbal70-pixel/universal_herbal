@@ -144,6 +144,7 @@ export type OrderWithRelations = OrderRow & {
 };
 
 export const mapOrder = (row: OrderWithRelations): Order => ({
+  quoteId: row.quoteId ?? undefined,
   id: row.id,
   number: row.number,
   customerId: row.customerId,

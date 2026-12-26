@@ -121,11 +121,12 @@ function LogisticsDashboard({ section, initialSearch, onSectionChange }: {
       status: order.status === "delivered" ? "Delivered" : "Dispatched",
     }));
   const sampleDispatches: Dispatch[] = (samples ?? [])
-    .filter((sample) => sample.dispatchedOn || ["Dispatched", "Testing in progress", "Trial complete"].includes(sample.trialStatus))
+    .filter((sample) => sample.dispatchedOn || ["Dispatched", "Delivered", "Testing in progress", "Trial complete"].includes(sample.trialStatus))
     .map((sample) => ({
       id: sample.id, source: "sample-dispatch", number: sampleNumber(sample.number), href: "/samples/" + encodeURIComponent(sample.id),
       party: sample.customerName, detail: sample.productName + " · " + sample.quantity,
-      tracking: sample.trackingNumber, dispatchedOn: sample.dispatchedOn, status: "Dispatched",
+      courier: sample.courierPartner ?? undefined, tracking: sample.trackingNumber, dispatchedOn: sample.dispatchedOn,
+      status: sample.trialStatus === "Delivered" ? "Delivered" : "Dispatched",
     }));
   const supplierDispatches: Dispatch[] = (returns ?? [])
     .filter((record) => record.kind === "supplier" && ["Sent to Vendor", "Received by Vendor"].includes(record.stockStatus))

@@ -14,8 +14,9 @@ function localDateTime(value?: string) {
   return `${localDay(date)}T${clock}`;
 }
 
-export function ComposeMail({ recipient, inline = false, draft, quotation, received = false, onClose, onSaved }: {
+export function ComposeMail({ companyId, recipient, inline = false, draft, quotation, received = false, onClose, onSaved }: {
   quotation?: Pick<MailMessage, "subject" | "body" | "quoteId" | "quoteTotal">;
+  companyId?: string;
   recipient?: string;
   inline?: boolean;
   draft?: MailMessage;
@@ -74,6 +75,7 @@ export function ComposeMail({ recipient, inline = false, draft, quotation, recei
     setError("");
     try {
       onSaved(await saveMail({
+        companyId: draft?.companyId ?? companyId,
         quoteId: quotation?.quoteId ?? draft?.quoteId,
         quoteTotal: quotation?.quoteTotal ?? draft?.quoteTotal,
         address, subject, body,

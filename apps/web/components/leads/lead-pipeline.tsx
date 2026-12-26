@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { NewDealForm } from "@/components/deals/new-deal-form";
 import { Briefcase, Building2, CircleX, IndianRupee, Plus, Target, TrendingUp, Trophy, UserRound, X } from "lucide-react";
 import { currency } from "@herbal/shared";
 import { PipelineBoard, PipelineCard } from "@/components/ui/pipeline-board";
@@ -21,13 +22,11 @@ function dealTitle(deal: Deal) {
   return deal.details?.deal ? deal.name : deal.company?.trim() || deal.name;
 }
 
-function createDealHref(stage: DealStage = "new") {
-  return `/deals/new?stage=${stage}`;
-}
 
 export function SalesPipeline({ initialSource = "all" }: { initialSource?: string }) {
   const { state, user, reloadWorkspace } = useCrm();
   const { toast } = useToast();
+  const [creating, setCreating] = useState<DealStage>();
   const [search, setSearch] = useState("");
   const [records, setRecords] = useState<Deal[]>([]);
   const [source, setSource] = useState(Object.hasOwn(leadSourceLabels, initialSource) ? initialSource : "all");
@@ -98,9 +97,17 @@ export function SalesPipeline({ initialSource = "all" }: { initialSource?: strin
       <CompaniesHeader current="/deals"
         title="Deals"
         description="Drag a deal to change its stage."
-        actions={<Link href={createDealHref()} className="btn-primary"><Plus className="size-4" /> Create Deal</Link>}
+        actions={<button type="button" aria-haspopup="dialog" onClick={() => setCreating(stages.find(row => row.id === stageFilter)?.id ?? "new")} className="btn-primary"><Plus className="size-4" /> Create Deal</button>}
       />
 
+      {creating && <NewDealForm drawer={{
+        stage: creating,
+        close: () => setCreating(undefined),
+        saved: record => {
+          const deal = pipelineDeal(record);
+          setRecords(rows => [deal, ...rows.filter(row => row.id !== deal.id)]);
+        },
+      }} />}
       <SummaryCards className="sm:grid-cols-3 xl:grid-cols-6" stats={[
         { label: "Total Deals", value: count(deals.length), icon: <Briefcase className="size-4" />, accent: "#176b8a" },
         { label: "Open Deals", value: count(open.length), icon: <Target className="size-4" />, accent: "#8a6bbe" },
@@ -147,7 +154,7 @@ export function SalesPipeline({ initialSource = "all" }: { initialSource?: strin
           items={deals}
           onMove={(deal, stage) => void changeStage(deal, stage)}
           canMove={(deal) => !moving.includes(deal.id)}
-          addHref={(stage) => stage === "won" || stage === "lost" ? undefined : createDealHref(stage)}
+          addAction={(stage) => stage === "won" || stage === "lost" ? undefined : () => setCreating(stage)}
           emptyText={query ? "No matches" : undefined}
           renderCard={(deal, draggable) => {
             const company = deal.company?.trim();

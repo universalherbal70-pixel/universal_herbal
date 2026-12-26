@@ -160,6 +160,12 @@ export class CustomerContactDetailsDto {
 }
 
 export class CreateCustomerDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(128)
+  linkCompanyId?: string;
+
   @IsString()
   @MinLength(2)
   name!: string;
@@ -227,6 +233,11 @@ export class CreateCustomerDto {
 }
 
 export class UpdateCustomerDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CustomerContactDetailsDto)
+  contactDetails?: CustomerContactDetailsDto;
+
   @IsOptional()
   @IsString()
   @Matches(/\S/)

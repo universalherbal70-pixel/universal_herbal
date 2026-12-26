@@ -9,7 +9,8 @@ const builtins = (kind: string) => [
   { id: "all", label: kind === "company" ? "All Companies" : "All Contacts" },
   { id: "mine", label: kind === "company" ? "My Companies" : "My Contacts" },
 ];
-const emptyFilters = { search: "", owner: "", type: "all", status: "all" };
+export type QuickFilters = Partial<Record<"owner" | "stage" | "created" | "activity" | "status" | "type", { exclude?: boolean; values?: string[]; from?: string; to?: string; preset?: string }>>;
+const emptyFilters = { quick: {} as QuickFilters, search: "", owner: "", type: "all", status: "all" };
 type DirectoryTab = { id: string; label: string; filters?: typeof emptyFilters };
 
 function readTabs(key: string, kind: string): DirectoryTab[] {
@@ -50,7 +51,7 @@ export function useDirectoryTabs(kind: "company" | "contact", user: { id: string
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const active = tabs.find((tab) => tab.id === scope)!;
-  const { search, type, owner } = active.filters ?? filters;
+  const { search, type, owner, quick = {} } = active.filters ?? filters;
   const hiddenDefaults = defaults.filter(({ id }) => !tabs.some((tab) => tab.id === id));
   const duplicate = [...tabs, ...hiddenDefaults].some((tab) => tab.label.toLowerCase() === name.trim().toLowerCase());
 
@@ -112,7 +113,7 @@ export function useDirectoryTabs(kind: "company" | "contact", user: { id: string
           event.preventDefault();
           if (!name.trim() || duplicate) return;
           const id = crypto.randomUUID();
-          saveTabs([...tabs, { id, label: name.trim(), filters: { search, type, status: active.filters?.status ?? filters.status, owner: scope === "mine" ? user?.id ?? "" : owner } }]);
+          saveTabs([...tabs, { id, label: name.trim(), filters: { quick, search, type, status: active.filters?.status ?? filters.status, owner: scope === "mine" ? user?.id ?? "" : owner } }]);
           selectTab(id);
           setAdding(false);
         }}>
@@ -131,5 +132,5 @@ export function useDirectoryTabs(kind: "company" | "contact", user: { id: string
       </Modal>
     </>
   );
-  return { tabBar, scope, search, type, owner, status: active.filters?.status ?? filters.status, updateFilters };
+  return { tabBar, quick, scope, search, type, owner, status: active.filters?.status ?? filters.status, updateFilters };
 }

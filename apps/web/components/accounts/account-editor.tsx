@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { BusinessAccount } from "@herbal/types";
-import { CreateAccountForm } from "@/components/accounts/create-account-form";
+import { useRouter } from "next/navigation";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import { PageHeader } from "@/components/ui/page-header";
 import { getBusinessAccount } from "@/lib/api";
 
 export function AccountEditor({ id }: { id: string }) {
+  const router = useRouter();
   const [account, setAccount] = useState<BusinessAccount>();
   const [error, setError] = useState("");
 
@@ -38,5 +40,6 @@ export function AccountEditor({ id }: { id: string }) {
   }
   if (!account || account.id !== id) return <p role="status" className="text-sm text-muted">Loading account…</p>;
 
-  return <CreateAccountForm account={account} />;
+  return <DealRecordDrawer kind="company" editAccount={account} onCompany={setAccount}
+    close={() => router.replace("/accounts/" + encodeURIComponent(id))} />;
 }

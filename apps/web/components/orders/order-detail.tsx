@@ -97,7 +97,6 @@ export function OrderDetail({ id }: { id: string }) {
     try {
       if (await updateOrderStatus(order.id, status)) {
         toast({ title: "Order marked " + label.toLowerCase() });
-        if (status === "packed") setCourierPanel({ id, open: true });
       }
     } finally {
       setBusy(null);
@@ -129,6 +128,7 @@ export function OrderDetail({ id }: { id: string }) {
           <h1 className="text-lg font-semibold">{order.customerName}</h1>
         </div>
       </div>
+      {order.quoteId && <Link href={`/inventory/quotes/${encodeURIComponent(order.quoteId)}`} className="text-forest hover:underline">View quotation</Link>}
       <p className="font-semibold">{currency(order.total)} &middot; {itemCount} {itemCount === 1 ? "item" : "items"}</p>
       <p className="text-muted">{isCancelled ? "Order cancelled" : isDelivered ? "Order delivered" : "Expected " + formatDate(order.expectedAt)}</p>
       <div className="flex flex-wrap items-center gap-2">Status <StatusBadge kind="order" value={order.status} /></div>
@@ -137,7 +137,7 @@ export function OrderDetail({ id }: { id: string }) {
           {order.courierPartner ? "Review courier and ship" : "Assign courier and ship"}
         </button> : <p className="text-muted">Waiting for courier assignment.</p>
         : <button type="button" disabled={busy !== null} className="btn-primary w-full" onClick={() => void advance(nextStep.status, nextStep.label)}>
-          {busy === "delivery" ? "Updating..." : nextStep.status === "packed" ? "Prepare shipment" : "Mark " + nextStep.label.toLowerCase()}
+          {busy === "delivery" ? "Updating..." : "Mark " + nextStep.label.toLowerCase()}
           <ArrowRight className="size-4" />
         </button>)}
       <div className="flex flex-wrap gap-2">
@@ -145,6 +145,8 @@ export function OrderDetail({ id }: { id: string }) {
             <Link href={`/logistics?section=tracking&search=${encodeURIComponent(order.number)}`} className="btn-secondary">
               View in Logistics
             </Link>}
+          {isDelivered && order.paymentStatus === "paid" &&
+            <Link href={`/support/cases?new=1&orderId=${encodeURIComponent(order.id)}`} className="btn-secondary">New ticket</Link>}
           <Link href={`/orders/${order.id}/invoice`} className="btn-secondary">
             <FileText className="size-4" /> View invoice
           </Link>
@@ -255,7 +257,7 @@ export function OrderDetail({ id }: { id: string }) {
       </OrderWorkspace>
       {user?.role === "admin" && order.status === "packed" &&
         (courierPanel?.id === id ? courierPanel.open : !order.courierPartner) && (
-          <CourierDrawer key={id} order={order} onClose={() => setCourierPanel({ id, open: false })} />
+          <CourierDrawer key={`courier-${id}`} order={order} onClose={() => setCourierPanel({ id, open: false })} />
         )}
     </>
   );

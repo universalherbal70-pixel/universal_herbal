@@ -55,7 +55,7 @@ interface AppContextValue extends WorkspaceState {
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
   addCustomer: (input: NewCustomerInput) => Promise<Customer>;
-  advanceOrder: (id: string) => Promise<Order | null>;
+  advanceOrder: (id: string, courier?: string) => Promise<Order | null>;
   advanceLead: (id: string) => Promise<Lead | null>;
   markOrderPaid: (id: string) => Promise<Payment | null>;
   restock: (productId: string, quantity?: number) => Promise<InventoryMovement>;
@@ -199,12 +199,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const advanceOrder = useCallback(
-    async (id: string) => {
+    async (id: string, courier?: string) => {
       const currentOrder = state.orders.find((order) => order.id === id);
       const status = currentOrder ? nextOrderStatus[currentOrder.status] : undefined;
       if (!status) return null;
 
-      const updated = await api.updateOrderStatus(id, status);
+      const updated = await api.updateOrderStatus(id, status, courier);
       setState((current) => ({
         ...current,
         orders: current.orders.map((order) => (order.id === id ? updated : order)),

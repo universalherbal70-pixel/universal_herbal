@@ -18,6 +18,7 @@ import type {
   SaveTaskInput,
   TaskRecordKind,
   TaskStatus,
+  TaskType,
   ExportFormat,
   ExportJobRecord,
   ExportResource,
@@ -84,6 +85,7 @@ import type {
   RegionSales,
   SalesActivityEntry,
   SalesActivityInput,
+  MeetingComment,
   SaveMeetingInput,
   SaveCallInput,
   SalesRepPerformance,
@@ -331,7 +333,7 @@ export const convertLead = (id: string, input: {
 export const listDeals = () => listAll<Lead>("deals");
 export const getDeal = (id: string) => get<Lead>(`deals/${encodeURIComponent(id)}`);
 export const editDeal = (id: string, input: AddLeadInput) => send<Lead>("PATCH", `deals/${encodeURIComponent(id)}`, input);
-export const createDeal = (input: AddLeadInput) => send<Lead>("POST", "deals", input);
+export const createDeal = (input: AddLeadInput & { contactId?: string; companyId?: string; lineItems?: { productId: string; quantity: number }[] }) => send<Lead>("POST", "deals", input);
 export const associateDeal = (id: string, source: "deal" | "lead", kind: "contact" | "company", recordId: string) =>
   send<Lead>("POST", `deals/${encodeURIComponent(id)}/associations`, { source, kind, recordId });
 export const updateDealValue = (id: string, value: number, probability: number | null) =>
@@ -356,6 +358,14 @@ export const deleteLead = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `leads/${encodeURIComponent(id)}`);
 
 export const listOrders = () => listAll<Order>("orders");
+export type BillingSchedule = { interval: string; nextBillingOn: string };
+const subscriptionPath = (id: string) => "orders/" + encodeURIComponent(id) + "/subscription";
+export const getSubscription = (id: string, signal: AbortSignal) =>
+  request<{ schedule: BillingSchedule | null }>(subscriptionPath(id), { method: "GET", signal });
+export const saveSubscription = (id: string, data: BillingSchedule) =>
+  send<BillingSchedule>("POST", subscriptionPath(id), data);
+export const cancelSubscription = (id: string) => send("DELETE", subscriptionPath(id));
+
 export const getOrder = (id: string) => get<Order>(`orders/${encodeURIComponent(id)}`);
 export const quoteOrder = (input: Pick<AddOrderInput, "items" | "discount">) =>
   send<Pick<Order, "subtotal" | "tax" | "shipping" | "discount" | "total">>("POST", "orders/quote", input);
@@ -671,6 +681,12 @@ export const emptyInsights: DashboardInsights = {
 
 export const getDashboardInsights = () => get<DashboardInsights>("insights/dashboard");
 export const getSalesActivity = (history = false) => get<{ entries: SalesActivityEntry[]; now: string }>(`insights/sales-activity${history ? "?history=true" : ""}`);
+export const deleteActivity = (id: string) =>
+  send<{ id: string }>("DELETE", "insights/sales-activity/" + encodeURIComponent(id));
+export const deleteTask = (id: string) =>
+  send<{ id: string }>("DELETE", "tasks/" + encodeURIComponent(id));
+export const editActivity = (id: string, kind: "note" | "task" | "email", title: string, detail: string) =>
+  send<{ id: string }>("PUT", `insights/sales-activity/${encodeURIComponent(id)}`, { kind, title, detail });
 export const logSalesActivity = (input: SalesActivityInput) =>
   send<SalesActivityEntry>("POST", "insights/sales-activity", input);
 export const getWeeklyRevenue = () => get<ChartPoint[]>("insights/charts/weekly");
@@ -868,10 +884,19 @@ export const listTasks = (record?: { kind: TaskRecordKind; id: string }) =>
 export const saveTask = (input: SaveTaskInput, id?: string) =>
   id ? send<CrmTask>("PUT", `tasks/${encodeURIComponent(id)}`, input) : send<CrmTask>("POST", "tasks", input);
 
+export const changeTaskPriority = (id: string, priority: CrmTask["priority"]) =>
+  send<CrmTask>("PATCH", "tasks/" + encodeURIComponent(id) + "/priority", { priority });
+
+export const changeTaskType = (id: string, taskType: TaskType) =>
+  send<CrmTask>("PATCH", "tasks/" + encodeURIComponent(id) + "/type", { taskType });
+
 export const changeTaskStatus = (id: string, status: TaskStatus) =>
   send<CrmTask>("PATCH", `tasks/${encodeURIComponent(id)}/status`, { status });
 
 export const listMeetings = () => get<SalesActivityEntry[]>("insights/meetings");
+
+export const commentOnMeeting = (id: string, text: string) =>
+  send<MeetingComment>("POST", "insights/meetings/" + encodeURIComponent(id) + "/comments", { text });
 
 export const saveMeeting = (input: SaveMeetingInput, id?: string) =>
   id ? send<SalesActivityEntry>("PUT", `insights/meetings/${encodeURIComponent(id)}`, input)
@@ -920,10 +945,13 @@ export const saveMailSignature = (input: SaveMailSignatureInput, id?: string) =>
   id ? send<MailSignature>("PUT", `mail/signatures/${encodeURIComponent(id)}`, input)
     : send<MailSignature>("POST", "mail/signatures", input);
 
+export const listTicketOrders = (signal?: AbortSignal) =>
+  request<{ id: string; number: string; customer: { company: string | null; name: string } }[]>("support/eligible-orders", { method: "GET", signal });
+
 export const listSupportCases = (signal?: AbortSignal) =>
   request<SupportCase[]>("support/cases", { method: "GET", signal });
 
-export const createSupportCase = (input: SupportCaseInput) =>
+export const createSupportCase = (input: SupportCaseInput & { status?: SupportCase["status"]; assigneeId?: string }) =>
   send<SupportCaseDetail>("POST", "support/cases", input);
 
 export const getSupportCase = (id: string, signal?: AbortSignal) =>
@@ -981,14 +1009,27 @@ export const listSampleRequests = (signal?: AbortSignal) =>
 export const getSampleRequest = (id: string, signal?: AbortSignal) =>
   request<SampleRequest>(`samples/${encodeURIComponent(id)}`, { method: "GET", signal });
 
-export const updateSampleProgress = (id: string, input: Pick<Partial<SampleRequestInput>, "trialStatus" | "conversionStatus">) =>
+export const updateSampleProgress = (id: string, input: Pick<Partial<SampleRequestInput>, "trialStatus" | "conversionStatus"> & { courierPartner?: string }) =>
   send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}/progress`, input);
 
 export const listSampleAssignees = (signal?: AbortSignal) =>
   request<{ id: string; name: string }[]>("samples/assignees", { method: "GET", signal });
 
+export const getSampleProducts = (id: string, signal?: AbortSignal) =>
+  request<SampleRequest[]>("samples/" + encodeURIComponent(id) + "/products", { method: "GET", signal });
+
+export const addSampleProducts = (id: string, items: (SampleRequestInput & { requestId: string })[]) =>
+  send<SampleRequest[]>("POST", "samples/" + encodeURIComponent(id) + "/products", { items });
+
+export const createSampleGroup = (items: (SampleRequestInput & { requestId: string })[], companyId?: string) =>
+  send<SampleRequest[]>("POST", "samples/group", { items, companyId });
+
 export const createSampleRequest = (input: SampleRequestInput & { requestId: string }) =>
   send<SampleRequest>("POST", "samples", input);
+
+export type SampleDescription = Pick<SampleRequest, "discussion" | "samplingNotes" | "feedback" | "followUpNotes" | "followUpOn">;
+export const updateSampleDescription = (id: string, input: Partial<SampleDescription>) =>
+  send<SampleRequest>("PATCH", "samples/" + encodeURIComponent(id) + "/description", input);
 
 export const updateSampleRequest = (id: string, input: Omit<SampleRequestInput, "trialStatus" | "conversionStatus" | "dispatchedOn"> & { dispatchedOn?: string | null }) =>
   send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}`, input);

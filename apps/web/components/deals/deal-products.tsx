@@ -1,6 +1,18 @@
+import { RecordList } from "@/components/ui/record-list";
 import Link from "next/link";
-import type { QuoteLine, QuoteRecord } from "@herbal/types";
+import type { LeadDetails, QuoteLine, QuoteRecord } from "@herbal/types";
 import { quoteMoney, quoteTotals, quotesPath } from "@/components/quotes/quotes";
+
+export function DealLineItems({ details }: { details?: LeadDetails }) {
+  if (!details?.lineItems?.length) return details?.requestedItem
+    ? <p className="text-sm">{details.requestedItem} &times; {details.requestedQuantity ?? 1}</p> : null;
+  return <RecordList label="Products" className="mt-1 divide-y divide-line text-sm">
+    {details.lineItems.map(item => <li key={item.productId} className="flex justify-between gap-3 py-1.5">
+      <span className="min-w-0 break-words">{item.name}</span>
+      <span className="shrink-0 font-semibold">&times; {item.quantity}</span>
+    </li>)}
+  </RecordList>;
+}
 
 type DealProduct = { line: QuoteLine; quote: QuoteRecord };
 

@@ -6,6 +6,17 @@ export const salesActivityKinds = [
   "call-connected", "call-no-answer", "call-other", "email", "meeting", "task", "note",
 ] as const satisfies readonly SalesActivityKind[];
 
+export class EditActivityDto {
+  @IsIn(["note", "task", "email"])
+  kind!: "note" | "task" | "email";
+
+  @IsString() @Matches(/\S/) @MaxLength(180)
+  title!: string;
+
+  @IsString() @MaxLength(12000)
+  detail!: string;
+}
+
 export class LogSalesActivityDto {
   @IsIn(salesActivityKinds)
   kind!: SalesActivityKind;
@@ -81,7 +92,21 @@ export class UpdateWorkspaceSettingsDto {
   orderNotifications?: boolean;
 }
 
+export class MeetingCommentDto {
+  @IsString() @Matches(/\S/) @MaxLength(1000)
+  text!: string;
+}
+
 export class SaveMeetingDto implements SaveMeetingInput {
+  @IsOptional() @IsString() @MaxLength(1000)
+  description?: string;
+
+  @IsOptional() @IsString() @MaxLength(250)
+  location?: string;
+
+  @IsOptional() @IsIn(["scheduled", "completed", "rescheduled", "no-show", "cancelled"])
+  outcome?: SaveMeetingInput["outcome"];
+
   @ValidateIf((dto: SaveMeetingDto) => dto.recordKind !== undefined || dto.recordId !== undefined)
   @IsIn(["deal", "company", "contact", "lead"])
   recordKind?: TaskRecordKind;
@@ -128,6 +153,9 @@ export class SaveMeetingDto implements SaveMeetingInput {
 }
 
 export class SaveCallDto implements SaveCallInput {
+  @IsOptional() @IsString() @Length(1, 100)
+  companyId?: string;
+
   @IsString()
   @Matches(/\S/)
   @MaxLength(140)

@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { currency } from "@herbal/shared";
 import { customerTypeLabels, type BusinessAccount, type BusinessAddress } from "@herbal/types";
+import { AddRelatedOrder } from "@/components/orders/new-order-modal";
 import { RelatedPayments } from "@/components/accounts/related-payments";
 import { QuickActions, RecordOverview } from "./record-overview";
 import { CompanyTickets } from "./company-tickets";
+import { DealLineItems } from "@/components/deals/deal-products";
+import { AddRelatedDeal } from "@/components/deals/new-deal-form";
 import { CompanyRecords } from "./company-records";
 import { CompanyContacts } from "./company-contacts";
 import { AccountActions } from "@/components/accounts/account-actions";
@@ -23,13 +26,11 @@ import { useCrm } from "@/lib/crm-store";
 
 function AddressDetails({ title, address }: { title: string; address?: BusinessAddress }) {
   const entries = [address?.building, address?.line1, address?.city, address?.state, address?.postalCode, address?.country].filter(Boolean);
-  if (!entries.length && address?.latitude == null && address?.longitude == null) return null;
-  const coordinates = [address?.latitude, address?.longitude].filter((value) => value !== undefined);
+  if (!entries.length) return null;
   return (
     <section className="card min-w-0 p-5">
       <h2 className="section-title">{title}</h2>
       <p className="mt-3 break-words text-sm text-ink-soft">{entries.join(", ")}</p>
-      {coordinates.length ? <p className="mt-1 text-sm text-muted">{coordinates.join(", ")}</p> : null}
     </section>
   );
 }
@@ -38,6 +39,7 @@ export function AccountDetails({ id }: { id: string }) {
   const router = useRouter();
   const { user, state, hydrated, error: workspaceError } = useCrm();
   const [documents, setDocuments] = useState(false);
+  const activityTabs = useRef<{ open: (tab: "Notes" | "Emails") => void }>(null);
   const [quickKind, setQuickKind] = useState<SalesActivityKind>();
   const [directory, setDirectory] = useState<BusinessAccount[] | null>();
   const [account, setAccount] = useState<BusinessAccount>();
@@ -63,54 +65,50 @@ export function AccountDetails({ id }: { id: string }) {
 
   const fields = [
     ["Company owner", account.ownerName],
-    ["Rating", account.rating],
     ["Company site", account.site],
     ["Phone", account.phone && <a href={`tel:${account.phone}`} className="text-forest hover:underline">{account.phone}</a>],
-    ["Parent company", account.parentId ? <Link className="text-forest hover:underline" href={`/accounts/${account.parentId}`}>{account.parentName ?? "View company"}</Link> : undefined],
-    ["Fax", account.fax],
     ["Company number", account.number],
     ["Company type", account.type ? customerTypeLabels[account.type] : undefined],
-    ["Ticker symbol", account.ticker],
     ["Industry", account.industry],
     ["Ownership", account.ownership],
-    ["Annual revenue", account.annualRevenue === undefined ? undefined : currency(account.annualRevenue)],
-    ["Employees", account.employees?.toLocaleString("en-IN")],
-    ["SIC code", account.sicCode],
     ["Email", account.email && <a href={`mailto:${account.email}`} className="text-forest hover:underline">{account.email}</a>],
   ] as const;
 
-  // Contacts and deals store a company name, not a business account ID.
+  // Older records may only have a company name.
   const name = account.name.trim().toLowerCase();
   const ambiguous = directory?.some((other) => other.id !== id && other.name.trim().toLowerCase() === name);
   const uniqueName = directory && !ambiguous && name ? name : undefined;
   const matches = (row: { company?: string }) => !!uniqueName && row.company?.trim().toLowerCase() === uniqueName;
-  const contacts = state.customers.filter((contact) => matches(contact) || contact.contactDetails?.linkedCompanyIds?.includes(id));
+  const contacts = state.customers.filter((contact) => contact.contactDetails?.linkedCompanyIds?.includes(id) || (!contact.contactDetails?.linkedCompanyIds?.length && matches(contact)));
   const contactIds = new Set(contacts.map((contact) => contact.id));
   const orders = state.orders.filter((order) => contactIds.has(order.customerId));
   const deals = state.deals.map(pipelineDeal).filter((row) =>
-    matches(row) || row.details?.linkedCompanyIds?.includes(id));
+    row.details?.linkedCompanyIds?.length ? row.details.linkedCompanyIds.includes(id) :
+      row.details?.linkedContactIds?.some(contactId => contactIds.has(contactId)) || matches(row));
   const relatedRecords = directory === null || workspaceError ? (
       <p role="alert" className="card p-5 text-sm text-clay">Some linked records could not be loaded.</p>
     ) : !hydrated || !directory ? (
       <p role="status" className="card p-5 text-sm text-muted">Loading associated records...</p>
-    ) : ambiguous ? (
-      <p className="card p-5 text-sm text-muted">Multiple companies share this name. Only activities linked directly to this company are shown.</p>
     ) : (
       <>
-        <CompanyContacts companyId={id} contacts={contacts} />
+        {ambiguous && <p className="text-sm text-muted">Companies share this name. Showing explicitly linked records only.</p>}
+        <CompanyContacts company={account} contacts={contacts} />
         <CompanyRecords companyId={id} kind="deals" rows={deals}
+          addAction={<AddRelatedDeal related={deals.map(row => ({ id: row.id, name: row.name, detail: dealStageLabel(row.stage) }))} origin={{ kind: "company", id, name: account.name, associations: contacts.map(row => ({ id: row.id, name: row.name, detail: row.email })) }} />}
           fields={(row) => [row.name, dealStageLabel(row.stage), row.details?.deal?.contactName]}>
           {(row) => (
             <>
               <Link href={row.href} className="font-semibold text-forest hover:underline">{row.name}</Link>
+              {row.details?.deal?.contactName && <p>{row.details.deal.contactName}</p>}
+              <DealLineItems details={row.details} />
               <p className="text-muted"><span className="capitalize">{dealStageLabel(row.stage)}</span> &middot; {currency(row.value)}</p>
             </>
           )}
         </CompanyRecords>
-        <CompanyTickets key={id} companyId={id} companyName={account.name} />
-        <RecordSamples companyId={id} contactIds={contacts.map(({ id }) => id)} />
+        <CompanyTickets orderIds={orders.map(order => order.id)} key={id} companyId={id} companyName={account.name} />
+        <RecordSamples company={account} companyId={id} contacts={contacts} />
         <RelatedPayments orders={orders} />
-        <CompanyRecords companyId={id} kind="orders" rows={orders}
+        <CompanyRecords companyId={id} kind="orders" rows={orders} addAction={<AddRelatedOrder orders={orders} customerIds={Array.from(contactIds)} />}
           fields={(order) => [order.number, order.customerName, order.status]}>
           {(order) => (
             <>
@@ -141,7 +139,7 @@ export function AccountDetails({ id }: { id: string }) {
     if (!contactIds.has(other.id) && other.email) emails.delete(other.email.trim().toLowerCase());
   }
   if (!directory || !hydrated || workspaceError) emails.clear();
-  const company = { account, contacts, deals, records, emails, uniqueName, quickKind, closeQuickAction: () => setQuickKind(undefined) };
+  const company = { activityTabs, account, contacts, deals, records, emails, uniqueName, quickKind, closeQuickAction: () => setQuickKind(undefined) };
   const info = fields.filter(([, value]) => value != null && value !== "");
 
   if (documents) return (
@@ -160,7 +158,10 @@ export function AccountDetails({ id }: { id: string }) {
             <Link className="inline-flex items-center gap-1 text-sm font-semibold text-forest" href="/accounts">
               <ChevronLeft className="size-4" /> Companies
             </Link>
-            {user?.role === "admin" && <AccountActions compact account={account} onDeleted={() => router.push("/accounts")} />}
+            {user?.role === "admin" && <AccountActions compact account={account} onUpdated={saved => {
+              setAccount(saved);
+              setDirectory(rows => rows?.map(row => row.id === saved.id ? saved : row) ?? rows);
+            }} onDeleted={() => router.push("/accounts")} />}
           </div>
           <div className="p-4">
             <h1 className="flex items-start gap-2 text-lg font-bold leading-tight text-ink [overflow-wrap:anywhere]">
@@ -179,7 +180,7 @@ export function AccountDetails({ id }: { id: string }) {
             {account.phone && <a href={"tel:" + account.phone} className="hover:underline">{account.phone}</a>}
             {account.email && <a href={"mailto:" + account.email} className="hover:underline">{account.email}</a>}
           </div>
-          <QuickActions company setQuickKind={setQuickKind} setDocuments={setDocuments} />
+          <QuickActions activityTabs={activityTabs} setQuickKind={setQuickKind} setDocuments={setDocuments} />
         </section>
         <details open className="card p-5">
           <summary className="cursor-pointer font-semibold">About this company</summary>

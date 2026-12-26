@@ -8,17 +8,22 @@ export class SupportMessageDto {
 }
 
 export class CreateSupportCaseDto extends SupportMessageDto implements SupportCaseInput {
+  @IsOptional()
+  @IsIn(supportStatuses)
+  status?: (typeof supportStatuses)[number];
+
+  @IsOptional()
+  @Matches(/\S/)
+  @MaxLength(100)
+  assigneeId?: string;
+
   @Matches(/\S/)
   @MaxLength(200)
   subject!: string;
 
   @Matches(/\S/)
-  @MaxLength(160)
-  customer!: string;
-
-  @Matches(/\S/)
-  @MaxLength(160)
-  contact!: string;
+  @MaxLength(100)
+  orderId!: string;
 
   @IsIn(supportChannels)
   channel!: SupportCaseInput["channel"];

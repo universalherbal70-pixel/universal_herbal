@@ -2,31 +2,22 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Eye, Plus, Save, Send, ShieldAlert, X } from "lucide-react";
 import { brand } from "@herbal/config";
 import { ComposeMail } from "@/components/activity/compose-mail";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { saveQuote } from "@/lib/api";
+import type { SampleRequest } from "@herbal/types";
+import { SampleQuotationButton } from "@/components/products/sample-quotation-button";
+import { sampleNumber } from "@/lib/sample-requests";
+import { listSampleRequests, saveQuote } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { useHasHydrated } from "@/lib/use-has-hydrated";
 import { blankLine, quoteMoney, quoteTotals, quotesPath, clearLocalQuoteDraft, useQuoteDrafts, useQuotes, type QuoteDraft, type QuoteLine } from "./quotes";
 
-const dateInput = new Intl.DateTimeFormat("sv-SE", { timeZone: brand.timezone, year: "numeric", month: "2-digit", day: "2-digit" });
 const currencies = [...new Set([brand.currency, "USD", "EUR", "GBP"])];
 const lineColumns = ["Product", "Qty", "Unit price", "Discount (%)", "Tax (%)", "Total"];
-
-function newQuote(number: string): QuoteDraft {
-  const today = new Date();
-  return {
-    id: crypto.randomUUID(), number, title: "", customer: "", contact: "",
-    issuedOn: dateInput.format(today),
-    validUntil: dateInput.format(new Date(today.getTime() + 30 * 86_400_000)),
-    currency: brand.currency, lines: [blankLine(crypto.randomUUID())],
-    notes: "", showBrand: true, createdAt: today.toISOString(),
-  };
-}
 
 function QuoteCard({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -54,6 +45,41 @@ function QuoteSummary({ quote }: { quote: QuoteDraft }) {
 }
 
 export function QuoteBuilder() {
+  const params = useSearchParams();
+  const { state, hydrated } = useCrm();
+  if (params.has("draft") || params.get("from") === "sample") return <ExistingOrSampleQuote />;
+  if (!hydrated) return <p role="status">Loading quotation...</p>;
+  const deal = state.deals.find(row => row.id === params.get("dealId"));
+  if (params.has("dealId") && !deal) return <p role="alert">Deal unavailable.</p>;
+  const contacts = deal?.details?.linkedContactIds;
+  const customerId = params.get("customerId") || (contacts?.length === 1 ? contacts[0] : undefined);
+  const customer = state.customers.find(row => row.id === customerId);
+  return <DirectQuote key={params.toString()} deal={deal} customer={customer} />;
+}
+
+function DirectQuote({ customer, deal }: { customer?: import("@herbal/types").Customer; deal?: import("@herbal/types").Lead }) {
+  const { state } = useCrm();
+  const [draft] = useState<QuoteDraft>(() => {
+    const id = crypto.randomUUID();
+    const now = new Date();
+    const date = (days: number) => new Date(now.getTime() + 330 * 60000 + days * 86400000).toISOString().slice(0, 10);
+    const lines = (deal?.details?.lineItems ?? []).flatMap(item => {
+      const product = state.products.find(row => row.id === item.productId && row.status !== "archived");
+      return product ? [{ ...blankLine(crypto.randomUUID()), productId: product.id, product: product.name,
+        quantity: String(item.quantity), unitPrice: String(product.price) }] : [];
+    });
+    return {
+      id, number: "Q-" + date(0).replaceAll("-", "") + "-" + id.slice(0, 8).toUpperCase(),
+      title: deal?.name.slice(0, 140) ?? "", dealId: deal?.id, customerId: customer?.id,
+      customer: customer?.company || customer?.name || "", contact: customer?.name.slice(0, 140) ?? "",
+      issuedOn: date(0), validUntil: date(30), currency: brand.currency, showBrand: true,
+      createdAt: now.toISOString(), lines: lines.length ? lines : [blankLine(crypto.randomUUID())],
+    };
+  });
+  return <QuoteForm draft={draft} editing={false} />;
+}
+
+function ExistingOrSampleQuote() {
   const hydrated = useHasHydrated();
   const params = useSearchParams();
   const drafts = useQuoteDrafts();
@@ -62,15 +88,24 @@ export function QuoteBuilder() {
   const draftId = params.get("draft");
   const dealId = draftId ? null : params.get("dealId");
   const customerId = draftId || dealId ? null : params.get("customerId");
-  const selectedCustomer = state.customers.find(item => item.id === customerId);
-  if (customerId && !crmReady) return <p role="status">Loading customer...</p>;
-  if (customerId && !selectedCustomer) return <p role="alert">Customer unavailable.</p>;
+  const record = data?.rows.find(({ id }) => id === draftId);
+  const draft = record ? (record.editable ? record : undefined) : drafts.find(({ id }) => id === draftId);
+  const needsSamples = !draftId || !!draft?.number.startsWith("Q-SMP-");
+  const [samples, setSamples] = useState<SampleRequest[]>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (!needsSamples) return;
+    const controller = new AbortController();
+    listSampleRequests(controller.signal).then(rows => {
+      if (!controller.signal.aborted) setSamples(rows.filter(row => row.trialStatus === "Delivered"));
+    }).catch(() => { if (!controller.signal.aborted) setLoadFailed(true); });
+    return () => controller.abort();
+  }, [needsSamples]);
+  if (needsSamples && loadFailed) return <p role="alert">Could not load delivered samples. Refresh to retry.</p>;
+  if (needsSamples && (!samples || !crmReady)) return <p role="status">Loading delivered samples...</p>;
   const deal = state.deals.find(item => item.id === dealId);
   if (dealId && !crmReady) return <p role="status">Loading deal...</p>;
   if (dealId && !deal) return <p role="alert">Deal unavailable.</p>;
-  const record = data?.rows.find(({ id }) => id === draftId);
-  const draft = record ? (record.editable ? record : undefined) : drafts.find(({ id }) => id === draftId);
-
   if (!hydrated || (!data && !error && !draft)) return <p role="status" className="text-sm text-muted">Loading quote…</p>;
   if (error && !draft) {
     return <div className="space-y-3"><p role="alert" className="text-sm text-clay">{error}</p><button type="button" className="btn-secondary" onClick={retry}>Retry</button></div>;
@@ -79,41 +114,38 @@ export function QuoteBuilder() {
     return <div className="space-y-3"><p role="alert" className="text-sm text-clay">This quote is unavailable for editing.</p><Link href={quotesPath} className="btn-secondary"><ArrowLeft aria-hidden="true" className="size-4" /> Back to Quotes</Link></div>;
   }
 
-  const lastNumber = Math.max(0, ...[...drafts, ...(data?.rows ?? [])].map(({ number }) => Number(number.match(/^Q-(\d+)$/)?.[1] ?? 0)));
-  return <QuoteForm key={draftId ?? dealId ?? customerId ?? "new"} selectedCustomer={selectedCustomer} draft={draft} deal={deal} editing={Boolean(record)} nextNumber={`Q-${String(lastNumber + 1).padStart(4, "0")}`} />;
+  if (!draft) {
+    const eligible = (samples ?? []).filter(sample => (!customerId || sample.customerId === customerId)
+      && (!deal?.company || sample.customerName.trim().toLowerCase() === deal.company.trim().toLowerCase()));
+    return <div className="space-y-4">
+      <PageHeader eyebrow="Quotes" title="Choose a delivered sample"
+        description="Select the customer and product to create a quotation or reopen an existing one." />
+      {!eligible.length && <p className="card p-4 text-sm">No delivered samples available for this selection.</p>}
+      {eligible.map(sample => <div key={sample.id} className="card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div><p className="font-semibold">{sample.customerName}</p>
+          <p className="text-sm text-muted">{sampleNumber(sample.number)} &middot; {sample.productName} &middot; {sample.quantity}</p>
+        </div>
+        <SampleQuotationButton sample={sample} dealId={dealId ?? undefined} />
+      </div>)}
+      <Link href={quotesPath} className="btn-secondary">Back to Quotes</Link>
+    </div>;
+  }
+  return <QuoteForm key={draft.id} draft={draft} editing={Boolean(record)} samples={needsSamples ? samples : undefined} />;
 }
 
-function QuoteForm({ draft, deal, editing, nextNumber, selectedCustomer }: { selectedCustomer?: import("@herbal/types").Customer; deal?: import("@herbal/types").Lead; draft?: QuoteDraft; editing: boolean; nextNumber: string }) {
+function QuoteForm({ draft, editing, samples }: { draft: QuoteDraft; editing: boolean; samples?: SampleRequest[] }) {
   const router = useRouter();
   const { state, hydrated, reloadWorkspace } = useCrm();
   const [quotation, setQuotation] = useState<{ subject: string; body: string; quoteId: string; quoteTotal: string }>();
   const form = useRef<HTMLFormElement>(null);
-  const [quote, setQuote] = useState<QuoteDraft>(() => {
-    if (draft) return draft;
-    const fresh = newQuote(nextNumber);
-    if (selectedCustomer) return { ...fresh, customerId: selectedCustomer.id,
-      customer: selectedCustomer.company?.trim() || selectedCustomer.name, contact: selectedCustomer.name };
-    if (!deal) return fresh;
-    return { ...fresh, dealId: deal.id, customer: deal.company || deal.name,
-      title: deal.name.slice(0, 140), contact: deal.details?.deal?.contactName ?? "" };
-  });
+  const [quote, setQuote] = useState<QuoteDraft>(draft);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [error, setError] = useState("");
   const needsApproval = quote.lines.some(({ discount }) => Number(discount) >= 5);
-  const products = state.products.filter((product) => product.status !== "archived");
-  const customerValue = quote.customerId ?? (quote.customer ? "saved-customer" : "");
-
-  function chooseCustomer(id: string) {
-    const customer = state.customers.find((item) => item.id === id);
-    setQuote((current) => ({
-      ...current,
-      customerId: customer?.id,
-      customer: customer ? customer.company?.trim() || customer.name : "",
-      contact: customer?.name ?? "",
-    }));
-  }
+  const deliveredProducts = new Set(samples?.filter(sample => sample.customerId === quote.customerId).map(sample => sample.productId));
+  const products = state.products.filter(product => product.status !== "archived" && (!samples || deliveredProducts.has(product.id)));
 
   function update<Key extends keyof QuoteDraft>(field: Key, value: QuoteDraft[Key]) {
     setQuote((current) => ({ ...current, [field]: value }));
@@ -226,16 +258,20 @@ function QuoteForm({ draft, deal, editing, nextNumber, selectedCustomer }: { sel
           <QuoteCard title="Quote Header">
             <div className="space-y-5 p-4 sm:p-6">
               <div className="grid gap-4 sm:grid-cols-2">
-                <label><span className="label">Quote #</span><input className="input" required maxLength={30} value={quote.number} onChange={(event) => update("number", event.target.value)} /></label>
+                <label><span className="label">Quote #</span><input className="input" required readOnly={!!samples} maxLength={30} value={quote.number} onChange={(event) => update("number", event.target.value)} /></label>
                 <label><span className="label">Title</span><input className="input" required maxLength={140} value={quote.title} onChange={(event) => update("title", event.target.value)} /></label>
                 <label><span className="label">Customer</span>
-                  <select className="select" required value={customerValue} onChange={(event) => chooseCustomer(event.target.value)}>
-                    <option value="">{!hydrated ? "Loading CRM customers..." : state.customers.length ? "Select CRM customer" : "No CRM customers available"}</option>
-                    {customerValue && !state.customers.some(({ id }) => id === customerValue) && <option value={customerValue}>{quote.customer}</option>}
-                    {state.customers.map((customer) => <option key={customer.id} value={customer.id}>
-                      {customer.company?.trim() ? `${customer.company} · ${customer.name}` : customer.name}
-                    </option>)}
-                  </select>
+                  {samples ? <input className="input" readOnly value={quote.customer} /> :
+                    <select className="select" required value={quote.customerId ?? ""} onChange={event => {
+                      const customer = state.customers.find(row => row.id === event.target.value);
+                      setQuote(current => ({ ...current, customerId: customer?.id,
+                        customer: customer?.company || customer?.name || "", contact: customer?.name.slice(0, 140) ?? "" }));
+                    }}>
+                      <option value="">Select customer</option>
+                      {state.customers.map(row => <option key={row.id} value={row.id}>
+                        {row.company ? row.company + " / " : ""}{row.name} {row.email && "(" + row.email + ")"}
+                      </option>)}
+                    </select>}
                 </label>
                 <label><span className="label">Contact</span><input className="input" maxLength={140} value={quote.contact} onChange={(event) => update("contact", event.target.value)} /></label>
               </div>
@@ -259,12 +295,12 @@ function QuoteForm({ draft, deal, editing, nextNumber, selectedCustomer }: { sel
                   {quote.lines.map((line, index) => (
                     <tr key={line.id}>
                       <td className="min-w-48 space-y-2 px-3 py-3">
-                        <select className="select" aria-label={`Catalogue product, line ${index + 1}`} value={line.productId ?? ""} onChange={(event) => linkProduct(line.id, event.target.value)}>
+                        <select required className="select" aria-label={`Catalogue product, line ${index + 1}`} value={line.productId ?? ""} onChange={(event) => linkProduct(line.id, event.target.value)}>
                           <option value="">Choose catalogue product</option>
                           {line.productId && !products.some(({ id }) => id === line.productId) && <option value={line.productId}>{line.product || "Previously linked product"}</option>}
                           {products.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.sku}</option>)}
                         </select>
-                        <input className="input" aria-label={`Product, line ${index + 1}`} maxLength={160} placeholder="Product name" value={line.product} onChange={(event) => updateLine(line.id, "product", event.target.value)} />
+                        <input className="input" readOnly aria-label={`Product, line ${index + 1}`} value={line.product} />
                       </td>
                       {([
                         ["quantity", "Quantity", "1", "1000000", "1"],

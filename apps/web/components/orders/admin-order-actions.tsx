@@ -52,15 +52,20 @@ export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatc
         const discount = Number(fields.get("discount"));
         const expectedDate = String(fields.get("expectedDate"));
         const note = String(fields.get("note")).trim();
+        const needsCourier = status === "shipped" && order.status === "packed";
         const patch: OrderChanges = {
-          ...(status === order.status ? {} : { status }),
+          ...(needsCourier || status === order.status ? {} : { status }),
           ...(paymentMethod === order.paymentMethod ? {} : { paymentMethod }),
           ...(discount === order.discount ? {} : { discount }),
           ...(expectedDate === order.expectedAt.slice(0, 10) ? {} : { expectedAt: new Date(expectedDate).toISOString() }),
           ...(note === (order.note ?? "") ? {} : { note }),
         };
         if (Object.keys(patch).length) await editOrder(order.id, patch);
-        if (status === "packed" && !order.courierPartner) openCourier();
+        if (needsCourier) {
+          setMode(null);
+          openCourier();
+          return;
+        }
         if (status === "shipped" && order.status !== "shipped") onDispatched?.();
       }
       toast({ title: mode === "delete" ? "Order deleted" : "Order saved", description: order.number });
@@ -104,8 +109,7 @@ export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatc
                     <select name="status" className="select mt-1 w-full capitalize" defaultValue={order.status}>
                       {orderStatuses.map((status) => (
                         <option key={status} value={status} disabled={
-                          (order.status === "cancelled" && status !== "cancelled") ||
-                          (status === "shipped" && order.status !== "shipped" && (order.status !== "packed" || !order.courierPartner))
+                          status !== order.status && orderStatuses[orderStatuses.findIndex(value => value === order.status) + 1] !== status
                         }>{orderStatusLabels[status]}</option>
                       ))}
                     </select>
@@ -125,7 +129,7 @@ export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatc
                   <label className="block text-xs font-semibold">
                     Discount (₹)
                     <input name="discount" type="number" min={0} max={order.subtotal + order.tax + order.shipping}
-                      required readOnly={!paymentEditable} className="input mt-1 w-full" defaultValue={order.discount} />
+                      required readOnly={!paymentEditable || !!order.quoteId} className="input mt-1 w-full" defaultValue={order.discount} />
                   </label>
                 </div>
                 <label className="block text-xs font-semibold">

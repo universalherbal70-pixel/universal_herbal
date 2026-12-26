@@ -14,15 +14,19 @@ const quickActions = [
   ["meeting", "Meet", CalendarDays],
 ] as const;
 
-export function QuickActions({ setQuickKind, setDocuments, company = false }: {
-  company?: boolean;
+export function QuickActions({ setQuickKind, setDocuments, activityTabs }: {
+  activityTabs?: React.RefObject<{ open: (tab: "Notes" | "Emails") => void } | null>;
   setQuickKind: (kind: SalesActivityKind) => void;
   setDocuments?: (open: boolean) => void;
 }) {
   return (
-    <div className={`grid grid-cols-[repeat(auto-fit,minmax(2.5rem,1fr))] gap-y-2 px-2 pb-4 ${company ? "max-sm:grid-cols-3 max-sm:gap-y-4 max-sm:[&_svg]:size-10" : ""}`}>
+    <div className={`grid grid-cols-[repeat(auto-fit,minmax(2.5rem,1fr))] gap-y-2 px-2 pb-4 ${activityTabs ? "max-sm:grid-cols-3 max-sm:gap-y-4 max-sm:[&_svg]:size-10" : ""}`}>
       {quickActions.map(([kind, label, Icon]) => (
-        <button key={kind} type="button" onClick={() => setQuickKind(kind)} title={"Log " + label}
+        <button key={kind} type="button" onClick={() => {
+          if (activityTabs?.current && (kind === "note" || kind === "email")) {
+            activityTabs.current.open(kind === "note" ? "Notes" : "Emails");
+          } else setQuickKind(kind);
+        }} title={activityTabs && (kind === "note" || kind === "email") ? "Show " + label + "s" : "Log " + label}
           className="flex cursor-pointer flex-col items-center gap-1 text-xs text-ink hover:text-forest">
           <Icon className="size-9 rounded-full border border-line p-2.5 hover:bg-mint" />{label}
         </button>

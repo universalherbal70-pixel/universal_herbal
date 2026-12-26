@@ -1,13 +1,33 @@
 import { SalesCrmWrite } from "../common/sales-crm-write";
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
+import { Type } from "class-transformer";
+import { IsArray, ValidateNested, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
 import { ForecastQueryDto } from "./dto/forecast-target.dto";
 import { CreateLeadDto } from "./dto/lead.dto";
 import { ForecastService } from "./forecast.service";
 import { dealStageIds, LeadsService, type LeadQuery } from "./leads.service";
+
+class DealLineDto {
+  @IsString() @Matches(/\S/) @MaxLength(120)
+  productId!: string;
+
+  @IsInt() @Min(1) @Max(2147483647)
+  quantity!: number;
+}
+
+class CreateDealDto extends CreateLeadDto {
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => DealLineDto)
+  lineItems?: DealLineDto[];
+
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(128)
+  contactId?: string;
+
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(128)
+  companyId?: string;
+}
 
 class DealAssociationDto {
   @IsIn(["lead", "deal"])
@@ -72,14 +92,14 @@ export class DealsController {
 
   @SalesCrmWrite()
   @Post()
-  async create(@Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
+  async create(@Body() dto: CreateDealDto, @CurrentUser() user: SessionUser) {
     if (!dto.stage || !dealStageIds.includes(dto.stage)) throw new BadRequestException("Choose a deal stage.");
     const ownerId = dto.ownerId || user.id;
     if (ownerId !== user.id) {
       await this.users.requireAdmin(user.id);
       await this.users.findOne(ownerId, true);
     }
-    return this.leads.create(dto, user.id, ownerId, true);
+    return this.leads.create(dto, user.id, ownerId, true, { contactId: dto.contactId, companyId: dto.companyId, lineItems: dto.lineItems });
   }
 
   @SalesCrmWrite()

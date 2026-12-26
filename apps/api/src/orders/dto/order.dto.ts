@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsDateString,
+  Matches,
   IsIn,
   IsInt,
   IsOptional,
@@ -13,6 +14,15 @@ import {
   ValidateNested,
 } from "class-validator";
 import type { OrderStatus, PaymentMethod, PaymentStatus } from "@herbal/types";
+
+export class SubscriptionDto {
+  @IsIn(["Monthly", "Quarterly", "Yearly"])
+  interval!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  nextBillingOn!: string;
+}
 
 const ORDER_STATUSES: OrderStatus[] = [
   "pending",
@@ -55,6 +65,10 @@ export class OrderQuoteDto {
 }
 
 export class CreateOrderDto extends OrderQuoteDto {
+  @IsString()
+  @MinLength(1)
+  quoteId!: string;
+
   @IsString()
   @MinLength(1)
   customerId!: string;

@@ -34,7 +34,8 @@ function inFolder(message: MailMessage, folder: Folder) {
   return !message.archived && message.folder === folder;
 }
 
-export function InboxPage() {
+export function InboxPage({ messageId }: { messageId?: string }) {
+  const opened = useRef(false);
   const { user } = useCrm();
   const { toast } = useToast();
   const [folder, setFolder] = useState<Folder>("inbox");
@@ -54,11 +55,25 @@ export function InboxPage() {
     let active = true;
     const timer = window.setInterval(() => setNow(new Date().toISOString()), 60000);
     listMail().then(
-      (data) => { if (active) { setMessages(data); setError(""); } },
+      (data) => {
+        if (!active) return;
+        setMessages(data);
+        setError("");
+        if (!messageId || opened.current) return;
+        const entry = data.find(item => item.id === messageId && !item.trashed);
+        if (!entry) {
+          setError("This email is no longer available.");
+          return;
+        }
+        opened.current = true;
+        setFolder(entry.archived ? "archive" : entry.folder);
+        if (entry.folder === "drafts" || entry.folder === "scheduled") setForm({ draft: entry });
+        else setPreview(entry.id);
+      },
       (caught: Error) => { if (active) setError(caught.message); },
     );
     return () => { active = false; window.clearInterval(timer); };
-  }, [user?.id, attempt]);
+  }, [user?.id, attempt, messageId]);
 
   const title = folders.find(({ id }) => id === folder)?.label ?? "Inbox";
   const mailbox = messages ?? [];

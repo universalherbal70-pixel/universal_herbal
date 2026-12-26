@@ -185,7 +185,7 @@ export class LeadsService {
     return mapLead(row);
   }
 
-  async create(dto: CreateLeadDto, userId: string, ownerId = userId, dealsOnly = false): Promise<Lead> {
+  async create(dto: CreateLeadDto, userId: string, ownerId = userId, dealsOnly = false, links: { contactId?: string; companyId?: string; lineItems?: { productId: string; quantity: number }[] } = {}): Promise<Lead> {
     const count = await (dealsOnly ? this.prisma.deal.count() : this.prisma.lead.count());
     const expected = dto.expectedCloseAt
       ? new Date(dto.expectedCloseAt)
@@ -197,10 +197,12 @@ export class LeadsService {
         company: dto.company,
         email: dto.email?.trim().toLowerCase() ?? "",
         phone: dto.phone ?? "",
-        details: dto.details ? {
+        details: dto.details || links.lineItems?.length || links.contactId || links.companyId ? {
+          ...(links.contactId && { linkedContactIds: [links.contactId] }),
+          ...(links.companyId && { linkedCompanyIds: [links.companyId] }),
           ...dto.details,
-          address: dto.details.address ? { ...dto.details.address } : undefined,
-          deal: dto.details.deal ? { ...dto.details.deal } : undefined,
+          address: dto.details?.address ? { ...dto.details.address } : undefined,
+          deal: dto.details?.deal ? { ...dto.details.deal } : undefined,
         } : undefined,
         stage: dto.stage ?? "new",
         actualCloseAt: dealsOnly && dto.stage === "won" ? new Date() : undefined,
@@ -218,6 +220,26 @@ export class LeadsService {
       include: { owner: { select: { name: true } } },
     } satisfies Prisma.LeadCreateArgs;
     const row = await this.prisma.$transaction(async (tx) => {
+      if (links.contactId && !await tx.customer.findUnique({ where: { id: links.contactId }, select: { id: true } }))
+        throw new BadRequestException("Contact unavailable.");
+      if (links.companyId && !await tx.businessAccount.findUnique({ where: { id: links.companyId }, select: { id: true } }))
+        throw new BadRequestException("Company unavailable.");
+      if (dealsOnly && links.lineItems?.length) {
+        const ids = links.lineItems.map(line => line.productId);
+        if (new Set(ids).size !== ids.length) throw new BadRequestException("Choose a different product for each line.");
+        const products = await tx.product.findMany({
+          where: { id: { in: ids }, status: "active" }, select: { id: true, name: true },
+        });
+        if (products.length !== ids.length) throw new BadRequestException("Choose active products for all line items.");
+        const names = new Map(products.map(product => [product.id, product.name]));
+        const lineItems = links.lineItems.map(({ productId, quantity }) => ({ productId, quantity, name: names.get(productId)! }));
+        const first = lineItems[0];
+        Object.assign(args.data.details!, { lineItems, requestedProductId: first.productId,
+          requestedItem: first.name, requestedQuantity: first.quantity });
+      } else if (dealsOnly && dto.details?.requestedProductId) {
+        const product = await tx.product.findUnique({ where: { id: dto.details.requestedProductId }, select: { status: true } });
+        if (product?.status !== "active" || !dto.details.requestedQuantity) throw new BadRequestException("Choose an active line item and quantity.");
+      }
       const rule = dealsOnly || dto.ownerId ? null
         : await tx.automationWorkflow.findFirst({ where: { enabled: true, source: dto.source } })
           ?? await tx.automationWorkflow.findFirst({ where: { enabled: true, source: "any" } });
@@ -273,7 +295,7 @@ export class LeadsService {
       },
     } satisfies Prisma.LeadUpdateArgs;
     if (dealsOnly && actor && dto.stage && dto.stage !== current.stage) {
-      const labels = { new: "Lead In", qualified: "Qualified", contacted: "Discovery", proposal: "Proposal",
+      const labels = { new: "New (Lead In)", qualified: "Qualified", contacted: "Contacted (Lead In)", proposal: "Proposal",
         negotiation: "Negotiation", won: "Won", lost: "Lost" };
       const stage = dto.stage;
       return this.prisma.$transaction(async tx => {

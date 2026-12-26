@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, ChartNoAxesCombined, ClipboardCheck, FlaskConical, Pencil, Plus, Trash2, Truck, X } from "lucide-react";
+import { Download, Truck, ClipboardCheck, FlaskConical, Pencil, Plus, Trash2, PackageCheck, X } from "lucide-react";
 import type { SampleRequest } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
@@ -11,32 +11,25 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { Tabs } from "@/components/ui/tabs";
-import { SummaryCards } from "@/components/ui/summary-cards";
+import { OverviewCards } from "@/components/ui/overview-cards";
+import { Avatar } from "@/components/ui/avatar";
+import { SampleCourierDrawer } from "./sample-courier-drawer";
+import { SampleQuotationButton } from "./sample-quotation-button";
 import { useToast } from "@/components/ui/toast";
 import { deleteSampleRequest, listSampleAssignees, listSampleRequests } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { cn } from "@/lib/utils";
-import { sampleDate as dateOnly, sampleErrorText as errorText, sampleNumber, sampleStages, sampleStatusStyles, sampleWorkflow } from "@/lib/sample-requests";
+import { cn, downloadCsv } from "@/lib/utils";
+import { latestCustomerByProduct, sampleDate as dateOnly, sampleErrorText as errorText, sampleNumber, sampleStages, sampleStatusStyles, sampleWorkflow } from "@/lib/sample-requests";
 import { SampleRequestForm } from "./sample-request-form";
 
 type Assignee = { id: string; name: string };
-const views = [
-  { id: "all", label: "All", title: "All requests" },
-  ...sampleStages,
-] as const;
+const views = sampleStages;
 type View = typeof views[number]["id"];
-const columns = {
-  all: ["Request", "Customer", "Product", "Status", "Follow-up", "Actions"],
-  requests: ["Request", "Customer", "Product", "Quantity", "Application", "Assigned to", "Status", "Actions"],
-  approvals: ["Request", "Customer", "Product", "Quantity", "Application", "Assigned to", "Status", "Actions"],
-  dispatch: ["Request", "Customer", "Product", "Quantity", "Batch", "Status", "Dispatch date", "Tracking", "Follow-up", "Actions"],
-  feedback: ["Request", "Customer", "Product", "Feedback", "Follow-up", "Status", "Actions"],
-  result: ["Request", "Customer", "Product", "Status", "Actions"],
-} satisfies Record<View, string[]>;
+const columns = ["Order", "Customer / Company", "Order items", "Status", "Assigned to", "Follow-up"];
 export function SampleManagement() {
   const params = useSearchParams();
   const section = params.get("view");
-  const view = section === "conversion" ? "result" : section === "tracking" ? "dispatch" : views.find(({ id }) => id === section)?.id ?? "all";
+  const view = views.find(({ id }) => id === section)?.id ?? "all";
   const productId = params.get("product");
   const { state, user, hydrated, error: catalogueError } = useCrm();
   const { toast } = useToast();
@@ -45,6 +38,7 @@ export function SampleManagement() {
   const [attempt, retry] = useState(0);
   const [search, setSearch] = useState("");
   const [assignee, setAssignee] = useState("");
+  const [courier, setCourier] = useState<SampleRequest>();
   const [form, setForm] = useState<{ item?: SampleRequest }>();
   const [deleteTarget, setDeleteTarget] = useState<SampleRequest>();
   const [deleteError, setDeleteError] = useState("");
@@ -65,27 +59,29 @@ export function SampleManagement() {
     all: requests,
     requests: [],
     approvals: [],
-    dispatch: [],
-    feedback: [],
-    result: [],
+    packed: [],
+    shipped: [],
+    delivered: [],
   };
-  for (const item of requests) byView[sampleWorkflow(item).view].push(item);
+  for (const item of requests) {
+    const stage = sampleWorkflow(item).view;
+    if (stage) byView[stage].push(item);
+  }
   const term = search.trim().toLowerCase();
   const matching = byView[view].filter((item) => (!productId || item.productId === productId)
     && (!assignee || item.assigneeId === assignee)
-    && [sampleNumber(item.number), item.customerName, item.contactPerson, item.productName, item.productSku, item.assigneeName, item.application, item.batchNumber, item.trackingNumber, item.feedback]
+    && [sampleNumber(item.number), item.customerName, item.contactPerson, item.productName, item.productSku, item.assigneeName, item.application, item.batchNumber, item.courierPartner, item.trackingNumber, item.feedback]
       .some((value) => value?.toLowerCase().includes(term)));
   const viewTitle = views.find(({ id }) => id === view)?.title ?? "Request details";
   const isAdmin = user?.role === "admin";
-  const headers = columns[view];
-
-  const rows = matching.map((item) => ({ id: item.id, cells: requestCells(item) }));
-  const pagination = usePagination(rows, JSON.stringify([view, term, assignee, productId]));
+  const showActions = isAdmin || (user?.role === "sales" && (view === "all" || view === "delivered"));
+  const headers = showActions ? [...columns, "Actions"] : columns;
+  const customers = new Map(state.customers.map(customer => [customer.id, customer]));
+  const pagination = usePagination(matching, JSON.stringify([view, term, assignee, productId]));
 
   function changeView(next: View) {
     const url = new URL(window.location.href);
-    if (next === "all") url.searchParams.delete("view");
-    else url.searchParams.set("view", next);
+    url.searchParams.set("view", next);
     url.searchParams.delete("product");
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setSearch("");
@@ -100,11 +96,21 @@ export function SampleManagement() {
     });
   }
 
-  function saved(request: SampleRequest) {
+  function saved(request: SampleRequest, another = false) {
     replaceRequest(request);
     if (!form?.item) changeView("requests");
-    setForm(undefined);
+    if (!another) setForm(undefined);
     toast({ title: `${sampleNumber(request.number)} saved` });
+  }
+
+  function exportCsv() {
+    const header = ["Order", "Requested", "Customer", "Contact", "Product", "SKU", "Quantity", "Batch", "Application", "Status", "Assigned to", "Follow-up"];
+    downloadCsv("sample-requests-" + view + ".csv", header, matching.map(item => [
+      sampleNumber(item.number), item.requestedOn, item.customerName, item.contactPerson, item.productName,
+      item.productSku, item.quantity, item.batchNumber, item.application, sampleWorkflow(item).label,
+      item.assigneeName, item.followUpOn,
+    ].map(value => value && /^[=+@\\-]/.test(value) ? "'" + value : value)));
+    toast({ title: "Sample requests exported", description: matching.length + " records saved as CSV." });
   }
 
   async function removeRequest() {
@@ -127,58 +133,65 @@ export function SampleManagement() {
 
   function requestCells(item: SampleRequest) {
     const query = new URLSearchParams();
-    if (view !== "all") query.set("view", view);
+    query.set("view", view);
     if (productId) query.set("product", productId);
     const href = `/samples/${encodeURIComponent(item.id)}${query.size ? `?${query}` : ""}`;
-    const base = [
-      <><Link href={href} className="block font-semibold text-forest hover:underline">
-        {sampleNumber(item.number)}
-      </Link><span className="text-xs text-muted">{dateOnly(item.requestedOn)}</span></>,
-      <><span className="block font-medium">{item.customerName}</span>{item.contactPerson && item.contactPerson !== item.customerName && <span className="text-xs text-muted">{item.contactPerson}</span>}</>,
-      <><span className="block font-medium">{item.productName}</span><span className="text-xs text-muted">{item.productSku}</span></>,
-    ];
+    const customer = customers.get(item.customerId);
     const { label } = sampleWorkflow(item);
-    const status = <span className={cn("chip whitespace-nowrap", sampleStatusStyles[label])}>{label}</span>;
-    const followUp = dateOnly(item.followUpOn);
-    const tracking = item.trackingNumber || "—";
-    const canEdit = isAdmin;
-    const actions = <div className="flex flex-wrap items-center gap-2">
-      <Link href={href} className="icon-btn size-9" aria-label={`Open ${sampleNumber(item.number)}`} title="Open sample details">
-        <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
-      {canEdit && <button type="button" className="icon-btn size-9" title="Edit sample details" disabled={!hydrated}
+    const actions = <div className="flex flex-wrap items-center gap-1.5 md:w-max">
+      {item.trialStatus === "Delivered" && <SampleQuotationButton sample={item} />}
+      {isAdmin && item.trialStatus === "Packed" && <button type="button" className="btn-secondary"
+        onClick={() => setCourier(item)}><Truck className="size-4" /> Assign courier</button>}
+      {isAdmin && <button type="button" className="icon-btn size-8" title="Edit sample details" disabled={!hydrated}
         aria-label={`Edit ${sampleNumber(item.number)}`} onClick={() => setForm({ item })}>
         <Pencil aria-hidden="true" className="size-4" />
       </button>}
-      {isAdmin && <button type="button" className="icon-btn size-9 text-clay" title="Delete sample request" disabled={!hydrated}
+      {isAdmin && <button type="button" className="icon-btn size-8 text-clay" title="Delete sample request" disabled={!hydrated}
         aria-label={`Delete ${sampleNumber(item.number)}`} onClick={() => { setDeleteError(""); setDeleteTarget(item); }}>
         <Trash2 aria-hidden="true" className="size-4" />
       </button>}
     </div>;
-    switch (view) {
-      case "all": return [...base, status, followUp, actions];
-      case "approvals": return [...base, item.quantity, item.application, item.assigneeName, status, actions];
-      case "dispatch": return [...base, item.quantity, item.batchNumber || "?", status, dateOnly(item.dispatchedOn), tracking, followUp, actions];
-      case "feedback": return [...base, <span key="feedback" className="line-clamp-3 whitespace-pre-wrap" title={item.feedback ?? undefined}>{item.feedback || "?"}</span>, followUp, status, actions];
-      case "result": return [...base, status, actions];
-      default: return [...base, item.quantity, item.application, item.assigneeName, status, actions];
-    }
+    return [
+      <Link key="number" href={href} className="block whitespace-nowrap font-bold text-ink hover:text-emerald">
+        {sampleNumber(item.number)}<span className="mt-0.5 block text-[10px] font-normal text-muted">{dateOnly(item.requestedOn)}</span>
+      </Link>,
+      <Link key="customer" href={href} className="group flex items-center gap-2">
+        <Avatar initials={customer?.initials || item.contactPerson.slice(0, 2).toUpperCase()} name={item.contactPerson} size="sm" />
+        <span className="min-w-0">
+          <span className="block max-w-[170px] truncate text-[12px] font-semibold text-emerald group-hover:underline">{item.contactPerson || item.customerName}</span>
+          {item.contactPerson && item.customerName !== item.contactPerson && <span className="block text-xs text-ink-soft">{item.customerName}</span>}
+          <span className="block text-[10px] text-muted">{customer?.city}</span>
+        </span>
+      </Link>,
+      <div key="product">
+        <span className="chip bg-mint text-forest ring-emerald/20">{item.quantity}</span>
+        <p className="mt-1 max-w-52 truncate text-xs text-ink-soft" title={item.productName}>{item.productName}</p>
+        <p className="mt-0.5 text-[10px] text-muted">{[item.productSku, item.batchNumber, item.application].filter(Boolean).join(" / ")}</p>
+      </div>,
+      <div key="status" className="flex flex-col items-start gap-1">
+        <span className={cn("chip whitespace-nowrap", sampleStatusStyles[label])}>{label}</span>
+        {item.courierPartner && <span className="text-xs text-muted">{item.courierPartner}</span>}
+      </div>,
+      item.assigneeName, dateOnly(item.followUpOn), ...(showActions ? [actions] : []),
+    ];
   }
 
   return <div className="space-y-5">
-    <Link href="/dashboard" className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-muted hover:text-forest">
-      <ArrowLeft aria-hidden="true" className="size-4" /> Overview
-    </Link>
-    <PageHeader eyebrow="Sales / Samples" title="Sample Order"
-      actions={<button type="button" className="btn-primary" disabled={!data || !hydrated} onClick={() => setForm({})}>
-        <Plus className="size-4" /> New request
-      </button>} />
-    {data && <SummaryCards className="lg:grid-cols-4" stats={[
-      { label: "Requests", value: String(requests.length), icon: <FlaskConical className="size-4" />, accent: "#176b8a" },
-      { label: "Approved", value: String(byView.approvals.length), icon: <ClipboardCheck className="size-4" />, accent: "#007638" },
-      { label: "Dispatched", value: String(byView.dispatch.length), icon: <Truck className="size-4" />, accent: "#4e7a8a" },
-      { label: "Result", value: String(byView.result.length), icon: <ChartNoAxesCombined className="size-4" />, accent: "#c2410c" },
-    ]} />}
+    <PageHeader eyebrow="Sales / Samples" title="Sample Requests"
+      description="Review requests, confirm packing and assign couriers."
+      actions={<>
+        <button type="button" onClick={exportCsv} className="btn-secondary hidden sm:inline-flex" disabled={!matching.length}>
+          <Download className="size-3.5" /> Export
+        </button>
+        <button type="button" className="btn-primary" disabled={!data || !hydrated}
+          onClick={() => setForm({})}><Plus className="size-4" /> New request</button>
+      </>} />
+    <OverviewCards hydrated={!!data} items={[
+      { label: "Total samples", value: String(byView.all.length), hint: "Including shipped and delivered samples", icon: FlaskConical, color: "bg-mint text-forest" },
+      { label: "Requests", value: String(byView.requests.length), hint: "New sample requests", icon: ClipboardCheck, color: "bg-sky/15 text-sky" },
+      { label: "Approvals", value: String(byView.approvals.length), hint: "Pending review or packing", icon: PackageCheck, color: "bg-clay/10 text-clay" },
+      { label: "Packed", value: String(byView.packed.length), hint: "Ready for courier assignment", icon: Truck, color: "bg-purple-100 text-purple-800" },
+    ]} />
     <section className="card overflow-hidden" aria-label={viewTitle}>
       <div className="flex flex-col gap-3 border-b border-line/70 bg-paper/40 p-4">
         <SearchFilters search={search} onSearch={setSearch} label="Search sample requests"
@@ -198,7 +211,8 @@ export function SampleManagement() {
           }}>Clear filters</button>}
         </SearchFilters>
         <nav aria-label="Chemical Samples workflow">
-          <Tabs items={views.map(({ id, label }) => ({
+          <Tabs
+            items={views.map(({ id, label }) => ({
             id,
             label,
             count: data ? byView[id].length : undefined,
@@ -210,18 +224,18 @@ export function SampleManagement() {
         <button type="button" className="btn-secondary" onClick={() => { setError(""); retry((value) => value + 1); }}>Retry</button>
       </div> : !data ? <p className="p-4 text-sm text-muted" role="status">Loading sample requests...</p>
       : pagination.items.length ? <>
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="data-table min-w-[48rem]">
+        <div className="hidden overflow-x-auto md:block">
+          <table className="data-table min-w-[800px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3">
             <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-            <tbody>{pagination.items.map(({ id, cells }) => <tr key={id} className="hover:bg-paper">
-              {cells.map((cell, index) => <td key={headers[index]} className="break-words">{cell}</td>)}
+            <tbody>{pagination.items.map(item => <tr key={item.id} className="hover:bg-paper">
+              {requestCells(item).map((cell, index) => <td key={headers[index]} className="break-words">{cell}</td>)}
             </tr>)}</tbody>
           </table>
         </div>
-        <ul className="grid gap-3 p-3 sm:grid-cols-2 lg:hidden">
-          {pagination.items.map(({ id, cells }) => <li key={id} className="min-w-0 rounded-xl border border-line bg-surface p-3">
+        <ul className="grid gap-2.5 p-3 md:hidden">
+          {pagination.items.map(item => <li key={item.id} className="min-w-0 rounded-xl border border-line bg-surface p-3">
             <dl className="grid grid-cols-2 gap-3 text-sm">
-              {cells.map((cell, index) => <div key={headers[index]} className={cn("min-w-0 break-words", (index === 0 || headers[index] === "Actions" || headers[index] === "Feedback") && "col-span-2")}>
+              {requestCells(item).map((cell, index) => <div key={headers[index]} className={cn("min-w-0 break-words", (index === 0 || headers[index] === "Actions" || headers[index] === "Feedback") && "col-span-2")}>
                 <dt className={cn("text-xs text-muted", headers[index] === "Actions" && "sr-only")}>{headers[index]}</dt>
                 <dd>{cell}</dd>
               </div>)}
@@ -229,11 +243,16 @@ export function SampleManagement() {
           </li>)}
         </ul>
       </> : <div className="p-4"><EmptyState title={term || assignee || productId
-        ? "No matching requests" : view === "all" || view === "requests" ? "No requests yet" : "No requests at this stage"} /></div>}
+        ? "No matching requests" : view === "requests" ? "No requests yet" : "No requests at this stage"} /></div>}
       {data && !error && <Pagination label="Sample request pages" {...pagination} />}
     </section>
-    {data && form && <SampleRequestForm key={form.item?.id ?? "new"} item={form.item} customers={state.customers} products={state.products}
-      assignees={data.assignees} defaultAssignee={user?.id ?? ""} catalogueError={catalogueError}
+    {isAdmin && courier && <SampleCourierDrawer sample={courier} onClose={() => setCourier(undefined)} onDispatched={saved => {
+      replaceRequest(saved);
+      changeView("shipped");
+    }} />}
+    {data && form && <SampleRequestForm allowAnother key={form.item?.id ?? "new"} item={form.item} customers={state.customers} products={state.products}
+      assignees={data.assignees} defaultAssignee={user?.id ?? ""} productCustomers={latestCustomerByProduct(requests)}
+      catalogueError={catalogueError}
       onClose={() => setForm(undefined)} onSaved={saved} />}
     {isAdmin && deleteTarget && <Modal open size="sm" title={`Delete ${sampleNumber(deleteTarget.number)}?`}
       description={`${deleteTarget.customerName} | ${deleteTarget.productName}`}

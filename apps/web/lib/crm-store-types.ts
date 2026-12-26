@@ -12,6 +12,7 @@ import type {
 export type { WorkspaceSettings } from "@herbal/types";
 
 export interface AddCustomerInput {
+  linkCompanyId?: string;
   name: string;
   company?: string;
   website?: string;
@@ -48,6 +49,7 @@ export interface AddLeadInput {
 }
 
 export interface AddOrderInput {
+  quoteId: string;
   customerId: string;
   items: Array<{ productId: string; quantity: number }>;
   status: OrderStatus;

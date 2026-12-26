@@ -26,7 +26,7 @@ import { MetricModel } from "../mongo/metric.model";
 import { MongoService } from "../mongo/mongo.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
-import { salesActivityKinds, type LogSalesActivityDto, type SaveCallDto, type SaveMeetingDto, type UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { salesActivityKinds, type EditActivityDto, type LogSalesActivityDto, type SaveCallDto, type SaveMeetingDto, type UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 
 const METRIC_KEYS: MetricKey[] = ["weeklyRevenue", "monthlyTargets", "customerGrowth"];
 const WORKSPACE_SETTINGS_ID = "workspace";
@@ -64,6 +64,7 @@ function mapSalesActivity(row: Activity, link?: TaskLink): SalesActivityEntry {
     actorId: row.actorId ?? "",
     createdAt: row.createdAt.toISOString(),
     meeting,
+    meetingComments: (row.meetingDetails as { comments?: SalesActivityEntry["meetingComments"] } | null)?.comments,
     call,
     link,
   };
@@ -504,6 +505,20 @@ export class InsightsService {
     return rows.map((row) => mapSalesActivity(row));
   }
 
+  async commentOnMeeting(user: SessionUser, id: string, text: string) {
+    const team = await this.users.visibleTeam(user.id);
+    const comment = { author: user.name, text: text.trim(), createdAt: new Date().toISOString() };
+    const count = await this.prisma.$executeRaw`
+      UPDATE activities SET "meetingDetails" = jsonb_set(
+        COALESCE("meetingDetails", '{}'::jsonb), '{comments}',
+        COALESCE("meetingDetails"->'comments', '[]'::jsonb) || ${JSON.stringify([comment])}::jsonb
+      )
+      WHERE id = ${id} AND kind = ${meetingKind} AND "actorId" = ANY(${team.map(person => person.id)}::text[])
+    `;
+    if (!count) throw new NotFoundException("Meeting not found.");
+    return comment;
+  }
+
   async saveMeeting(user: SessionUser, dto: SaveMeetingDto, id?: string) {
     const { title, startsAt, durationMinutes, attendeeCount, platform, joinUrl, recordingUrl } = dto;
     const data = {
@@ -511,6 +526,8 @@ export class InsightsService {
       meetingStartsAt: new Date(startsAt),
       meetingDetails: {
         durationMinutes,
+        ...(dto.outcome ? { outcome: dto.outcome } : {}),
+        ...(dto.location?.trim() ? { location: dto.location.trim() } : {}),
         ...(attendeeCount != null ? { attendeeCount } : {}),
         ...(platform?.trim() ? { platform: platform.trim() } : {}),
         ...(joinUrl ? { joinUrl } : {}),
@@ -520,15 +537,27 @@ export class InsightsService {
     if (id) {
       const team = await this.users.visibleTeam(user.id);
       const where = { id, kind: meetingKind, actorId: { in: team.map(({ id }) => id) } };
-      const [row] = await this.prisma.activity.updateManyAndReturn({ where, data });
-      if (!row) throw new NotFoundException("Meeting not found.");
-      return mapSalesActivity(row);
+      const row = await this.prisma.$transaction(async tx => {
+        // Lock the meeting while replacing its details so concurrent comments survive.
+        const [existing] = await tx.$queryRaw<{ comments: string | null }[]>`
+          SELECT "meetingDetails"->>'comments' AS comments FROM activities
+          WHERE id = ${id} AND kind = ${meetingKind} AND "actorId" = ANY(${team.map(person => person.id)}::text[]) FOR UPDATE
+        `;
+        if (!existing) throw new NotFoundException("Meeting not found.");
+        const [updated] = await tx.activity.updateManyAndReturn({ where, data: {
+          ...data, detail: dto.description?.trim(),
+          meetingDetails: { ...data.meetingDetails, ...(existing.comments ? { comments: JSON.parse(existing.comments) } : {}) },
+        } });
+        return updated;
+      });
+      const link = row.href ? (await this.salesRecordLinks([{ href: row.href }])).get(row.href) : undefined;
+      return mapSalesActivity(row, link);
     }
     const href = dto.recordKind && dto.recordId ? `/${salesRecordPaths[dto.recordKind]}/${dto.recordId}` : null;
     const link = href ? (await this.salesRecordLinks([{ href }])).get(href) : undefined;
     if (href && !link) throw new NotFoundException("Linked record not found.");
     const row = await this.prisma.activity.create({
-      data: { ...data, kind: meetingKind, detail: "", actorId: user.id, actor: user.name, href },
+      data: { ...data, kind: meetingKind, detail: dto.description?.trim() ?? "", actorId: user.id, actor: user.name, href },
     });
     return mapSalesActivity(row, link);
   }
@@ -552,9 +581,10 @@ export class InsightsService {
     if (outcome === "scheduled" && !id && callAt.getTime() <= Date.now()) {
       throw new BadRequestException("Choose a future time for a scheduled call.");
     }
-    const href = contactId ? `/${salesRecordPaths.contact}/${contactId}` : contactId === null ? null : undefined;
+    const href = contactId ? `/${salesRecordPaths.contact}/${contactId}`
+      : dto.companyId ? `/${salesRecordPaths.company}/${dto.companyId}` : contactId === null ? null : undefined;
     const link = href ? (await this.salesRecordLinks([{ href }])).get(href) : undefined;
-    if (href && !link) throw new NotFoundException("Linked contact not found.");
+    if (href && !link) throw new NotFoundException("Linked record not found.");
     const data = {
       kind: SALES_ACTIVITY_PREFIX + callKindByOutcome[outcome],
       title: contactName.trim(),
@@ -604,6 +634,36 @@ export class InsightsService {
       ...contacts.map((contact) => ({ kind: "contact" as const, ...contact })),
     ];
     return new Map(results.map((record) => [`/${salesRecordPaths[record.kind]}/${record.id}`, record]));
+  }
+
+  async deleteActivity(user: SessionUser, id: string) {
+    const result = await this.prisma.activity.deleteMany({
+      where: { id, actorId: user.id, kind: { in: ["sales-activity:note", "sales-activity:task", meetingKind, ...callKinds] } },
+    });
+    if (!result.count) throw new NotFoundException("Activity not found.");
+    return { id };
+  }
+
+  async editActivity(user: SessionUser, id: string, dto: EditActivityDto) {
+    const email = dto.kind === "email";
+    if (!email && (dto.title.length > 140 || dto.detail.length > 1000)) {
+      throw new BadRequestException("Activity title or description is too long.");
+    }
+    const result = await this.prisma.activity.updateMany({
+      where: {
+        id, actorId: user.id,
+        ...(email ? {
+          emailTrashed: false,
+          OR: [
+            { kind: SALES_ACTIVITY_PREFIX + "email" },
+            { kind: "crm-email", emailFolder: "inbox" },
+          ],
+        } : { kind: SALES_ACTIVITY_PREFIX + dto.kind }),
+      },
+      data: { title: dto.title.trim(), detail: dto.detail.trim() },
+    });
+    if (!result.count) throw new NotFoundException("Editable activity not found.");
+    return { id };
   }
 
   async logSalesActivity(user: SessionUser, dto: LogSalesActivityDto) {

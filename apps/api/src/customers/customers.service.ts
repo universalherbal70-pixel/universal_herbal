@@ -94,15 +94,23 @@ export class CustomersService {
   }
 
   async create(dto: CreateCustomerDto, userId: string, ownerId = userId): Promise<Customer> {
+    const company = dto.linkCompanyId ? await this.prisma.businessAccount.findUnique({
+      where: { id: dto.linkCompanyId }, select: { id: true, name: true },
+    }) : null;
+    if (dto.linkCompanyId && !company) throw new NotFoundException("Company not found");
     const count = await this.prisma.customer.count();
     try {
       const row = await this.prisma.customer.create({
         include: customerOrderHistory,
         data: {
           name: dto.name,
-          company: dto.company,
+          company: company?.name ?? dto.company,
           website: dto.website || null,
-          contactDetails: dto.contactDetails ? { ...dto.contactDetails, otherAddress: dto.contactDetails.otherAddress ? { ...dto.contactDetails.otherAddress } : undefined } : undefined,
+          contactDetails: dto.contactDetails || company ? {
+            ...dto.contactDetails,
+            ...(company && { linkedCompanyIds: [company.id] }),
+            otherAddress: dto.contactDetails?.otherAddress ? { ...dto.contactDetails.otherAddress } : undefined,
+          } : undefined,
           email: dto.email.trim().toLowerCase(),
           phone: dto.phone,
           type: dto.type,
@@ -163,37 +171,53 @@ export class CustomersService {
   }
 
   async update(id: string, dto: UpdateCustomerDto): Promise<Customer> {
-    const { linkCompanyId, ...patch } = dto;
-    if (linkCompanyId) {
-      return this.prisma.$transaction(async (tx) => {
-        const company = await tx.businessAccount.findUnique({ where: { id: linkCompanyId }, select: { id: true } });
-        if (!company) throw new NotFoundException("Company not found");
-        const contact = await tx.customer.findUnique({
-          where: { id, status: { not: "archived" } }, select: { contactDetails: true },
-        });
-        if (!contact) throw new NotFoundException("Customer not found");
-        const details = (contact.contactDetails ?? {}) as Prisma.JsonObject;
-        const ids = details.linkedCompanyIds;
-        const linkedCompanyIds = [...new Set([...(Array.isArray(ids) ? ids : []), linkCompanyId])];
-        return mapCustomer(await tx.customer.update({
-          where: { id }, include: customerOrderHistory,
-          data: { ...patch, contactDetails: { ...details, linkedCompanyIds } },
-        }));
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-    }
-    await this.findOne(id);
+    const { linkCompanyId, contactDetails, ...patch } = dto;
+    const data = {
+      ...patch,
+      ...(dto.website === "" ? { website: null } : {}),
+      ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
+      ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
+    };
     try {
-      const row = await this.prisma.customer.update({
-        where: { id },
-        include: customerOrderHistory,
-        data: {
-          ...patch,
-          ...(dto.website === "" ? { website: null } : {}),
-          ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
-          ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
-        },
-      });
-      return mapCustomer(row);
+      if (linkCompanyId || contactDetails) {
+        return await this.prisma.$transaction(async (tx) => {
+          if (linkCompanyId) {
+            const company = await tx.businessAccount.findUnique({ where: { id: linkCompanyId }, select: { id: true } });
+            if (!company) throw new NotFoundException("Company not found");
+          }
+          const contact = await tx.customer.findUnique({
+            where: { id, status: { not: "archived" } }, select: { contactDetails: true },
+          });
+          if (!contact) throw new NotFoundException("Customer not found");
+          const details: Prisma.JsonObject = { ...((contact.contactDetails ?? {}) as Prisma.JsonObject) };
+          const merge = (target: Prisma.JsonObject, changes: object) => {
+            for (const [key, value] of Object.entries(changes)) {
+              if (value === null || value === "") delete target[key];
+              else if (typeof value === "string" || typeof value === "number") target[key] = value;
+            }
+          };
+          if (contactDetails) {
+            merge(details, contactDetails);
+            if (contactDetails.otherAddress) {
+              const address = { ...((details.otherAddress ?? {}) as Prisma.JsonObject) };
+              merge(address, contactDetails.otherAddress);
+              if (Object.keys(address).length) details.otherAddress = address;
+              else delete details.otherAddress;
+            }
+          }
+          if (linkCompanyId) {
+            const ids = details.linkedCompanyIds;
+            details.linkedCompanyIds = [...new Set([...(Array.isArray(ids) ? ids : []), linkCompanyId])];
+          }
+          return mapCustomer(await tx.customer.update({
+            where: { id }, include: customerOrderHistory, data: { ...data, contactDetails: details },
+          }));
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      }
+      await this.findOne(id);
+      return mapCustomer(await this.prisma.customer.update({
+        where: { id }, include: customerOrderHistory, data,
+      }));
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "P2002") {
         throw new ConflictException("A customer with this email already exists");

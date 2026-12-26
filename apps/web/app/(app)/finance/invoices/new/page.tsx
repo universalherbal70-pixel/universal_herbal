@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Copy } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { Suspense, useRef, useState, type FormEvent } from "react";
 import type { BusinessAddress, InvoiceStatus } from "@herbal/types";
 import { emptyInvoiceRow, hasInvoiceRowData, InvoiceLines, invoiceRowInput } from "@/components/inventory/invoice-lines";
 import { useToast } from "@/components/ui/toast";
@@ -38,6 +38,20 @@ function today() {
 }
 
 export default function CreateInvoicePage() {
+  return <Suspense><InvoiceSource /></Suspense>;
+}
+
+function InvoiceSource() {
+  const id = useSearchParams().get("orderId");
+  const { state, hydrated } = useCrm();
+  if (id && !hydrated) return <p>Loading order...</p>;
+  const order = state.orders.find(row => row.id === id);
+  if (id && !order) return <p>Order unavailable. Return to Sales Orders and try again.</p>;
+  return <InvoiceForm key={id} order={order} />;
+}
+
+function InvoiceForm({ order }: { order?: import("@herbal/types").Order }) {
+
   const { state, user, hydrated } = useCrm();
   const router = useRouter();
   const { toast } = useToast();
@@ -47,9 +61,14 @@ export default function CreateInvoicePage() {
   const [billing, setBilling] = useState<AddressFields>({});
   const [shipping, setShipping] = useState<AddressFields>({});
   const [invoiceDate, setInvoiceDate] = useState(today);
-  const [rows, setRows] = useState(() => [emptyInvoiceRow(0)]);
-  const nextRow = useRef(1);
-  const [adjustment, setAdjustment] = useState("");
+  const customer = state.customers.find(row => row.id === order?.customerId);
+  const inactiveItems = order?.items.filter(item => !state.products.some(product => product.id === item.productId && product.status === "active"));
+  const [rows, setRows] = useState(() => order?.items.length ? order.items.map((item, id) => ({
+    ...emptyInvoiceRow(id), productId: inactiveItems?.includes(item) ? "" : item.productId, description: item.name,
+    quantity: String(item.quantity), unitPrice: String(item.unitPrice),
+  })) : [emptyInvoiceRow(0)]);
+  const nextRow = useRef(rows.length);
+  const [adjustment, setAdjustment] = useState(() => order ? String(order.total - order.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)) : "");
   const accountNames = [...new Set(state.customers.map((customer) => customer.company || customer.name))];
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -113,7 +132,7 @@ export default function CreateInvoicePage() {
                   <input className="input mt-1" value={user?.name ?? ""} readOnly />
                 </label>
                 <label className="block text-xs font-semibold">Subject
-                  <input className="input mt-1" name="subject" required maxLength={200} />
+                  <input className="input mt-1" name="subject" defaultValue={order && "Sales order " + order.number} required maxLength={200} />
                 </label>
                 <label className="block text-xs font-semibold">Invoice date
                   <input className="input mt-1" type="date" required max="9999-12-31" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
@@ -125,10 +144,10 @@ export default function CreateInvoicePage() {
                   <input className="input mt-1" type="number" min={0} max={2_147_483_647} step="0.01" name="salesCommission" />
                 </label>
                 <label className="block text-xs font-semibold">Account name
-                  <input className="input mt-1" name="accountName" list="invoice-accounts" required maxLength={200} />
+                  <input className="input mt-1" name="accountName" defaultValue={customer?.company || order?.customerName} list="invoice-accounts" required maxLength={200} />
                 </label>
                 <label className="block text-xs font-semibold">Contact name
-                  <input className="input mt-1" name="contactName" list="invoice-contacts" maxLength={200} />
+                  <input className="input mt-1" name="contactName" defaultValue={order?.customerName} list="invoice-contacts" maxLength={200} />
                 </label>
                 <label className="block text-xs font-semibold">Deal name
                   <input className="input mt-1" name="dealName" maxLength={200} />
@@ -138,7 +157,7 @@ export default function CreateInvoicePage() {
               </div>
               <div className="space-y-4">
                 <label className="block text-xs font-semibold">Sales order
-                  <select className="select mt-1" name="orderId" defaultValue="">
+                  <select className="select mt-1" name="orderId" defaultValue={order?.id ?? ""}>
                     <option value="">Select a sales order</option>
                     {state.orders.map((order) => <option key={order.id} value={order.id}>{order.number} · {order.customerName}</option>)}
                   </select>
@@ -170,6 +189,9 @@ export default function CreateInvoicePage() {
               <AddressSection label="Shipping Address" fields={shipping} onChange={setShipping} />
             </div>
           </section>
+          {!!inactiveItems?.length && <p className="text-sm text-amber-800">
+            Only active products can be invoiced. Check the product selection for {inactiveItems.map(item => item.name).join(", ")} before saving.
+          </p>}
           <InvoiceLines products={state.products.filter((product) => product.status === "active")} rows={rows} onChange={setRows}
             onAdd={() => {
               const row = emptyInvoiceRow(nextRow.current++);

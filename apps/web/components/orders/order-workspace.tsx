@@ -2,10 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { OrderRelatedRecords } from "./order-related-records";
 import type { Order, SampleRequest, SalesActivityKind } from "@herbal/types";
 import { useCrm } from "@/lib/crm-store";
 import { cn } from "@/lib/utils";
 import { CompanyRecords } from "@/components/accounts/company-records";
+import { RecordSamples } from "@/components/products/record-samples";
 import { RelatedPayments } from "@/components/accounts/related-payments";
 import { DocumentsWorkspace } from "@/components/documents/documents-workspace";
 import { QuickActions, RecordOverview } from "@/components/accounts/record-overview";
@@ -13,9 +15,9 @@ import { AllActivities } from "@/components/activity/all-activities";
 import { quotesPath, useQuotes } from "@/components/quotes/quotes";
 
 type OrderWorkspaceProps = { header: ReactNode; overview: ReactNode; children: ReactNode } &
-  ({ sample: SampleRequest; salesOrder?: never } | { salesOrder: Order; sample?: never });
+  ({ sample: SampleRequest; sampleProducts?: ReactNode; salesOrder?: never } | { salesOrder: Order; sample?: never; sampleProducts?: never });
 
-export function OrderWorkspace({ sample, salesOrder, header, overview, children }: OrderWorkspaceProps) {
+export function OrderWorkspace({ sample, sampleProducts, salesOrder, header, overview, children }: OrderWorkspaceProps) {
   const request = sample ?? salesOrder;
   const { state, hydrated, error: catalogueError } = useCrm();
   const { data: quotes, error: quoteError } = useQuotes();
@@ -53,6 +55,9 @@ export function OrderWorkspace({ sample, salesOrder, header, overview, children 
   );
   const relatedRecords = (
     <>
+        {sampleProducts}
+        {sample && contact && <RecordSamples key={sample.groupId ?? sample.id} sample={sample} contacts={[contact]} />}
+        {salesOrder && <OrderRelatedRecords key={salesOrder.id} order={salesOrder} />}
         <CompanyRecords kind="contacts" sampleCustomerId={request.customerId} rows={[scope.contact]}
           fields={row => [row.name, contact?.company, contact?.email, contact?.phone]}>
           {row => <div className="grid gap-2">

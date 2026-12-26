@@ -2,12 +2,13 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestj
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { UsersService } from "../users/users.service";
-import { CreateOrderDto, OrderQuoteDto, UpdateOrderDto, UpdateOrderStatusDto } from "./dto/order.dto";
+import { PrismaService } from "../prisma/prisma.service";
+import { SubscriptionDto, CreateOrderDto, OrderQuoteDto, UpdateOrderDto, UpdateOrderStatusDto } from "./dto/order.dto";
 import { OrdersService, type OrderQuery } from "./orders.service";
 
 @Controller("orders")
 export class OrdersController {
-  constructor(private readonly orders: OrdersService, private readonly users: UsersService) {}
+  constructor(private readonly orders: OrdersService, private readonly users: UsersService, private readonly prisma: PrismaService) {}
 
   @Get()
   findAll(@Query() query: OrderQuery) {
@@ -22,6 +23,27 @@ export class OrdersController {
   @Get(":id")
   findOne(@Param("id") id: string) {
     return this.orders.findOne(id);
+  }
+
+  @Get(":id/subscription")
+  async subscription(@Param("id") orderId: string) {
+    return { schedule: await this.prisma.orderSubscription.findUnique({ where: { orderId } }) };
+  }
+
+  @Post(":id/subscription")
+  async saveSubscription(@Param("id") orderId: string, @Body() dto: SubscriptionDto, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    await this.orders.findOne(orderId);
+    const { interval, nextBillingOn } = dto;
+    return this.prisma.orderSubscription.upsert({
+      where: { orderId }, create: { orderId, interval, nextBillingOn }, update: { interval, nextBillingOn },
+    });
+  }
+
+  @Delete(":id/subscription")
+  async cancelSubscription(@Param("id") orderId: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.prisma.orderSubscription.deleteMany({ where: { orderId } });
   }
 
   @Get(":id/timeline")

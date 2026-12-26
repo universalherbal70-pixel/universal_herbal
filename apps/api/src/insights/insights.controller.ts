@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/
 import type { MetricKey, SessionUser, WorkspaceCharts, WorkspaceSettings } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
 import { Public } from "../common/public.decorator";
-import { LogSalesActivityDto, SaveCallDto, SaveMeetingDto, UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
+import { MeetingCommentDto, EditActivityDto, LogSalesActivityDto, SaveCallDto, SaveMeetingDto, UpdateMetricDto, UpdateWorkspaceSettingsDto } from "./dto/insights.dto";
 import { UsersService } from "../users/users.service";
 import { InsightsService } from "./insights.service";
 
@@ -45,6 +45,16 @@ export class InsightsController {
     return this.insights.salesActivity(user.id, history === "true");
   }
 
+  @Delete("sales-activity/:id")
+  deleteActivity(@CurrentUser() user: SessionUser, @Param("id") id: string) {
+    return this.insights.deleteActivity(user, id);
+  }
+
+  @Put("sales-activity/:id")
+  editActivity(@CurrentUser() user: SessionUser, @Param("id") id: string, @Body() dto: EditActivityDto) {
+    return this.insights.editActivity(user, id, dto);
+  }
+
   @Post("sales-activity")
   logSalesActivity(@CurrentUser() user: SessionUser, @Body() dto: LogSalesActivityDto) {
     return this.insights.logSalesActivity(user, dto);
@@ -58,6 +68,11 @@ export class InsightsController {
   @Post("meetings")
   scheduleMeeting(@CurrentUser() user: SessionUser, @Body() dto: SaveMeetingDto) {
     return this.insights.saveMeeting(user, dto);
+  }
+
+  @Post("meetings/:id/comments")
+  commentOnMeeting(@CurrentUser() user: SessionUser, @Param("id") id: string, @Body() dto: MeetingCommentDto) {
+    return this.insights.commentOnMeeting(user, id, dto.text);
   }
 
   @Put("meetings/:id")

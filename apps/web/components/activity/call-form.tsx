@@ -14,19 +14,22 @@ function dateTimeField(date: Date) {
   return `${localDay(date)}T${time}`;
 }
 
-export function CallForm({ entry, onSaved, onClose }: {
+export function CallForm({ entry, account, initialContact, onSaved, onClose }: {
   entry?: SalesActivityEntry;
+  initialContact?: { id: string; name: string; company?: string };
+  account?: { id: string; name: string; contactIds: Set<string> };
   onSaved: (entry: SalesActivityEntry) => void;
   onClose: () => void;
 }) {
   const { state } = useCrm();
+  const contacts = account ? state.customers.filter(person => account.contactIds.has(person.id)) : state.customers;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<CallOutcome>(entry ? callOutcome(entry) : "connected");
   const [when, setWhen] = useState(() => dateTimeField(entry ? new Date(activityTimestamp(entry)) : new Date()));
-  const [contactId, setContactId] = useState(entry?.link?.kind === "contact" ? entry.link.id : "");
-  const [contact, setContact] = useState(entry?.call?.contactName ?? (entry?.link?.kind === "contact" ? entry.link.name : entry?.title) ?? "");
-  const [company, setCompany] = useState(entry?.call?.company ?? (entry?.link?.kind === "company" ? entry.link.name : ""));
+  const [contactId, setContactId] = useState(entry?.link?.kind === "contact" ? entry.link.id : initialContact?.id ?? "");
+  const [contact, setContact] = useState(entry?.call?.contactName ?? (entry?.link?.kind === "contact" ? entry.link.name : entry?.title) ?? initialContact?.name ?? "");
+  const [company, setCompany] = useState(entry?.call?.company ?? (entry?.link?.kind === "company" ? entry.link.name : account?.name ?? initialContact?.company ?? ""));
   const scheduled = outcome === "scheduled";
   const originalContact = entry?.link?.kind === "contact" ? entry.link : undefined;
 
@@ -49,6 +52,7 @@ export function CallForm({ entry, onSaved, onClose }: {
     setError("");
     try {
       onSaved(await saveCall({
+        companyId: !contactId && (!entry?.link || entry.link.kind === "contact") ? account?.id : undefined,
         contactName: contact.trim(),
         contactId: contactId || (originalContact ? null : undefined),
         company: company.trim() || undefined,
@@ -71,20 +75,20 @@ export function CallForm({ entry, onSaved, onClose }: {
       <form className="space-y-4" onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-3">
           <label className="grid gap-1 text-sm font-medium">Link to a CRM contact (optional)
-            <select className="select" value={contactId} onChange={(event) => {
+            <select className="select" disabled={!!initialContact} value={contactId} onChange={(event) => {
               const id = event.target.value;
               setContactId(id);
-              const match = state.customers.find((customer) => customer.id === id);
-              if (match) { setContact(match.name); setCompany(match.company ?? ""); }
+              const match = contacts.find((customer) => customer.id === id);
+              if (match) { setContact(match.name); setCompany(account?.name ?? match.company ?? ""); }
             }}>
               <option value="">No linked contact</option>
-              {originalContact && !state.customers.some(({ id }) => id === originalContact.id) && <option value={originalContact.id}>{originalContact.name}</option>}
-              {state.customers.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              {originalContact && !contacts.some(({ id }) => id === originalContact.id) && <option value={originalContact.id}>{originalContact.name}</option>}
+              {contacts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1 text-sm font-medium">Contact name<input className="input" maxLength={140} required value={contact} onChange={(event) => setContact(event.target.value)} /></label>
-            <label className="grid min-w-0 gap-1 text-sm font-medium">Company<input className="input" maxLength={160} value={company} onChange={(event) => setCompany(event.target.value)} /></label>
+            <label className="grid min-w-0 gap-1 text-sm font-medium">Company<input className="input" maxLength={160} value={company} readOnly={!!account} onChange={(event) => setCompany(event.target.value)} /></label>
             <label className="grid gap-1 text-sm font-medium">Direction
               <select name="direction" className="select" defaultValue={entry?.call?.direction ?? "outbound"}>
                 <option value="outbound">Outbound</option><option value="inbound">Inbound</option>

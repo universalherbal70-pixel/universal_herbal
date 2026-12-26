@@ -8,7 +8,7 @@ export function TaskPriorityBadge({ priority }: { priority: CrmTask["priority"] 
 }
 
 export function TaskStatusBadge({ status }: { status: CrmTask["status"] }) {
-  const color = status === "done" ? "bg-mint text-forest" : status === "in-progress" ? "bg-gold-soft/65 text-amber-900" : "bg-paper-deep text-ink-soft";
+  const color = status === "done" ? "bg-mint text-forest" : status === "in-progress" ? "bg-teal-100 text-teal-900" : status === "waiting" ? "bg-orange-100 text-orange-900" : "bg-paper-deep text-ink-soft";
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${color}`}>{taskStatuses[status]}</span>;
 }
 

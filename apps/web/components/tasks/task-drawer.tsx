@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ClipboardList, X } from "lucide-react";
-import type { BusinessAccount, CrmTask, SessionUser, TaskPriority, TaskRecordKind, TaskStatus } from "@herbal/types";
+import type { BusinessAccount, CrmTask, SessionUser, TaskLink, TaskPriority, TaskRecordKind, TaskStatus, TaskType } from "@herbal/types";
 import { listBusinessAccounts, saveTask } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { localDay, taskPriorities, taskRecordKinds, taskStatuses } from "@/lib/tasks";
+import { localDay, taskPriorities, taskRecordKinds, taskStatuses, taskTypes } from "@/lib/tasks";
 
 function localTime(date: Date) {
   return [date.getHours(), date.getMinutes()].map((value) => String(value).padStart(2, "0")).join(":");
 }
 
-export function TaskDrawer({ task, dealId, user, onClose, onSaved }: {
+export function TaskDrawer({ task, dealId, initialLink, user, onClose, onSaved }: {
   task?: CrmTask;
   dealId?: string;
+  initialLink?: TaskLink;
   user: SessionUser;
   onClose: () => void;
   onSaved: (task: CrmTask) => void;
@@ -23,8 +24,8 @@ export function TaskDrawer({ task, dealId, user, onClose, onSaved }: {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [kind, setKind] = useState<TaskRecordKind | "">(task?.link?.kind ?? (dealId ? "deal" : ""));
-  const [recordId, setRecordId] = useState(task?.link?.id ?? dealId ?? "");
+  const [kind, setKind] = useState<TaskRecordKind | "">(task?.link?.kind ?? initialLink?.kind ?? (dealId ? "deal" : ""));
+  const [recordId, setRecordId] = useState(task?.link?.id ?? initialLink?.id ?? dealId ?? "");
   const [companies, setCompanies] = useState<BusinessAccount[]>();
   const [companyError, setCompanyError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -56,6 +57,7 @@ export function TaskDrawer({ task, dealId, user, onClose, onSaved }: {
   const options = kind === "company" ? companies ?? [] : kind === "contact" ? state.customers : (kind === "deal" ? state.deals : state.leads)
     .map((lead) => ({ id: lead.id, name: kind === "deal" && !lead.details?.deal ? lead.company?.trim() || lead.name : lead.name }));
   const records = new Map(options.map(({ id, name }) => [id, name]));
+  if (initialLink && kind === initialLink.kind) records.set(initialLink.id, initialLink.name);
   if (kind === task?.link?.kind && task.link) records.set(task.link.id, task.link.name);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -78,6 +80,7 @@ export function TaskDrawer({ task, dealId, user, onClose, onSaved }: {
         title,
         description: String(field.get("description") ?? "").trim(),
         assigneeId: String(field.get("assignee") ?? user.id),
+        taskType: field.get("taskType") as TaskType,
         priority: field.get("priority") as TaskPriority,
         status: field.get("status") as TaskStatus,
         dueDate: deadline ? null : dueDate || null,
@@ -116,6 +119,11 @@ export function TaskDrawer({ task, dealId, user, onClose, onSaved }: {
             </section>
             <section aria-labelledby="task-assignment-heading" className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
               <h3 id="task-assignment-heading" className="text-sm font-semibold text-forest">Assignment and schedule</h3>
+              <label className="grid gap-1 text-sm font-medium">Task Type
+                <select name="taskType" className="select" defaultValue={task?.taskType ?? "todo"}>
+                  {Object.entries(taskTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
               <label className="grid gap-1 text-sm font-medium">Assignee
                 <select name="assignee" className="select" defaultValue={task?.assigneeId ?? user.id}>
                   {[...team].map(([id, name]) => <option key={id} value={id}>{name}</option>)}

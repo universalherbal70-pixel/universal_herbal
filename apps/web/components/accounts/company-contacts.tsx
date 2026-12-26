@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
+import { DealRecordDrawer } from "@/components/deals/deal-record-drawer";
 import Link from "next/link";
-import { Copy, UserRound } from "lucide-react";
-import type { Customer } from "@herbal/types";
+import { Copy, Plus, UserRound } from "lucide-react";
+import type { BusinessAccount, Customer } from "@herbal/types";
 import { useToast } from "@/components/ui/toast";
 import { CompanyRecords } from "./company-records";
 
-export function CompanyContacts({ companyId, contacts }: { companyId: string; contacts: Customer[] }) {
+export function CompanyContacts({ company, contacts }: { company: BusinessAccount; contacts: Customer[] }) {
+
   const { toast } = useToast();
   async function copyEmail(email: string) {
     try {
@@ -18,7 +21,8 @@ export function CompanyContacts({ companyId, contacts }: { companyId: string; co
   }
 
   return (
-    <CompanyRecords companyId={companyId} kind="contacts" rows={contacts}
+    <CompanyRecords companyId={company.id} kind="contacts" rows={contacts}
+      addAction={<CompanyContactAdd company={company} contacts={contacts} />}
       fields={(contact) => [contact.name, contact.email, contact.phone, contact.contactDetails?.title]}>
       {(contact) => (
         <>
@@ -37,4 +41,15 @@ export function CompanyContacts({ companyId, contacts }: { companyId: string; co
       )}
     </CompanyRecords>
   );
+}
+
+export function CompanyContactAdd({ company, contacts }: { company: BusinessAccount; contacts: Customer[] }) {
+  const [adding, setAdding] = useState(false);
+  return <>
+    <button type="button" aria-label="Add contact" onClick={() => setAdding(true)}
+      className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline">
+      <Plus className="size-4" /> {contacts.length ? "Add" : "Add contact"}
+    </button>
+    {adding && <DealRecordDrawer kind="contact" company={company} companyContacts={contacts} close={() => setAdding(false)} />}
+  </>;
 }

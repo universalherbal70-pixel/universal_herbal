@@ -269,7 +269,8 @@ export const navigation: NavSection[] = [
       { label: "Customers", href: "/customers", icon: "users" },
       { label: "Accounts", href: "/accounts", icon: "building" },
       { label: "Deals", href: "/deals", icon: "briefcase", badge: "deals" },
-      { label: "Sample Order", href: "/samples", icon: "flask-conical" },
+      { label: "Sample Request", href: "/samples", icon: "flask-conical" },
+      { label: "Sample Product", href: "/samples/products", icon: "flask-conical" },
       { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
       { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },
       { label: "Forecast", href: "/forecasts", icon: "trending-up" },
@@ -300,5 +301,4 @@ export const orderStatuses = [
   "packed",
   "shipped",
   "delivered",
-  "cancelled",
 ] as const;

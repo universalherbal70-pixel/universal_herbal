@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Copy } from "lucide-react";
@@ -8,12 +8,10 @@ import { customerTypeLabels, customerTypes, type BusinessAccount, type BusinessA
 import { AddressFields, copyAddressFields, Field, readAddress } from "@/components/ui/address-fields";
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
-import { createBusinessAccount, listBusinessAccounts, updateBusinessAccount } from "@/lib/api";
+import { associateDeal, createBusinessAccount, updateBusinessAccount } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 
-const ratings = ["Hot", "Warm", "Cold"];
-const ownershipTypes = ["Private", "Public", "Partnership", "Sole proprietorship", "Nonprofit", "Government", "Other"];
-const industries = ["Healthcare", "Pharmaceuticals", "Wellness", "Retail", "Wholesale", "Manufacturing", "Distribution", "Other"];
+import { industries, ownershipTypes } from "./company-fields";
 
 function OptionList({ name, options, defaultValue }: { name: string; options: string[]; defaultValue?: string }) {
   return (
@@ -24,28 +22,17 @@ function OptionList({ name, options, defaultValue }: { name: string; options: st
   );
 }
 
-export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
-  const { user, state } = useCrm();
+export function CreateAccountForm({ account, dealId }: { account?: BusinessAccount; dealId?: string }) {
+  const { user, state, reloadWorkspace } = useCrm();
+  const back = account ? `/accounts/${account.id}` : dealId ? `/deals/${encodeURIComponent(dealId)}` : "/accounts";
+  const backLabel = account ? "Back to Account" : dealId ? "Back to deal" : "Back to Accounts";
   const editing = Boolean(account);
   const { toast } = useToast();
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const submitting = useRef(false);
-  const [parents, setParents] = useState<BusinessAccount[]>([]);
-  const [parentError, setParentError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!user?.id) return;
-    let current = true;
-    listBusinessAccounts().then(({ data }) => {
-      if (current) setParents(data);
-    }).catch(() => {
-      if (current) setParentError(true);
-    });
-    return () => { current = false; };
-  }, [user?.id]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,14 +42,12 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
     const optional = (key: string) => read(key) || undefined;
     // Editing sends blank strings so the API can clear fields the admin emptied.
     const text = (key: string) => (editing ? read(key) : optional(key));
-    const billing = readAddress(read, "billing");
-    const shipping = readAddress(read, "shipping");
+    const billing = { ...readAddress(read, "billing"), latitude: account?.billingAddress?.latitude, longitude: account?.billingAddress?.longitude };
+    const shipping = { ...readAddress(read, "shipping"), latitude: account?.shippingAddress?.latitude, longitude: account?.shippingAddress?.longitude };
     const hasValues = (address: ReturnType<typeof readAddress>) => Object.values(address).some((value) => value !== undefined && value !== "");
-    const annualRevenue = optional("annualRevenue");
-    const employees = optional("employees");
     const name = read("name");
     if (!name) {
-      setError("Enter the account name.");
+      setError("Enter the company name.");
       return;
     }
     const website = optional("website");
@@ -73,21 +58,14 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
     const input: BusinessAccountInput = {
       name,
       ownerId: text("ownerId"),
-      rating: text("rating"),
       phone: text("phone"),
       site: text("site"),
-      fax: text("fax"),
-      parentId: text("parentId"),
       website: text("website"),
       email: text("email"),
       number: text("number"),
-      ticker: text("ticker"),
       type: (editing ? read("type") : optional("type")) as CustomerType | undefined,
       ownership: text("ownership"),
       industry: text("industry"),
-      annualRevenue: annualRevenue === undefined ? undefined : Number(annualRevenue),
-      employees: employees === undefined ? undefined : Number(employees),
-      sicCode: text("sicCode"),
       billingAddress: hasValues(billing) ? billing : undefined,
       shippingAddress: hasValues(shipping) ? shipping : undefined,
     };
@@ -98,8 +76,18 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
       const saved = account
         ? await updateBusinessAccount(account.id, input)
         : await createBusinessAccount(input);
+      if (!account && dealId) {
+        try {
+          await associateDeal(dealId, "deal", "company", saved.id);
+          void reloadWorkspace();
+        } catch {
+          toast({ title: "Company created, but linking to the deal failed", description: saved.name, tone: "error" });
+          router.replace(back);
+          return;
+        }
+      }
       toast({ title: account ? "Account updated" : "Company created successfully", description: saved.name, tone: "success" });
-      router.replace(account ? `/accounts/${account.id}` : "/accounts");
+      router.replace(back);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : account ? "Could not update the account." : "Could not create the account.");
       submitting.current = false;
@@ -113,7 +101,7 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
   return (
     <form ref={form} onSubmit={(event) => void save(event)} className="space-y-5">
       <div className="flex items-start gap-3">
-        <Link href={account ? `/accounts/${account.id}` : "/accounts"} aria-label={account ? "Back to Account" : "Back to Accounts"} title={account ? "Back to Account" : "Back to Accounts"} className="icon-btn mt-0.5 shrink-0">
+        <Link href={back} aria-label={backLabel} title={backLabel} className="icon-btn mt-0.5 shrink-0">
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
         <PageHeader eyebrow="Sales / Accounts" title={account ? "Edit Account" : "Create Company"} />
@@ -130,20 +118,11 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
               ))}
             </select>
           </Field>
-          <Field label="Rating"><OptionList name="rating" options={ratings} defaultValue={account?.rating} /></Field>
-          <Field label="Account name *"><input name="name" className="input" maxLength={160} required autoFocus defaultValue={account?.name} /></Field>
+          <Field label="Company name *"><input name="name" className="input" maxLength={160} required autoFocus defaultValue={account?.name} /></Field>
           <Field label="Phone"><input name="phone" type="tel" className="input" maxLength={40} defaultValue={account?.phone} /></Field>
           <Field label="Account site"><input name="site" className="input" maxLength={160} defaultValue={account?.site} /></Field>
-          <Field label="Fax"><input name="fax" type="tel" className="input" maxLength={40} defaultValue={account?.fax} /></Field>
-          <Field label="Parent account">
-            <select name="parentId" className="select" defaultValue={account?.parentId ?? ""}>
-              <option value="">{parentError ? "Account list is unavailable" : "None"}</option>
-              {parents.filter(({ id }) => id !== account?.id).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </Field>
           <Field label="Website"><input name="website" type="url" className="input" placeholder="https://example.com" defaultValue={account?.website} /></Field>
           <Field label="Account number"><input name="number" className="input" maxLength={80} defaultValue={account?.number} /></Field>
-          <Field label="Ticker symbol"><input name="ticker" className="input" maxLength={30} defaultValue={account?.ticker} /></Field>
           <Field label="Account type">
             <select name="type" className="select" defaultValue={account?.type ?? ""}>
               <option value="">None</option>
@@ -152,9 +131,6 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
           </Field>
           <Field label="Ownership"><OptionList name="ownership" options={ownershipTypes} defaultValue={account?.ownership} /></Field>
           <Field label="Industry"><OptionList name="industry" options={industries} defaultValue={account?.industry} /></Field>
-          <Field label="Employees"><input name="employees" type="number" className="input" min={0} max={2147483647} step={1} defaultValue={account?.employees} /></Field>
-          <Field label="Annual revenue (INR)"><input name="annualRevenue" type="number" className="input" min={0} max={999999999999999} step="0.01" defaultValue={account?.annualRevenue} /></Field>
-          <Field label="SIC code"><input name="sicCode" className="input" maxLength={24} defaultValue={account?.sicCode} /></Field>
           <Field label="Email"><input name="email" type="email" className="input" defaultValue={account?.email} /></Field>
         </div>
       </section>
@@ -168,8 +144,8 @@ export function CreateAccountForm({ account }: { account?: BusinessAccount }) {
           }}><Copy aria-hidden="true" className="size-4" /> Copy to shipping</button>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-          <AddressFields variant="billing" label="Billing address" clearable showCoordinates={editing} defaultValues={account?.billingAddress} />
-          <AddressFields variant="shipping" label="Shipping address" clearable showCoordinates={editing} defaultValues={account?.shippingAddress} />
+          <AddressFields variant="billing" label="Billing address" clearable showCoordinates={false} defaultValues={account?.billingAddress} />
+          <AddressFields variant="shipping" label="Shipping address" clearable showCoordinates={false} defaultValues={account?.shippingAddress} />
         </div>
       </section>
       {error ? <p role="alert" className="rounded-xl border border-clay/25 bg-clay/10 px-4 py-3 text-sm text-clay">{error}</p> : null}

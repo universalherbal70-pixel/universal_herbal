@@ -86,6 +86,7 @@ export interface BusinessAccountInput {
 }
 
 export interface BusinessAccount extends BusinessAccountInput {
+  createdAt?: ISODate;
   id: string;
   ownerName?: string;
   parentName?: string;
@@ -171,6 +172,9 @@ export type LeadSource =
   | "marketplace";
 
 export interface DealDetails {
+  priority?: "Low" | "Medium" | "High";
+  contactTimeline?: boolean;
+  companyTimeline?: boolean;
   type?: "new-business" | "existing-business";
   nextStep?: string;
   campaignSource?: string;
@@ -178,6 +182,7 @@ export interface DealDetails {
 }
 
 export interface LeadDetails {
+  lineItems?: { productId: string; name: string; quantity: number }[];
   convertedLeadId?: string;
   linkedContactIds?: string[];
   linkedCompanyIds?: string[];
@@ -363,6 +368,7 @@ export interface OrderItem {
 }
 
 export interface Order {
+  quoteId?: string;
   id: string;
   number: string;
   customerId: string;
@@ -427,7 +433,16 @@ export interface SalesActivityInput {
   recordId?: string;
 }
 
+export type MeetingOutcome = "scheduled" | "completed" | "rescheduled" | "no-show" | "cancelled";
+export interface MeetingComment {
+  author: string;
+  text: string;
+  createdAt: ISODate;
+}
+
 export interface MeetingDetails {
+  outcome?: MeetingOutcome;
+  location?: string;
   startsAt: ISODate;
   durationMinutes: number;
   attendeeCount?: number;
@@ -437,6 +452,7 @@ export interface MeetingDetails {
 }
 
 export interface SaveMeetingInput extends MeetingDetails {
+  description?: string;
   recordKind?: TaskRecordKind;
   recordId?: string;
   title: string;
@@ -456,6 +472,7 @@ export interface CallDetails {
 }
 
 export interface SaveCallInput extends CallDetails {
+  companyId?: string;
   contactId?: string | null;
   notes?: string;
 }
@@ -466,6 +483,7 @@ export interface SalesActivityEntry extends SalesActivityInput {
   actor: string;
   createdAt: ISODate;
   meeting?: MeetingDetails;
+  meetingComments?: MeetingComment[];
   call?: CallDetails;
   link?: TaskLink;
 }
@@ -709,8 +727,9 @@ export interface CrmDocument {
   canEdit: boolean;
 }
 
-export type TaskPriority = "low" | "medium" | "high";
-export type TaskStatus = "todo" | "in-progress" | "done";
+export type TaskPriority = "none" | "low" | "medium" | "high";
+export type TaskType = "call" | "email" | "todo";
+export type TaskStatus = "todo" | "in-progress" | "waiting" | "done" | "deferred";
 export type TaskRecordKind = DocumentRecordKind;
 
 export interface TaskLink {
@@ -720,6 +739,7 @@ export interface TaskLink {
 }
 
 export interface CrmTask {
+  taskType: TaskType;
   id: string;
   title: string;
   description: string;
@@ -736,6 +756,7 @@ export interface CrmTask {
 }
 
 export interface SaveTaskInput {
+  taskType?: TaskType;
   title: string;
   description: string;
   assigneeId: string;
@@ -811,6 +832,8 @@ export interface CampaignOverviewData {
 
 export type MailFolder = "inbox" | "sent" | "drafts" | "scheduled";
 export interface MailMessage {
+  contactId?: string;
+  companyId?: string;
   quoteId?: string;
   quoteTotal?: string;
   id: string;
@@ -828,6 +851,7 @@ export interface MailMessage {
 }
 
 export interface SaveMailInput {
+  companyId?: string;
   quoteId?: string;
   quoteTotal?: string;
   subject: string;
@@ -1251,16 +1275,19 @@ export const supportStatuses = ["open", "pending", "resolved"] as const;
 export const supportChannels = ["Email", "Phone", "Chat", "In person"] as const;
 
 export interface SupportCaseInput {
+  orderId: string;
   subject: string;
-  customer: string;
-  contact: string;
   channel: (typeof supportChannels)[number];
   category: string;
   priority: (typeof supportPriorities)[number];
   body: string;
 }
 
-export interface SupportCase extends Omit<SupportCaseInput, "body"> {
+export interface SupportCase extends Omit<SupportCaseInput, "body" | "orderId"> {
+  orderId: string | null;
+  order: { number: string } | null;
+  customer: string;
+  contact: string;
   id: string;
   number: number;
   status: (typeof supportStatuses)[number];
@@ -1361,10 +1388,18 @@ export interface ProductReturnOptions {
   vendors: string[];
 }
 
-export const sampleTrialStatuses = ["Requested", "Awaiting approval", "Awaiting dispatch", "Dispatched", "Testing in progress", "Trial complete"] as const;
+export const sampleTrialStatuses = ["Requested", "Awaiting approval", "Awaiting dispatch", "Packed", "Dispatched", "Delivered", "Testing in progress", "Trial complete"] as const;
+// Earlier sample orders used separate allocation and packaging queues.
+export function sampleProgressStatus(status: string) {
+  return status === "Material allocation" || status === "Packaging" ? "Awaiting dispatch" : status;
+}
+
 export const sampleConversionStatuses = ["Pending", "Converted", "Rejected"] as const;
 
 export interface SampleRequestInput {
+  discussion?: string | null;
+  samplingNotes?: string | null;
+  followUpNotes?: string | null;
   customerId: string;
   contactPerson: string;
   productId: string;
@@ -1382,6 +1417,9 @@ export interface SampleRequestInput {
 }
 
 export interface SampleRequest extends SampleRequestInput {
+  groupId?: string | null;
+  companyId?: string | null;
+  courierPartner?: string | null;
   id: string;
   number: number;
   customerName: string;

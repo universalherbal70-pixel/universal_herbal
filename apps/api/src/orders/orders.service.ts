@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import type { Order, OrderStatus } from "@herbal/types";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import type { Order, OrderStatus, QuoteLine } from "@herbal/types";
 import type { Prisma } from "@prisma/client";
 import { mapOrder } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
@@ -33,6 +33,7 @@ export class OrdersService {
 
   private where(query: OrderQuery): Prisma.OrderWhereInput {
     return {
+      quoteId: { not: null },
       ...(query.status ? { status: query.status } : {}),
       ...(query.paymentStatus ? { paymentStatus: query.paymentStatus } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
@@ -80,24 +81,25 @@ export class OrdersService {
 
   async summary() {
     const [groups, revenue, pending] = await Promise.all([
-      this.prisma.order.groupBy({ by: ["status"], _count: { _all: true }, _sum: { total: true } }),
+      this.prisma.order.groupBy({ where: { quoteId: { not: null } }, by: ["status"], _count: { _all: true }, _sum: { total: true } }),
       this.prisma.order.aggregate({
-        where: { status: { not: "cancelled" } },
+        where: { quoteId: { not: null }, status: { not: "cancelled" } },
         _sum: { total: true },
         _avg: { total: true },
       }),
       this.prisma.order.aggregate({
-        where: { paymentStatus: { in: ["pending", "overdue", "partial"] } },
+        where: { quoteId: { not: null }, paymentStatus: { in: ["pending", "overdue", "partial"] } },
         _sum: { total: true },
         _count: { _all: true },
       }),
     ]);
 
-    const statuses = ["pending", "confirmed", "packed", "shipped", "delivered", "cancelled"];
+    const statuses = ["pending", "confirmed", "packed", "shipped", "delivered"];
     return {
       statuses: statuses.map((status) => {
-        const group = groups.find((item) => item.status === status);
-        return { status, count: group?._count._all ?? 0, value: group?._sum.total ?? 0 };
+        const matching = groups.filter(item => item.status === status);
+        return { status, count: matching.reduce((sum, item) => sum + item._count._all, 0),
+          value: matching.reduce((sum, item) => sum + (item._sum.total ?? 0), 0) };
       }),
       revenue: revenue._sum.total ?? 0,
       averageOrderValue: Math.round(revenue._avg.total ?? 0),
@@ -155,13 +157,44 @@ export class OrdersService {
   }
 
   async create(dto: CreateOrderDto, userId: string): Promise<Order> {
-    if (dto.status === "shipped") {
-      throw new BadRequestException("Pack the order and assign a courier before dispatch.");
+    if (!dto.quoteId || (dto.status && dto.status !== "pending")) {
+      throw new BadRequestException("New sales orders must start pending from a quotation.");
     }
-    const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId } });
-    if (!customer) throw new NotFoundException("Customer not found");
-
-    const { lines, subtotal, tax, shipping, discount, total } = await this.priceOrder(dto);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const quote = await this.prisma.quote.findFirst({
+      where: { id: dto.quoteId, isSample: false, status: { not: "Rejected" },
+        ...(user.role === "admin" ? {} : { ownerId: userId }) },
+      include: { salesOrder: { select: { id: true } } },
+    });
+    if (!quote || !quote.customerId || quote.customerId !== dto.customerId || quote.currency !== "INR") {
+      throw new BadRequestException("Choose an available INR quotation for this customer.");
+    }
+    if (quote.salesOrder) throw new ConflictException("This quotation already has a sales order.");
+    const quoted = quote.lines as unknown as QuoteLine[];
+    if (!Array.isArray(quoted) || !quoted.length || quoted.length !== dto.items.length ||
+        quoted.some((line, i) => !line.productId || line.productId !== dto.items[i].productId ||
+          Number(line.quantity) !== dto.items[i].quantity || !line.unitPrice ||
+          !Number.isFinite(Number(line.unitPrice)) || Number(line.unitPrice) < 0)) {
+      throw new BadRequestException("Products and quantities must match the quotation.");
+    }
+    const customer = await this.prisma.customer.findUniqueOrThrow({ where: { id: quote.customerId } });
+    const { lines } = await this.priceOrder(dto);
+    let gross = 0, rebate = 0, taxes = 0;
+    for (const line of quoted) {
+      const amount = Math.round(Number(line.unitPrice) * Number(line.quantity) * 100);
+      const reduction = Math.round(amount * Number(line.discount) / 100);
+      gross += amount;
+      rebate += reduction;
+      taxes += Math.round((amount - reduction) * Number(line.tax) / 100);
+    }
+    const subtotal = Math.round(gross / 100);
+    const discount = Math.round(rebate / 100);
+    const total = Math.round((gross - rebate + taxes) / 100);
+    const tax = total - subtotal + discount;
+    const shipping = 0;
+    if (!Number.isSafeInteger(total) || total < 0 || total > 2147483647 || tax < 0 || subtotal > 2147483647) {
+      throw new BadRequestException("Check the quotation amounts before placing this order.");
+    }
     const number = await this.nextNumber();
     const now = new Date();
     const expectedAt = dto.expectedAt
@@ -169,11 +202,19 @@ export class OrdersService {
       : new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
     const order = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM quotes WHERE id = ${quote.id} AND "customerId" = ${customer.id}
+          AND status <> 'Rejected' AND currency = 'INR' AND lines = ${JSON.stringify(quoted)}::jsonb FOR UPDATE
+      `;
+      if (!locked.length || await tx.order.findUnique({ where: { quoteId: quote.id } })) {
+        throw new ConflictException("Quotation changed or already ordered. Refresh and try again.");
+      }
       const created = await tx.order.create({
         data: {
           number,
           customerId: customer.id,
-          status: dto.status ?? "pending",
+          quoteId: quote.id,
+          status: "pending",
           paymentStatus: "pending",
           paymentMethod: dto.paymentMethod,
           subtotal,
@@ -187,12 +228,12 @@ export class OrdersService {
           ownerId: userId,
           note: dto.note,
           items: {
-            create: lines.map((line) => ({
+            create: lines.map((line, index) => ({
               productId: line.product.id,
               name: line.product.name,
               sku: line.product.sku,
               quantity: line.quantity,
-              unitPrice: line.product.price,
+              unitPrice: Math.round(Number(quoted[index].unitPrice)),
               accent: line.product.accent,
             })),
           },
@@ -264,16 +305,20 @@ export class OrdersService {
         throw new BadRequestException("Discount and payment method cannot be changed after payment is recorded");
       }
 
+      const sequence = ["pending", "confirmed", "packed", "shipped", "delivered"];
       const nextStatus = dto.status ?? existing.status;
       const courierPartner = dto.courierPartner?.trim();
-      if (dto.courierPartner !== undefined && (
-        !courierPartner || existing.status !== "packed" || !["packed", "shipped"].includes(nextStatus)
-      )) {
-        throw new BadRequestException("Choose a courier for a packed order.");
+      if (nextStatus !== existing.status && sequence[sequence.indexOf(existing.status) + 1] !== nextStatus) {
+        throw new BadRequestException("Advance the order one step at a time.");
       }
-      if (nextStatus === "shipped" && existing.status !== "shipped" &&
-          (existing.status !== "packed" || !(courierPartner ?? existing.courierPartner))) {
-        throw new BadRequestException("Pack the order and assign a courier before dispatch.");
+      if (dto.courierPartner !== undefined && (existing.status !== "packed" || nextStatus !== "shipped")) {
+        throw new BadRequestException("Assign a courier when shipping a packed order.");
+      }
+      if (nextStatus === "shipped" && existing.status !== "shipped" && !courierPartner) {
+        throw new BadRequestException("Choose a courier before shipping.");
+      }
+      if (existing.quoteId && dto.discount !== undefined && dto.discount !== existing.discount) {
+        throw new BadRequestException("The discount must match the quotation.");
       }
       let paymentStatus = dto.paymentStatus ?? existing.paymentStatus;
       let paidAt = existing.payment?.paidAt ?? null;
@@ -295,10 +340,10 @@ export class OrdersService {
       const total = existing.subtotal + existing.tax + existing.shipping - discount;
 
       const updated = await tx.order.update({
-        where: { id },
+        where: { id, status: existing.status },
         data: {
           status: nextStatus,
-          courierPartner: ["pending", "confirmed", "cancelled"].includes(nextStatus) ? null : courierPartner,
+          courierPartner,
           paymentStatus,
           paymentMethod: dto.paymentMethod,
           discount,

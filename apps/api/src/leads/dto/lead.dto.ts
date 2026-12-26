@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEmail,
   IsIn,
@@ -40,6 +41,15 @@ const SOURCES: LeadSource[] = [
 ];
 
 class DealDetailsDto {
+  @IsOptional() @IsIn(["Low", "Medium", "High"])
+  priority?: DealDetails["priority"];
+
+  @IsOptional() @IsBoolean()
+  contactTimeline?: boolean;
+
+  @IsOptional() @IsBoolean()
+  companyTimeline?: boolean;
+
   @IsOptional()
   @IsIn(["new-business", "existing-business"])
   type?: DealDetails["type"];

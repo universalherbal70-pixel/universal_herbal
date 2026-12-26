@@ -39,7 +39,7 @@ export function TaskRow({ task, actions, board = false }: { task: CrmTask; actio
       </div>
       <div className={cn("flex shrink-0 items-center gap-2", board && "w-full justify-end border-t border-line/70 pt-2")}>
         <TaskPriorityBadge priority={task.priority} />
-        {!board && task.status === "in-progress" && <span className="hidden sm:inline"><TaskStatusBadge status={task.status} /></span>}
+        {!board && task.status !== "todo" && !done && <span className="hidden sm:inline"><TaskStatusBadge status={task.status} /></span>}
         {board ? (
           <select aria-label={`Change status for ${task.title}`} value={task.status} disabled={busy} className="select w-auto text-[11px]"
             onChange={(event) => onStatus(task, event.target.value as TaskStatus)}>

@@ -35,9 +35,11 @@ const layouts = [
 ] as const;
 
 const stages: { id: TaskStatus; label: string; accent: string }[] = [
-  { id: "todo", label: taskStatuses.todo, accent: "#648173" },
-  { id: "in-progress", label: taskStatuses["in-progress"], accent: "#ad7d27" },
-  { id: "done", label: taskStatuses.done, accent: "#2f7a54" },
+  { id: "todo", label: taskStatuses.todo, accent: "#006de0" },
+  { id: "in-progress", label: taskStatuses["in-progress"], accent: "#007d80" },
+  { id: "waiting", label: taskStatuses.waiting, accent: "#c53c00" },
+  { id: "done", label: taskStatuses.done, accent: "#008441" },
+  { id: "deferred", label: taskStatuses.deferred, accent: "#737373" },
 ];
 
 export function TasksPage() {
@@ -189,7 +191,7 @@ export function TasksPage() {
           <EmptyState icon={<ClipboardCheck aria-hidden="true" className="size-6" />} title={emptyTitle} />
         ) : layout === "board" ? (
           <PipelineBoard label="Task board" itemLabel="task" stages={stages} items={visible.map((task) => ({ ...task, stage: task.status }))}
-            showValue={false} addHref={() => undefined} canMove={(task) => !pending.includes(task.id)}
+            showValue={false} canMove={(task) => !pending.includes(task.id)}
             onMove={(task, status) => void updateStatus(task, status)}
             renderCard={(task) => <TaskRow task={task} actions={rowActions} board />}
           />

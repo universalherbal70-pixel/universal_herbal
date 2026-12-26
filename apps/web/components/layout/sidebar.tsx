@@ -383,7 +383,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
                           const { href } = item;
                           const label = href === "/accounts" ? "Companies" : href === "/customers" ? "Contacts" : item.label;
                           const active = section === inventoryFolder ? inventoryPath === href : navigationPath === href ||
-                            (href !== "/inventory" && href !== "/inventory/warehouses" && navigationPath.startsWith(`${href}/`));
+                            (href !== "/inventory" && href !== "/inventory/warehouses" && href !== "/samples" && navigationPath.startsWith(`${href}/`));
                           const badge = item.badge ? badges[item.badge] : 0;
                           return (
                             <Link

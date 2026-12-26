@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { CrmTask, TaskPriority, TaskRecordKind, TaskStatus } from "@herbal/types";
+import type { CrmTask, TaskPriority, TaskRecordKind, TaskStatus, TaskType } from "@herbal/types";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
 import type { SaveTaskDto, TaskQuery } from "./tasks.dto";
@@ -21,6 +21,7 @@ function taskFromRow(row: TaskRow): CrmTask {
   const dealName = deal && ((deal.details as { deal?: unknown } | null)?.deal ? deal.name : deal.company?.trim() || deal.name);
   return {
     id: row.id,
+    taskType: row.taskType as TaskType,
     title: row.title,
     description: row.description,
     assigneeId: row.assigneeId,
@@ -82,6 +83,7 @@ export class TasksService {
     const links = await this.recordLink(dto.recordKind, dto.recordId);
     const data = {
       ...links,
+      taskType: dto.taskType,
       title: dto.title.trim(),
       description: dto.description.trim(),
       assigneeId: dto.assigneeId,
@@ -93,6 +95,31 @@ export class TasksService {
     };
     if (!existing) return taskFromRow(await this.prisma.crmTask.create({ data, include: relations }));
     return this.update(existing, where, data);
+  }
+
+  async remove(id: string, userId: string) {
+    const admin = await this.users.isAdmin(userId);
+    return this.prisma.$transaction(async tx => {
+      const result = await tx.crmTask.deleteMany({ where: { id, ...(!admin && { assigneeId: userId }) } });
+      if (!result.count) throw new NotFoundException("Task not found.");
+      // Migrated completed tasks can also have a matching timeline entry.
+      await tx.activity.deleteMany({ where: { id, kind: "sales-activity:task" } });
+      return { id };
+    });
+  }
+
+  async changePriority(id: string, priority: TaskPriority, userId: string) {
+    const where = await this.users.isAdmin(userId) ? {} : { assigneeId: userId };
+    const existing = await this.editableTask(id, where);
+    if (existing.priority === priority) return taskFromRow(existing);
+    return this.update(existing, where, { priority });
+  }
+
+  async changeType(id: string, taskType: TaskType, userId: string) {
+    const where = await this.users.isAdmin(userId) ? {} : { assigneeId: userId };
+    const existing = await this.editableTask(id, where);
+    if (existing.taskType === taskType) return taskFromRow(existing);
+    return this.update(existing, where, { taskType });
   }
 
   async changeStatus(id: string, status: TaskStatus, userId: string) {

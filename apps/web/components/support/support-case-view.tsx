@@ -99,6 +99,7 @@ export function SupportCaseView({ id }: { id: string }) {
                 {supportStatuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
               </select>
             </dd></div>
+            {record.order && <div><dt className="text-xs text-muted">Sales order</dt><dd><Link className="font-semibold text-forest hover:underline" href={`/orders/${record.orderId}`}>{record.order.number}</Link></dd></div>}
             {[["Customer", record.customer], ["Contact", record.contact], ["Channel", record.channel],
               ["Category", record.category], ["Assigned", record.assigneeName ?? "Unassigned"]].map(([label, value]) =>
               <div key={label}><dt className="text-xs text-muted">{label}</dt><dd className="break-words text-ink">{value}</dd></div>)}

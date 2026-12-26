@@ -15,7 +15,8 @@ import type { Order } from "@herbal/types";
 import { currency, formatDate, orderStatusLabels } from "@herbal/shared";
 import { orderStatuses } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
-import type { OrderDraft } from "@/lib/crm-store-types";
+
+import { quotesPath, useQuotes } from "@/components/quotes/quotes";
 import { OverviewCards } from "@/components/ui/overview-cards";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
@@ -36,11 +37,11 @@ import {
 
 const salesOrderTabs: { id: SalesOrderTab; label: string }[] = [
   { id: "all", label: "All" },
-  ...orderStatuses.filter(id => id !== "packed").map((id) => ({ id, label: orderStatusLabels[id] })),
+  ...orderStatuses.map((id) => ({ id, label: orderStatusLabels[id] })),
 ];
 
 function OrdersPageContent() {
-  const { state, user, hydrated, orderDraft, setOrderDraft } = useCrm();
+  const { state, user, hydrated, setOrderDraft } = useCrm();
   const isAdmin = user?.role === "admin";
   const { toast } = useToast();
   const router = useRouter();
@@ -49,7 +50,7 @@ function OrdersPageContent() {
   const overviewLimit =
     Number.isFinite(limitParam) && limitParam > 0 ? Math.min(Math.floor(limitParam), 100) : null;
   const requestedTab = searchParams.get("tab");
-  const status = requestedTab === "dispatch" || requestedTab === "packed" ? "confirmed"
+  const status = requestedTab === "dispatch" ? "packed"
     : requestedTab === "dispatched" ? "shipped"
     : salesOrderTabs.find(({ id }) => id === requestedTab)?.id ?? "all";
   const [searchFilter, setSearchFilter] = useState({ tab: status, value: "" });
@@ -57,12 +58,14 @@ function OrdersPageContent() {
   const setSearch = (value: string) => setSearchFilter({ tab: status, value });
   const [payment, setPayment] = useState("all");
   const [catalogue, setCatalogue] = useState("all");
+  const { data: quotations } = useQuotes();
+  const quoteNumbers = useMemo(() => new Map(quotations?.rows.map(quote => [quote.id, quote.number])), [quotations]);
   const customers = useMemo(() => new Map(state.customers.map((customer) => [customer.id, customer])), [state.customers]);
   const products = useMemo(() => new Map(state.products.map((product) => [product.id, product])), [state.products]);
-  const [draft, setDraft] = useState<{ customerId?: string; saved?: OrderDraft } | null>(null);
+  const [draft, setDraft] = useState<{ customerId?: string } | null>(null);
   const [courierOrderId, setCourierOrderId] = useState("");
   const courierOrder = state.orders.find((order) => order.id === courierOrderId && order.status === "packed");
-  const openOrder = () => setDraft(orderDraft ? { saved: orderDraft } : {});
+  const openOrder = () => setDraft({});
 
   useEffect(() => {
     if (searchParams.get("new") === "1") {
@@ -70,7 +73,6 @@ function OrdersPageContent() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDraft({
         customerId: searchParams.get("customerId") || undefined,
-        saved: searchParams.get("resume") === "1" ? orderDraft ?? undefined : undefined,
       });
       const params = new URLSearchParams(searchParams.toString());
       params.delete("new");
@@ -84,10 +86,13 @@ function OrdersPageContent() {
       params.delete("search");
       window.history.replaceState(null, "", params.size ? `/orders?${params}` : "/orders");
     }
-  }, [orderDraft, router, searchParams]);
+  }, [router, searchParams]);
 
   const baseOrders = useMemo(
-    () => (overviewLimit ? latestOrders(state.orders, overviewLimit) : state.orders),
+    () => {
+      const linked = state.orders.filter(order => order.quoteId && order.status !== "cancelled");
+      return overviewLimit ? latestOrders(linked, overviewLimit) : linked;
+    },
     [state.orders, overviewLimit],
   );
 
@@ -99,7 +104,7 @@ function OrdersPageContent() {
         if (catalogue !== "all" && catalogue !== order.catalogue) return false;
         const matchesSearch =
           !term ||
-          `${order.number} ${order.customerName} ${order.customer?.company ?? ""} ${order.customer?.email ?? ""} ${order.customer?.phone ?? ""} ${order.city} ${order.courierPartner ?? ""} ${order.items
+          `${order.number} ${quoteNumbers.get(order.quoteId ?? "") ?? ""} ${order.customerName} ${order.customer?.company ?? ""} ${order.customer?.email ?? ""} ${order.customer?.phone ?? ""} ${order.city} ${order.courierPartner ?? ""} ${order.items
             .map((item) => {
               const product = products.get(item.productId);
               return [item.name, item.sku, product?.chemicalName, orderChemicalIdentifiers(product)].filter(Boolean).join(" ");
@@ -112,7 +117,7 @@ function OrdersPageContent() {
         return matchesSearch && matchesStatus && matchesPayment;
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [baseOrders, search, status, payment, catalogue, products, customers]);
+  }, [baseOrders, search, status, payment, catalogue, products, customers, quoteNumbers]);
   const pagination = usePagination(orders, JSON.stringify([search, status, payment, catalogue, overviewLimit]));
 
   const stats = useMemo(() => {
@@ -152,9 +157,10 @@ function OrdersPageContent() {
   }
 
   const exportCsv = () => {
-    const header = ["Order", "Company", "Customer", "Status", "Payment", "Method", "Items", "Total", "Created"];
+    const header = ["Order", "Quotation", "Company", "Customer", "Status", "Payment", "Method", "Items", "Total", "Created"];
     const rows = orders.map((order) => [
       order.number,
+      quoteNumbers.get(order.quoteId ?? ""),
       order.customer?.company ?? "",
       order.customerName,
       order.status,
@@ -164,7 +170,7 @@ function OrdersPageContent() {
       order.total,
       order.createdAt,
     ]);
-    downloadCsv("chemical-sample-orders.csv", header, rows);
+    downloadCsv("sales-orders.csv", header, rows);
     toast({ title: "Orders exported", description: `${orders.length} records saved as CSV.` });
   };
 
@@ -173,14 +179,14 @@ function OrdersPageContent() {
       <PageHeader
         eyebrow="Inventory / Orders"
         title="Sales Orders"
-        description="Track sales orders, shipments, and payments."
+        description="Track orders created from quotations through packing, shipping and delivery."
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary hidden sm:inline-flex">
               <Download className="size-3.5" /> Export
             </button>
             <button type="button" onClick={openOrder} className="btn-primary" disabled={!hydrated || !user}>
-              <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New Sales Order"}
+              <Plus className="size-3.5" /> New Sales Order
             </button>
           </>
         }
@@ -210,7 +216,7 @@ function OrdersPageContent() {
             search={search}
             onSearch={setSearch}
             label="Search sales orders"
-            placeholder="Search order, company, customer, product or courier…"
+            placeholder="Search order, quotation, company, customer, product or courier…"
           >
             <select aria-label="Order catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All catalogue types</option>
@@ -258,7 +264,7 @@ function OrdersPageContent() {
               description="Try another status or search, or place a fresh order."
               action={
                 <button type="button" onClick={openOrder} className="btn-primary">
-                  <Plus className="size-3.5" /> {orderDraft ? "Resume order" : "New Sales Order"}
+                  <Plus className="size-3.5" /> New Sales Order
                 </button>
               }
             />
@@ -286,6 +292,8 @@ function OrdersPageContent() {
                         <Link href={`/orders/${order.id}`} className="font-bold text-ink hover:text-emerald">
                           {order.number}
                         </Link>
+                        {order.quoteId && quoteNumbers.has(order.quoteId) && <Link className="block text-xs text-forest hover:underline"
+                          href={quotesPath + "/" + encodeURIComponent(order.quoteId)}>{quoteNumbers.get(order.quoteId)}</Link>}
                         <p className="mt-0.5 text-[10px] text-muted">{formatDate(order.createdAt)}</p>
                       </td>
                       <td>
@@ -328,6 +336,7 @@ function OrdersPageContent() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[12.5px] font-bold text-ink">{order.number}</p>
+                      {order.quoteId && <p className="text-xs text-muted">{quoteNumbers.get(order.quoteId)}</p>}
                       <div className="mt-1 flex items-center gap-1.5">
                         <Avatar initials={order.customerInitials} name={order.customerName} size="xs" />
                         <p className="truncate text-[10.5px] text-muted">
@@ -360,15 +369,16 @@ function OrdersPageContent() {
 
       {draft ? (
         <NewOrderModal
-          key={draft.saved ? "resumed" : draft.customerId ?? "new"}
-          open initialCustomerId={draft.customerId} initialDraft={draft.saved}
-          onBrowseProducts={(nextDraft) => {
-            setOrderDraft(nextDraft);
+          initialCustomerId={draft.customerId}
+          onCreated={() => {
             setDraft(null);
-            router.push("/products?orderDraft=1");
+            setOrderDraft(null);
+            setPayment("all");
+            setCatalogue("all");
+            setSearchFilter({ tab: "pending", value: "" });
+            router.push(salesOrdersHref("pending"));
           }}
           onClose={() => { setDraft(null); setOrderDraft(null); }}
-          onCreated={(order) => { if (isAdmin && order.status === "packed") setCourierOrderId(order.id); }}
         />
       ) : null}
       {isAdmin && courierOrder && <CourierDrawer key={courierOrder.id} order={courierOrder}

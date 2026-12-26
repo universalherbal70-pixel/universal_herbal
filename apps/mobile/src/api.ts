@@ -250,7 +250,8 @@ export const api = {
     request<Customer>("/customers", { method: "POST", body: input }),
   updateLead: (id: string, patch: { stage: LeadStage; probability?: number }) =>
     request<Lead>(`/leads/${encodeURIComponent(id)}`, { method: "PATCH", body: patch }),
-  updateOrderStatus: (id: string, status: OrderStatus) =>
+  updateOrderStatus: (id: string, status: OrderStatus, courierPartner?: string) =>
+    status === "shipped" ? request<Order>(`/orders/${encodeURIComponent(id)}`, { method: "PATCH", body: { status, courierPartner } }) :
     request<Order>(`/orders/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
       body: { status },

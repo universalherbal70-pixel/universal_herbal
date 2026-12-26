@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
@@ -35,10 +36,15 @@ const methodLabels: Record<string, string> = {
 };
 
 export default function PaymentsPage() {
+  return <Suspense><OrderPayments /></Suspense>;
+}
+
+function OrderPayments() {
+  const params = useSearchParams();
   const { refresh } = useCrm();
   const { toast } = useToast();
   const [filter, setFilter] = useState<"all" | PaymentStatus>("all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("search") ?? "");
 
   const [rows, setRows] = useState<Payment[]>([]);
   const [loadError, setLoadError] = useState("");
