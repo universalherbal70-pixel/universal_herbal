@@ -1,0 +1,45 @@
+{
+  "r": "/quality-control/specifications",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Quality Control",
+      "text": "ERP\n\nQuality Control\n\nManage lab tests, quality issues and product specifications.\n\nPENDING INSPECTI",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Quality Control",
+      "text": "ERP\n\nQuality Control\n\nManage lab tests, quality issues and product specifications.\n\nPENDING INSPECTI",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Quality Control",
+      "text": "ERP\n\nQuality Control\n\nManage lab tests, quality issues and product specifications.\n\nPENDING INSPECTI",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/quality-control",
+  "axe": [],
+  "errors": []
+}

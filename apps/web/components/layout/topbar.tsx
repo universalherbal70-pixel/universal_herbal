@@ -167,7 +167,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
           <Menu className="size-4" />
         </button>
 
-        <Link href={hasAdminAccess(account?.role) ? "/admin" : "/dashboard"} className="app-mobile-logo flex items-center gap-2">
+        <Link href={hasAdminAccess(account?.role) ? "/admin" : "/dashboard"} aria-label={hasAdminAccess(account?.role) ? "Admin dashboard" : "Dashboard"} className="app-mobile-logo flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-[10px] bg-forest text-gold">
             <SampleMark className="size-5" />
           </span>
@@ -185,12 +185,13 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
 
         <button
           type="button"
+          aria-label="Search anything… K" aria-keyshortcuts="Control+k Meta+k"
           onClick={onOpenCommand}
           className="app-search group ml-auto flex h-9 items-center gap-2 rounded-full border border-line bg-surface/80 px-3 text-[12px] text-muted shadow-sm transition-all hover:border-emerald/25 hover:text-ink"
         >
           <Search className="size-3.5" />
           <span className="app-desktop-only flex-1 text-left">Search anything…</span>
-          <span className="app-desktop-only ml-auto items-center gap-1">
+          <span aria-hidden="true" className="app-desktop-only ml-auto items-center gap-1">
             <Command className="size-3" />
             <span className="text-[10px] font-bold">K</span>
           </span>
@@ -201,7 +202,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald opacity-60" />
             <span className="relative inline-flex size-1.5 rounded-full bg-emerald" />
           </span>
-          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-forest/70">Live</span>
+          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-forest">Live</span>
         </div>
 
         <div className="relative" ref={notificationsRef}>
@@ -311,9 +312,10 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
               "flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-1 transition hover:border-emerald/30 hover:bg-mint/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest sm:pr-3",
               userOpen && "border-emerald/30 bg-mint/50",
             )}
-            aria-label="Account menu"
+            title="Account menu"
             aria-expanded={userOpen}
           >
+            <span className="sr-only">Account menu</span>
             <Avatar
               initials={account?.initials ?? "—"}
               name={account?.name ?? "Workspace"}

@@ -1,0 +1,45 @@
+{
+  "r": "/finance/reports",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Financial Reports",
+      "text": "FINANCE\n\nFinancial Reports\nOutstanding customer invoices\nExport CSV\n\nNo records to show\n\nUnpaid supp",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Financial Reports",
+      "text": "FINANCE\n\nFinancial Reports\nOutstanding customer invoices\nExport CSV\n\nNo records to show\n\nUnpaid supp",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Financial Reports",
+      "text": "FINANCE\n\nFinancial Reports\nOutstanding customer invoices\nExport CSV\n\nNo records to show\n\nUnpaid supp",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/finance/reports",
+  "axe": [],
+  "errors": []
+}

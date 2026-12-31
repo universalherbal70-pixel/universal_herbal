@@ -372,7 +372,7 @@ function CustomerList({ initialType }: { initialType: string }) {
                         </span>
                         <span className="font-bold text-ink tabular">{currency(customer.lifetimeValue)}</span>
                       </div>
-                      <p className="mt-1.5 text-[9.5px] text-muted/80">
+                      <p className="mt-1.5 text-[11px] text-muted">
                         <span className="font-semibold text-ink">{customer.ordersCount} {customer.ordersCount === 1 ? "order" : "orders"}</span>
                         {customer.lastOrderAt ? ` · last ${formatDate(customer.lastOrderAt)}` : ""}
                       </p>

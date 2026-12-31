@@ -1,0 +1,45 @@
+{
+  "r": "/company",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Company",
+      "text": "SALES\n\nCompany\n\nBrowse companies and their contacts from customer records.\n\nAranya Botanical Labs\nAa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 22,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Company",
+      "text": "SALES\n\nCompany\n\nBrowse companies and their contacts from customer records.\n\nAranya Botanical Labs\nAa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 22,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Company",
+      "text": "SALES\n\nCompany\n\nBrowse companies and their contacts from customer records.\n\nAranya Botanical Labs\nAa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 22,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/company",
+  "axe": [],
+  "errors": []
+}

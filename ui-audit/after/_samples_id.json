@@ -1,0 +1,42 @@
+{
+  "r": "/samples/[id]",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Test contact 0",
+      "text": "Back to Samples\n\nSMP-0001\n\nTest contact 0\n\nSodium Benzoate · 50 g\n\nRequested 20 Dec 2026\n\nStatus\nReq",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 39,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Test contact 0",
+      "text": "Back to Samples\n\nSMP-0001\n\nTest contact 0\n\nSodium Benzoate · 50 g\n\nRequested 20 Dec 2026\n\nStatus\nReq",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 38,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Test contact 0",
+      "text": "Back to Samples\n\nSMP-0001\n\nTest contact 0\n\nSodium Benzoate · 50 g\n\nRequested 20 Dec 2026\n\nStatus\nReq",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 38,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/samples/[id]",
+  "axe": [],
+  "errors": []
+}

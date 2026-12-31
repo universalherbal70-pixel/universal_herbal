@@ -1,0 +1,45 @@
+{
+  "r": "/samples/products",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Sample Product",
+      "text": "SALES / SAMPLES\n\nSample Product\n\nProducts sent to each customer, with what was discussed for each pr",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Sample Product",
+      "text": "SALES / SAMPLES\n\nSample Product\n\nProducts sent to each customer, with what was discussed for each pr",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Sample Product",
+      "text": "SALES / SAMPLES\n\nSample Product\n\nProducts sent to each customer, with what was discussed for each pr",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/samples/products",
+  "axe": [],
+  "errors": []
+}

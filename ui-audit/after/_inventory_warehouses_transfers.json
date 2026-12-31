@@ -1,0 +1,42 @@
+{
+  "r": "/inventory/warehouses/transfers",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Warehouse Dashboard",
+      "text": "ERP\n\nWarehouse Dashboard\nReceived Stock\nAdd Warehouse\n\nWAREHOUSE\n\nStock Transfers\n\nMove all on-hand ",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 7,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Warehouse Dashboard",
+      "text": "ERP\n\nWarehouse Dashboard\nReceived Stock\nAdd Warehouse\n\nWAREHOUSE\n\nStock Transfers\n\nMove all on-hand ",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 7,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Warehouse Dashboard",
+      "text": "ERP\n\nWarehouse Dashboard\nReceived Stock\nAdd Warehouse\n\nWAREHOUSE\n\nStock Transfers\n\nMove all on-hand ",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 7,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory/warehouses",
+  "axe": [],
+  "errors": []
+}

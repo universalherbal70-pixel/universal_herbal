@@ -182,7 +182,7 @@ export function OrderInvoice({ id }: { id: string }) {
           {/* Billed to / ship to / meta */}
           <section className="mt-8 grid gap-6 border-t border-line/70 pt-6 sm:grid-cols-[1fr_1fr_auto]">
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-gold">Billed to</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-forest">Billed to</p>
               <p className="mt-2 text-[13px] font-bold text-ink">{order.customerName}</p>
               {customer.company ? <p className="text-[11px] text-ink-soft">{customer.company}</p> : null}
               <div className="mt-3 space-y-0.5 text-[10.5px] leading-relaxed text-muted">
@@ -195,7 +195,7 @@ export function OrderInvoice({ id }: { id: string }) {
             </div>
 
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-gold">Deliver to</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-forest">Deliver to</p>
               <p className="mt-2 text-[13px] font-bold text-ink">{order.customerName}</p>
               <div className="mt-3 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-muted">
                 <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />

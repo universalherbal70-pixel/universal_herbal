@@ -141,9 +141,9 @@ export function WorkspaceDashboard() {
 
       {/* Hero */}
       <motion.section
-        initial={reduced ? undefined : { opacity: 0, y: 16 }}
-        animate={reduced ? undefined : { opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        initial={reduced ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={reduced ? { duration: 0 } : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         className="relative overflow-hidden rounded-[28px] chemical-hero border border-mint-deep/25 p-5 text-cream shadow-lift sm:p-7"
       >
         <div className="relative grid gap-7 lg:grid-cols-[1.35fr_0.65fr] lg:items-center">
@@ -226,9 +226,9 @@ export function WorkspaceDashboard() {
                   strokeLinecap="round"
                   pathLength={100}
                   strokeDasharray="100 100"
-                  initial={reduced ? undefined : { strokeDashoffset: 100 }}
-                  animate={reduced ? undefined : { strokeDashoffset: 100 - Math.min(targetPercent, 100) }}
-                  transition={{ duration: 1.5, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  initial={reduced ? false : { strokeDashoffset: 100 }}
+                  animate={{ strokeDashoffset: 100 - Math.min(targetPercent, 100) }}
+                  transition={reduced ? { duration: 0 } : { duration: 1.5, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 />
                 <circle cx="80" cy="80" r="64" fill="none" stroke="var(--mint-deep)" strokeWidth="9" strokeLinecap="round" pathLength={100} strokeDasharray="2 98" strokeDashoffset="-52" />
               </svg>
@@ -400,7 +400,7 @@ export function WorkspaceDashboard() {
               View all <ArrowRight className="size-3.5" />
             </Link>
           </div>
-          <div className="mt-3 overflow-x-auto">
+          <div role="region" aria-label="Recent orders" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
             <table className="data-table min-w-[620px]">
               <thead>
                 <tr>
@@ -510,10 +510,10 @@ export function WorkspaceDashboard() {
                           <motion.div
                             className="h-full rounded-full"
                             style={{ backgroundColor: product.accent[1] }}
-                            initial={reduced ? undefined : { width: 0 }}
-                            whileInView={reduced ? undefined : { width: `${(product.soldThisMonth / maxSold) * 100}%` }}
+                            initial={reduced ? false : { width: 0 }}
+                            whileInView={{ width: `${(product.soldThisMonth / maxSold) * 100}%` }}
                             viewport={{ once: true }}
-                            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+                            transition={reduced ? { duration: 0 } : { duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
                           />
                         </div>
                       </div>

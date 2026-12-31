@@ -1,0 +1,42 @@
+{
+  "r": "/suppliers/products",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nCatalogue products, manufacturers, principals, and prices.\n\nAdd Supplier\nSUPPLIERS\n-",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nCatalogue products, manufacturers, principals, and prices.\n\nAdd Supplier\nSUPPLIERS\n-",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nCatalogue products, manufacturers, principals, and prices.\n\nAdd Supplier\nSUPPLIERS\n-",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/suppliers",
+  "axe": [],
+  "errors": []
+}

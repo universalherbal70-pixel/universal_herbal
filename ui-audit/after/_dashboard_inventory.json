@@ -1,0 +1,42 @@
+{
+  "r": "/dashboard/inventory",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "WORKSPACE\n\nInventory\nRefresh\nChemical Samples\n\n0\n\nActive samples\n\n0 with a safety data sheet\n\nStock ",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "WORKSPACE\n\nInventory\nRefresh\nChemical Samples\n\n0\n\nActive samples\n\n0 with a safety data sheet\n\nStock ",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "WORKSPACE\n\nInventory\nRefresh\nChemical Samples\n\n0\n\nActive samples\n\n0 with a safety data sheet\n\nStock ",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/dashboard/inventory",
+  "axe": [],
+  "errors": []
+}

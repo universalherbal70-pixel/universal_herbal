@@ -1,0 +1,70 @@
+[
+  {
+    "label": "Quote lines add and remove",
+    "passed": true
+  },
+  {
+    "label": "Preview opens and keeps focus",
+    "passed": true
+  },
+  {
+    "label": "Escape closes preview and restores trigger",
+    "passed": true
+  },
+  {
+    "label": "Mobile navigation opens",
+    "passed": true
+  },
+  {
+    "label": "Search opens and dismisses",
+    "passed": true
+  },
+  {
+    "label": "Contact filter and empty result",
+    "passed": true
+  },
+  {
+    "label": "Deal editor opens",
+    "passed": true
+  },
+  {
+    "label": "Deal delete cancels",
+    "passed": true
+  },
+  {
+    "label": "Existing deals selection drawer",
+    "passed": true
+  },
+  {
+    "label": "Sample edit then delete actions",
+    "passed": true
+  },
+  {
+    "label": "Add sample from deal",
+    "passed": true
+  },
+  {
+    "label": "Existing contacts picker",
+    "passed": true
+  },
+  {
+    "label": "Deal list error and retry",
+    "passed": true
+  },
+  {
+    "label": "Recover on retry",
+    "passed": true
+  },
+  {
+    "label": "Tablet sidebar opens and closes",
+    "passed": true
+  },
+  {
+    "label": "Supplier has no deal deletion control",
+    "passed": true
+  },
+  {
+    "label": "Signed-out navigation redirects to login",
+    "passed": true
+  }
+]

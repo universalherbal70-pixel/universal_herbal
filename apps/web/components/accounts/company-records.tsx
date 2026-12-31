@@ -73,7 +73,7 @@ export function CompanyRecords<T extends { id: string }>({ companyId, kind, rows
             </button>
           ) : cardTitle}
         </h2>
-        {headerSearch && <button type="button" className="icon-btn size-8 shrink-0" aria-label={`Search ${label}`}
+        {headerSearch && <button type="button" className="record-header-search icon-btn size-8 shrink-0" aria-label={`Search ${label}`}
           aria-expanded={open && searching} aria-controls={contentId}
           onClick={() => { setOpen(true); setSearching(!open || !searching); setSearch(""); }}>
           <Search className="size-4" />

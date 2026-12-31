@@ -1,0 +1,45 @@
+{
+  "r": "/marketing/automation",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Marketing Automation",
+      "text": "MARKETING\n\nMarketing Automation\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived c",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Marketing Automation",
+      "text": "MARKETING\n\nMarketing Automation\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived c",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Marketing Automation",
+      "text": "MARKETING\n\nMarketing Automation\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived c",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/automation",
+  "axe": [],
+  "errors": []
+}

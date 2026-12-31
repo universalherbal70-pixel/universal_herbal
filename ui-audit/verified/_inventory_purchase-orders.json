@@ -1,0 +1,45 @@
+{
+  "r": "/inventory/purchase-orders",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nINVENTORY / ORDERS\n\nPurchase Orders\n\nManage supplier orders and track exp",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nINVENTORY / ORDERS\n\nPurchase Orders\n\nManage supplier orders and track exp",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nINVENTORY / ORDERS\n\nPurchase Orders\n\nManage supplier orders and track exp",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/purchasing",
+  "axe": [],
+  "errors": []
+}

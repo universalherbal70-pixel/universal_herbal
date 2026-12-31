@@ -172,11 +172,11 @@ export function Connections({
             <input
               className="input max-w-52"
               value={q}
-              placeholder={"Search " + options.name}
+              aria-label={"Search " + options.name} placeholder={"Search " + options.name}
               onChange={(e) => search(e.target.value)}
             />
             <select
-              key={q + pages.total}
+              key={q + pages.total} aria-label={"Select existing record for " + options.name}
               name="id"
               className="select min-w-36 max-w-full flex-1"
               required
@@ -245,10 +245,10 @@ export function Connections({
                 }, "Created and linked " + kind);
               }}
             >
-              <input className="input" placeholder="Name" required name="name" minLength={2} />
-              <input className="input" placeholder="Company" name="company" />
-              <input type="email" className="input" required placeholder="Email" name="email" />
-              <input type="number" name="amount" placeholder="Value ₹" className="input" min={0} required />
+              <input className="input" aria-label="Name" placeholder="Name" required name="name" minLength={2} />
+              <input className="input" aria-label="Company" placeholder="Company" name="company" />
+              <input type="email" className="input" required aria-label="Email" placeholder="Email" name="email" />
+              <input type="number" name="amount" aria-label="Value ₹" placeholder="Value ₹" className="input" min={0} required />
               <select
                 className="select"
                 name="source"

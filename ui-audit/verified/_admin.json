@@ -1,0 +1,45 @@
+{
+  "r": "/admin",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Chemical Sample Dashboard",
+      "text": "31 DECEMBER 2026\n\nChemical Sample Dashboard\n\nMonitor chemical sample stock, SDS coverage, sales oppo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Chemical Sample Dashboard",
+      "text": "31 DECEMBER 2026\n\nChemical Sample Dashboard\n\nMonitor chemical sample stock, SDS coverage, sales oppo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Chemical Sample Dashboard",
+      "text": "31 DECEMBER 2026\n\nChemical Sample Dashboard\n\nMonitor chemical sample stock, SDS coverage, sales oppo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/admin",
+  "axe": [],
+  "errors": []
+}

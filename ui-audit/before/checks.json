@@ -1,0 +1,56 @@
+[
+  {
+    "label": "Quote lines add and remove",
+    "passed": true
+  },
+  {
+    "label": "Preview opens and keeps focus",
+    "passed": false,
+    "error": "The expression evaluated to a falsy value:\n\n  assert(await page.evaluate(()=>!!document.activeElement.closest('[role=dialog],dialog')))\n"
+  },
+  {
+    "label": "Escape closes preview and restores trigger",
+    "passed": true
+  },
+  {
+    "label": "Mobile navigation opens",
+    "passed": true
+  },
+  {
+    "label": "Search opens and dismisses",
+    "passed": false,
+    "error": "locator.click: Timeout 7000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.app-search')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" aria-label=\"Search anything\" a"
+  },
+  {
+    "label": "Contact filter and empty result",
+    "passed": true
+  },
+  {
+    "label": "Deal editor opens",
+    "passed": true
+  },
+  {
+    "label": "Deal delete cancels",
+    "passed": true
+  },
+  {
+    "label": "Existing deals selection drawer",
+    "passed": true
+  },
+  {
+    "label": "Sample edit then delete actions",
+    "passed": true
+  },
+  {
+    "label": "Add sample from deal",
+    "passed": true
+  },
+  {
+    "label": "Existing contacts picker",
+    "passed": true
+  },
+  {
+    "label": "Deal list error and retry",
+    "passed": true
+  }
+]

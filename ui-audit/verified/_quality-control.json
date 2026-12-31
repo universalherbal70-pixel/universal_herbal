@@ -1,0 +1,45 @@
+{
+  "r": "/quality-control",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Quality Control",
+      "text": "ERP\n\nQuality Control\n\nInspect batches assigned from received warehouse stock. Passing releases that ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Quality Control",
+      "text": "ERP\n\nQuality Control\n\nInspect batches assigned from received warehouse stock. Passing releases that ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Quality Control",
+      "text": "ERP\n\nQuality Control\n\nInspect batches assigned from received warehouse stock. Passing releases that ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/quality-control",
+  "axe": [],
+  "errors": []
+}

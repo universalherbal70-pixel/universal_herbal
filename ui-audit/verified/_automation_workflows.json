@@ -1,0 +1,45 @@
+{
+  "r": "/automation/workflows",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Workflows",
+      "text": "AUTOMATION\n\nWorkflows\n\nAssign new CRM leads by source when no owner is selected.\n\nNew workflow\n\nNo w",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Workflows",
+      "text": "AUTOMATION\n\nWorkflows\n\nAssign new CRM leads by source when no owner is selected.\n\nNew workflow\n\nNo w",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Workflows",
+      "text": "AUTOMATION\n\nWorkflows\n\nAssign new CRM leads by source when no owner is selected.\n\nNew workflow\n\nNo w",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/automation/workflows",
+  "axe": [],
+  "errors": []
+}

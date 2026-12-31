@@ -1,0 +1,67 @@
+{
+  "r": "/inventory/stock-adjustments",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Adjustments\nEdit stock\nStock Movements\nStock In\nStock Out\nStock Adj",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Adjustments\nEdit stock\nStock Movements\nStock In\nStock Out\nStock Adj",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory/stock-adjustments",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

@@ -1,0 +1,45 @@
+{
+  "r": "/leads",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Deals",
+      "text": "SALES\n\nDeals\n\nDrag a deal to change its stage.\n\nCreate Deal\nTOTAL DEALS\n2\nOPEN DEALS\n2\nPIPELINE VALU",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 17,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Deals",
+      "text": "SALES\n\nDeals\n\nDrag a deal to change its stage.\n\nCreate Deal\nTOTAL DEALS\n2\nOPEN DEALS\n2\nPIPELINE VALU",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 17,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Deals",
+      "text": "SALES\n\nDeals\n\nDrag a deal to change its stage.\n\nCreate Deal\nTOTAL DEALS\n2\nOPEN DEALS\n2\nPIPELINE VALU",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 17,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/deals",
+  "axe": [],
+  "errors": []
+}

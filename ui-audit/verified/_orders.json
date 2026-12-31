@@ -1,0 +1,45 @@
+{
+  "r": "/orders",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Sales Orders",
+      "text": "INVENTORY / ORDERS\n\nSales Orders\n\nTrack sales orders through packing, shipping and delivery.\n\nExport",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Sales Orders",
+      "text": "INVENTORY / ORDERS\n\nSales Orders\n\nTrack sales orders through packing, shipping and delivery.\n\nExport",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Sales Orders",
+      "text": "INVENTORY / ORDERS\n\nSales Orders\n\nTrack sales orders through packing, shipping and delivery.\n\nNew Sa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/orders",
+  "axe": [],
+  "errors": []
+}

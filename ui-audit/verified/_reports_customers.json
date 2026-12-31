@@ -1,0 +1,45 @@
+{
+  "r": "/reports/customers",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Customer Reports",
+      "text": "REPORTS & ANALYTICS\n\nCustomer Reports\n\nCustomer segments, order counts, and recorded lifetime value.",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Customer Reports",
+      "text": "REPORTS & ANALYTICS\n\nCustomer Reports\n\nCustomer segments, order counts, and recorded lifetime value.",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Customer Reports",
+      "text": "REPORTS & ANALYTICS\n\nCustomer Reports\n\nCustomer segments, order counts, and recorded lifetime value.",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/customers",
+  "axe": [],
+  "errors": []
+}

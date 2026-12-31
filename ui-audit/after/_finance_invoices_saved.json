@@ -1,0 +1,42 @@
+{
+  "r": "/finance/invoices/saved",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Sales Invoices",
+      "text": "FINANCE\n\nSales Invoices\n\nCreate and view printable sales invoices.\n\nCreate Invoice\n\nNo invoices yet",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Sales Invoices",
+      "text": "FINANCE\n\nSales Invoices\n\nCreate and view printable sales invoices.\n\nCreate Invoice\n\nNo invoices yet",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Sales Invoices",
+      "text": "FINANCE\n\nSales Invoices\n\nCreate and view printable sales invoices.\n\nCreate Invoice\n\nNo invoices yet",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/finance/invoices/saved",
+  "axe": [],
+  "errors": []
+}

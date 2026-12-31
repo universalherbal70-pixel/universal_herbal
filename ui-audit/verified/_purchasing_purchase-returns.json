@@ -1,0 +1,45 @@
+{
+  "r": "/purchasing/purchase-returns",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nERP / PURCHASING\n\nPurchase Returns\n\nRecord goods sent back to suppliers a",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nERP / PURCHASING\n\nPurchase Returns\n\nRecord goods sent back to suppliers a",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nERP / PURCHASING\n\nPurchase Returns\n\nRecord goods sent back to suppliers a",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/purchasing",
+  "axe": [],
+  "errors": []
+}

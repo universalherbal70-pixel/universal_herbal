@@ -1,0 +1,45 @@
+{
+  "r": "/accounts/[id]/edit",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Edit Company",
+      "text": "Edit Company\nEdit this form\nCompany name\nWebsite (optional)\nYou can also enter example.com.\nCompany ",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Edit Company",
+      "text": "Edit Company\nEdit this form\nCompany name\nWebsite (optional)\nYou can also enter example.com.\nCompany ",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Edit Company",
+      "text": "Edit Company\nEdit this form\nCompany name\nWebsite (optional)\nYou can also enter example.com.\nCompany ",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/accounts/[id]/edit",
+  "axe": [],
+  "errors": []
+}

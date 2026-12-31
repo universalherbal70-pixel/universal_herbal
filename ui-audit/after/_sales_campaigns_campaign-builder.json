@@ -1,0 +1,42 @@
+{
+  "r": "/sales/campaigns/campaign-builder",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Campaigns",
+      "text": "MARKETING\n\nCampaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived campaigns\nACTIVE\n0\nCurrent",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 21,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Campaigns",
+      "text": "MARKETING\n\nCampaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived campaigns\nACTIVE\n0\nCurrent",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 21,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Campaigns",
+      "text": "MARKETING\n\nCampaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived campaigns\nACTIVE\n0\nCurrent",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 21,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/campaigns",
+  "axe": [],
+  "errors": []
+}

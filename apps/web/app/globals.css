@@ -155,8 +155,10 @@
   font-weight: 600;
   line-height: 1.3;
 }
-.deal-workspace aside .icon-btn {
+.deal-workspace aside .record-header-search {
   order: 1;
+}
+.deal-workspace aside .icon-btn {
   border: 1px solid var(--line);
   border-radius: 50%;
 }

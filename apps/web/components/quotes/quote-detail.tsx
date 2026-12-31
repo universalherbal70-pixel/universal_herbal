@@ -107,7 +107,7 @@ export function QuoteDetail({ id }: { id: string }) {
             {quote.showBrand && <div><p className="eyebrow">From</p><p className="mt-1 font-semibold text-ink">{brand.name}</p><p className="text-muted">{brand.supportEmail}</p></div>}
             <div><p className="eyebrow">To</p><p className="mt-1 font-semibold text-ink">{quote.customer}</p>{quote.contact && <p className="text-muted">{quote.contact}</p>}</div>
           </div>
-          <div className="mt-7 overflow-x-auto print:overflow-visible">
+          <div role="region" aria-label="Quote items" tabIndex={0} className="mt-7 overflow-x-auto print:overflow-visible focus-visible:outline-2 focus-visible:outline-forest">
             <table className="w-full min-w-[30rem] text-left text-sm print:min-w-0">
               <thead className="border-b border-line bg-paper/60">
                 <tr><th scope="col" className="eyebrow px-3 py-3">Item</th><th scope="col" className="eyebrow px-3 py-3 text-right">Qty</th><th scope="col" className="eyebrow px-3 py-3 text-right">Unit price</th><th scope="col" className="eyebrow px-3 py-3 text-right">Total</th></tr>

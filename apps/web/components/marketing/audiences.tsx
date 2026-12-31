@@ -114,7 +114,7 @@ export function Audiences({
               </ApiSelect>
               <input
                 className="input max-w-52"
-                placeholder="Source, date or reason"
+                aria-label="Source, date or reason" placeholder="Source, date or reason"
                 required
                 minLength={4}
                 maxLength={500}

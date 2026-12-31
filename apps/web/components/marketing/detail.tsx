@@ -285,14 +285,14 @@ export function CampaignDetail({
                 name="amount"
                 min={1}
                 required
-                placeholder="Expense ₹"
+                aria-label="Expense ₹" placeholder="Expense ₹"
               />
               <input
                 name="reference"
                 className="input max-w-sm"
                 required
                 minLength={2}
-                placeholder="Invoice reference or description"
+                aria-label="Invoice reference or description" placeholder="Invoice reference or description"
               />
               <button disabled={busy} className="btn-primary">
                 Add expense

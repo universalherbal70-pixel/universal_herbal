@@ -1,0 +1,42 @@
+{
+  "r": "/reports/profitability",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Profitability Reports",
+      "text": "REPORTS & ANALYTICS\n\nProfitability Reports\n\nEstimated merchandise profit on delivered orders using t",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Profitability Reports",
+      "text": "REPORTS & ANALYTICS\n\nProfitability Reports\n\nEstimated merchandise profit on delivered orders using t",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Profitability Reports",
+      "text": "REPORTS & ANALYTICS\n\nProfitability Reports\n\nEstimated merchandise profit on delivered orders using t",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/profitability",
+  "axe": [],
+  "errors": []
+}

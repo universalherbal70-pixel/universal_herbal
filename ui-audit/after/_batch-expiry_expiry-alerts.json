@@ -1,0 +1,42 @@
+{
+  "r": "/batch-expiry/expiry-alerts",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Batch & Expiry",
+      "text": "ERP\n\nBatch & Expiry\n\nReview expired lots, expiry within 30 days, missing dates and overdue retests.\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Batch & Expiry",
+      "text": "ERP\n\nBatch & Expiry\n\nReview expired lots, expiry within 30 days, missing dates and overdue retests.\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Batch & Expiry",
+      "text": "ERP\n\nBatch & Expiry\n\nReview expired lots, expiry within 30 days, missing dates and overdue retests.\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/batch-expiry",
+  "axe": [],
+  "errors": []
+}

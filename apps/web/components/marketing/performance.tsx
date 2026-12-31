@@ -119,7 +119,7 @@ export function Performance({ rows, data }: { rows: Row[]; data: Catalogue }) {
         <Bars title="Campaign conversion funnel" items={Object.entries(s.counts)} />
         <Bars title="Lead source distribution" items={[...sources.entries()]} />
       </div>
-      <section className="card overflow-x-auto p-5">
+      <section aria-label="Monthly campaign performance" tabIndex={0} className="card overflow-x-auto p-5 focus-visible:outline-2 focus-visible:outline-forest">
         <h3 className="font-semibold">Monthly performance by campaign start</h3>
         <table className="data-table">
           <thead>

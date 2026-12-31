@@ -50,7 +50,7 @@ export function MonthlyTargets({ className }: { className?: string }) {
       </ul>
       <div className="mt-4 rounded-xl bg-gold-soft/40 p-3">
         <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-amber-800">Latest target</p>
-        <p className="mt-1 text-[11px] leading-relaxed text-amber-900/70">
+        <p className="mt-1 text-[11px] leading-relaxed text-amber-900">
           {lastTarget
             ? `${formatOptionalMonth(lastTarget.month)} target is ${currency(lastTarget.target, true)}. ${currency(lastTarget.achieved, true)} achieved so far.`
             : "Add a monthly target in Settings → Data & metrics."}

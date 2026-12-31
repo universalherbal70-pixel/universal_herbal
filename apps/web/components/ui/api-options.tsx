@@ -44,7 +44,7 @@ export function OptionsProvider({ children }: { children: ReactNode }) {
 export function ApiSelect(props: ComponentProps<"select">) {
   const options = useContext(OptionsContext);
   if (!options) return (
-    <select className={props.className} aria-busy="true" required defaultValue="" key="loading">
+    <select id={props.id} aria-label={props["aria-label"] ?? "Waiting for options"} aria-labelledby={props["aria-labelledby"]} className={props.className} aria-busy="true" required defaultValue="" key="loading">
       <option value="" disabled>Waiting for options...</option>
     </select>
   );

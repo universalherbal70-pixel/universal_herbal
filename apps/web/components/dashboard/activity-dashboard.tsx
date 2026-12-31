@@ -141,7 +141,7 @@ export function ActivityDashboard() {
                     <li key={key} className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ backgroundColor: color }} />{label}</li>
                   ))}
                 </ul>
-                <div className="overflow-x-auto">
+                <div role="region" aria-label="Activity volume" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
                   <div className={cn("flex h-48 items-end gap-1.5 border-b border-line", !weekly && "min-w-[25rem]")}>
                     {periods.map((period) => (
                       <div key={period.key} className="flex h-full min-w-0 flex-1 items-end justify-center" title={`${period.label}: ${period.total} activities`}>
@@ -168,7 +168,7 @@ export function ActivityDashboard() {
 
           <div className="grid gap-4 xl:grid-cols-2">
             <ActivityCard title="Activity by rep">
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="Activity by rep" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
                 <table className="w-full min-w-[32rem] text-sm">
                   <thead className="border-b border-line bg-paper/50 text-ink-soft"><tr>
                     <th scope="col" className="px-4 py-3 text-left">Rep</th>
@@ -187,7 +187,7 @@ export function ActivityDashboard() {
               </div>
             </ActivityCard>
             <ActivityCard title="Activity heatmap" action={<span className="text-xs text-muted">Logged activity · IST</span>}>
-              <div className="overflow-x-auto p-4">
+              <div role="region" aria-label="Activity heatmap" tabIndex={0} className="overflow-x-auto p-4 focus-visible:outline-2 focus-visible:outline-forest">
                 <table className="w-full min-w-[36rem] border-separate border-spacing-0.5 text-xs text-muted">
                   <thead><tr><td />{hours.map((hour) => <th scope="col" key={hour} className="text-center font-medium">{hour}</th>)}</tr></thead>
                   <tbody>{weekdays.map((day, index) => (

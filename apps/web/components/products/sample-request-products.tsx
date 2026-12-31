@@ -1,4 +1,6 @@
 "use client";
+import { SampleActions } from "./sample-actions";
+import { RelatedHeading } from "@/components/ui/related-heading";
 
 import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState } from "react";
@@ -53,9 +55,14 @@ export function SampleRequestProducts({ sample, onUpdated, backHref }: {
         <button type="button" className="underline" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry</button>
       </span> : !rows ? "Loading products..." : "No products on this request."}>
       {row => <>
+        <RelatedHeading actions={<SampleActions row={row} currentId={sample.id} onChange={saved => {
+          setItems(current => current?.flatMap(item => item.id !== row.id ? [item] : saved ? [saved] : []));
+          if (saved?.id === sample.id) onUpdated(saved);
+        }} />}>
         <Link href={"/samples/" + encodeURIComponent(row.id) + query}
           aria-current={row.id === sample.id ? "page" : undefined}
           className="font-semibold text-forest hover:underline">{row.productName}</Link>
+        </RelatedHeading>
         <p className="text-xs text-muted">{row.productSku} &middot; {sampleNumber(row.number)}</p>
         <p>{row.quantity} &middot; {sampleWorkflow(row).label}</p>
         {row.application && <p className="text-xs text-muted">{row.application}</p>}

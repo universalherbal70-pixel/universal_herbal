@@ -1,0 +1,45 @@
+{
+  "r": "/ai-agents",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "AI Agents",
+      "text": "INSIGHT\n\nAI Agents\n\nAsk general questions or review your CRM data.\n\nGeneral questions\nCRM questions\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 11,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "AI Agents",
+      "text": "INSIGHT\n\nAI Agents\n\nAsk general questions or review your CRM data.\n\nGeneral questions\nCRM questions\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 11,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "AI Agents",
+      "text": "INSIGHT\n\nAI Agents\n\nAsk general questions or review your CRM data.\n\nGeneral questions\nCRM questions\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 11,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/ai-agents",
+  "axe": [],
+  "errors": []
+}

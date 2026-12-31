@@ -1,0 +1,68 @@
+{
+  "r": "/inventory/quotes/new",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Quote Builder",
+      "text": "QUOTES / BUILDER\n\nQuote Builder\n\nBuild proposals, attach line items, and apply discounts.\n\nPreview\nS",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Quote Builder",
+      "text": "QUOTES / BUILDER\n\nQuote Builder\n\nBuild proposals, attach line items, and apply discounts.\n\nPreview\nS",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Quote Builder",
+      "text": "QUOTES / BUILDER\n\nQuote Builder\n\nBuild proposals, attach line items, and apply discounts.\n\nPreview\nS",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory/quotes/new",
+  "wide": [
+    [
+      "SPAN",
+      "sr-only",
+      1,
+      107,
+      "hidden"
+    ],
+    [
+      "DIV",
+      "relative overflow-x-auto focus-visible:outline-emerald",
+      356,
+      688,
+      "auto"
+    ],
+    [
+      "SPAN",
+      "sr-only",
+      1,
+      82,
+      "hidden"
+    ]
+  ],
+  "axe": [],
+  "errors": []
+}

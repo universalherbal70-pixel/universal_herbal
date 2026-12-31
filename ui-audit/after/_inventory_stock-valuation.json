@@ -1,0 +1,42 @@
+{
+  "r": "/inventory/stock-valuation",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Valuation\nStock Overview\nReserved Stock\nLow Stock Alerts\nStock Valu",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Valuation\nStock Overview\nReserved Stock\nLow Stock Alerts\nStock Valu",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Valuation\nStock Overview\nReserved Stock\nLow Stock Alerts\nStock Valu",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory",
+  "axe": [],
+  "errors": []
+}

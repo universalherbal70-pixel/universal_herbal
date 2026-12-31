@@ -1,0 +1,42 @@
+{
+  "r": "/inventory/stock-movements",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Movements\nStock Movements\nStock In\nStock Out\nStock Adjustments\nAll ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Movements\nStock Movements\nStock In\nStock Out\nStock Adjustments\nAll ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nStock Movements\nStock Movements\nStock In\nStock Out\nStock Adjustments\nAll ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory",
+  "axe": [],
+  "errors": []
+}

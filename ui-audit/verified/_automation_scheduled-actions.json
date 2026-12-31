@@ -1,0 +1,45 @@
+{
+  "r": "/automation/scheduled-actions",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Scheduled Actions",
+      "text": "AUTOMATION\n\nScheduled Actions\n\nUpcoming email campaigns that are queued for delivery.\n\nOpen email ca",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Scheduled Actions",
+      "text": "AUTOMATION\n\nScheduled Actions\n\nUpcoming email campaigns that are queued for delivery.\n\nOpen email ca",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Scheduled Actions",
+      "text": "AUTOMATION\n\nScheduled Actions\n\nUpcoming email campaigns that are queued for delivery.\n\nOpen email ca",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/automation/scheduled-actions",
+  "axe": [],
+  "errors": []
+}

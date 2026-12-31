@@ -1,0 +1,45 @@
+{
+  "r": "/batch-expiry/tracking",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Batch & Expiry",
+      "text": "ERP\n\nBatch & Expiry\n\nTrace a batch to its supplier, PO, GRN, inspections, samples and returns.\n\nAdd ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Batch & Expiry",
+      "text": "ERP\n\nBatch & Expiry\n\nTrace a batch to its supplier, PO, GRN, inspections, samples and returns.\n\nAdd ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Batch & Expiry",
+      "text": "ERP\n\nBatch & Expiry\n\nTrace a batch to its supplier, PO, GRN, inspections, samples and returns.\n\nAdd ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/batch-expiry",
+  "axe": [],
+  "errors": []
+}

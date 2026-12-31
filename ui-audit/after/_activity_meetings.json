@@ -1,0 +1,42 @@
+{
+  "r": "/activity/meetings",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Meetings",
+      "text": "ACTIVITY / MEETINGS\n\nMeetings\n\nPast and upcoming meetings.\n\nSchedule\nUpcoming\n\nNo upcoming meetings\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Meetings",
+      "text": "ACTIVITY / MEETINGS\n\nMeetings\n\nPast and upcoming meetings.\n\nSchedule\nUpcoming\n\nNo upcoming meetings\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Meetings",
+      "text": "ACTIVITY / MEETINGS\n\nMeetings\n\nPast and upcoming meetings.\n\nSchedule\nUpcoming\n\nNo upcoming meetings\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/activity/meetings",
+  "axe": [],
+  "errors": []
+}

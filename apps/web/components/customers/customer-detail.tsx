@@ -1,8 +1,11 @@
 "use client";
+import { RelatedHeading } from "@/components/ui/related-heading";
+import { AdminOrderActions } from "@/components/orders/admin-order-actions";
 
 import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { DealActions } from "@/components/deals/deal-actions";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Bell, Building2, ChevronLeft, Plus } from "lucide-react";
 import { AddRelatedOrder } from "@/components/orders/new-order-modal";
@@ -186,7 +189,10 @@ export function CustomerDetail({ id }: { id: string }) {
         addAction={<AddRelatedDeal related={deals.map(row => ({ id: row.id, name: row.name, detail: dealStageLabel(row.stage) }))} origin={{ kind: "contact", id, name: customer.name, associations: linked }} />}
         fields={(row) => [row.name, dealStageLabel(row.stage)]}>
         {(row) => <>
-          <Link href={row.href} className="font-semibold text-forest hover:underline">{row.name}</Link>
+          <div className="flex items-center justify-between gap-2">
+              <Link href={row.href} className="min-w-0 break-words font-semibold text-forest hover:underline">{row.name}</Link>
+              <DealActions deal={row} />
+            </div>
           <p className="capitalize">{dealStageLabel(row.stage)} &middot; {currency(row.value)}</p>
           <DealLineItems details={row.details} />
         </>}
@@ -196,7 +202,7 @@ export function CustomerDetail({ id }: { id: string }) {
       <RelatedPayments orders={orders} />
       <CompanyRecords kind="orders" rows={orders} addAction={<AddRelatedOrder orders={orders} customerIds={[id]} />} fields={(row) => [row.number, row.status]}>
         {(row) => <>
-          <Link href={`/orders/${encodeURIComponent(row.id)}`} className="font-semibold text-forest hover:underline">{row.number}</Link>
+          <RelatedHeading actions={<AdminOrderActions compact order={row} />}><Link href={`/orders/${encodeURIComponent(row.id)}`} className="font-semibold text-forest hover:underline">{row.number}</Link></RelatedHeading>
           <p>{formatDate(row.createdAt)}</p>
           <p className="capitalize">{row.status} &middot; {currency(row.total)}</p>
         </>}

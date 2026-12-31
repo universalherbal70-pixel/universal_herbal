@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { Type } from "class-transformer";
 import { IsArray, ValidateNested, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
@@ -98,6 +98,12 @@ export class DealsController {
       await this.users.findOne(ownerId, true);
     }
     return this.leads.create(dto, user.id, ownerId, true, { contactId: dto.contactId, companyId: dto.companyId, lineItems: dto.lineItems });
+  }
+
+  @Delete(":id")
+  async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
+    await this.users.requireAdmin(user.id);
+    return this.leads.removeDeal(id);
   }
 
   @Patch(":id")

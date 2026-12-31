@@ -1,4 +1,5 @@
 "use client";
+import { useOverlayFocus } from "@/components/ui/use-overlay-focus";
 
 import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
@@ -178,6 +179,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
     onCloseMobile();
   };
 
+  const mobileDialog = useOverlayFocus<HTMLElement>(mobileOpen, closeDrawer);
   const content = (mobile = false) => {
     const closeMenu = mobile ? closeDrawer : () => onPanelChange(null);
     const selectedPanel = mobile ? activeMobilePanel : panel;
@@ -455,7 +457,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
               className="absolute inset-0 bg-forest-deep/50 backdrop-blur-[2px]"
               onClick={closeDrawer}
             />
-            <motion.aside
+            <motion.aside ref={mobileDialog} role="dialog" aria-modal="true" aria-label="Navigation" tabIndex={-1}
               initial={{ x: -300 }}
               animate={{ x: 0 }}
               exit={{ x: -300 }}

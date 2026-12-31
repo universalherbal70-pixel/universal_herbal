@@ -1,0 +1,42 @@
+{
+  "r": "/finance/invoices/new",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Create Invoice",
+      "text": "Create Invoice\nInvoice Information\nInvoice owner\nSubject\nInvoice date\nDue date\nSales commission (₹)\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Create Invoice",
+      "text": "Create Invoice\nInvoice Information\nInvoice owner\nSubject\nInvoice date\nDue date\nSales commission (₹)\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Create Invoice",
+      "text": "Create Invoice\nInvoice Information\nInvoice owner\nSubject\nInvoice date\nDue date\nSales commission (₹)\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/finance/invoices/new",
+  "axe": [],
+  "errors": []
+}

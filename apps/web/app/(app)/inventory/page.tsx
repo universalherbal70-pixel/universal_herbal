@@ -245,7 +245,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
               <p className="text-[12.5px] font-bold text-amber-900">
                 {stats.critical} {stats.critical === 1 ? "product is" : "products are"} at critical stock
               </p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-amber-900/65">
+              <p className="mt-0.5 text-[11px] leading-relaxed text-amber-900">
                 {firstCritical
                   ? `${firstCritical.name} is ${firstCritical.health === "out" ? "out of stock" : "critically low"}. Review it before the next dispatch.`
                   : "Review the affected products before the next dispatch."}
@@ -396,7 +396,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
             </div>
             <span className="chip bg-paper text-muted ring-line">Live ledger</span>
           </div>
-          <div className="mt-3 overflow-x-auto">
+          <div role="region" aria-label="Inventory movements" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
             <table className="data-table min-w-[560px]">
               <thead>
                 <tr>
@@ -460,7 +460,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
             ].map((item) => (
               <div key={item.label} className="flex items-center justify-between border-b border-line/60 pb-2 last:border-0 last:pb-0">
                 <span className="text-[11px] text-muted">{item.label}</span>
-                <span className="text-[12px] font-bold tabular" style={{ color: item.accent }}>
+                <span className="text-[12px] font-bold tabular text-ink-soft">
                   {item.value}
                 </span>
               </div>

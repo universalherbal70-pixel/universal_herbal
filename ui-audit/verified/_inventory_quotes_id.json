@@ -1,0 +1,45 @@
+{
+  "r": "/inventory/quotes/[id]",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Quote Q-001",
+      "text": "QUOTES / Q-001\n\nQuote Q-001\n\nTest contact 0 · ₹0.00 · Draft\n\nPrint / Save PDF\nEdit\nChemical Samples\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Quote Q-001",
+      "text": "QUOTES / Q-001\n\nQuote Q-001\n\nTest contact 0 · ₹0.00 · Draft\n\nPrint / Save PDF\nEdit\nChemical Samples\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Quote Q-001",
+      "text": "QUOTES / Q-001\n\nQuote Q-001\n\nTest contact 0 · ₹0.00 · Draft\n\nPrint / Save PDF\nEdit\nChemical Samples\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory/quotes/[id]",
+  "axe": [],
+  "errors": []
+}

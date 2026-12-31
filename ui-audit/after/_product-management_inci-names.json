@@ -1,0 +1,42 @@
+{
+  "r": "/product-management/inci-names",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nINCI Names\nAdd Product\nAll Products\nProduct Categories\nEdit Produ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nINCI Names\nAdd Product\nAll Products\nProduct Categories\nEdit Produ",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nINCI Names\nAdd Product\nAll Products\nProduct Categories\nEdit Produ",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/products",
+  "axe": [],
+  "errors": []
+}

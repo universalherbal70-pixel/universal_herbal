@@ -1,0 +1,45 @@
+{
+  "r": "/inventory/reserved-stock",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nReserved Stock\nStock Overview\nReserved Stock\nLow Stock Alerts\nStock Valua",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nReserved Stock\nStock Overview\nReserved Stock\nLow Stock Alerts\nStock Valua",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY\n\nReserved Stock\nStock Overview\nReserved Stock\nLow Stock Alerts\nStock Valua",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory",
+  "axe": [],
+  "errors": []
+}

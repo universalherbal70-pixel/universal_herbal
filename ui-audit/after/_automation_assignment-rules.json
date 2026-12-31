@@ -1,0 +1,42 @@
+{
+  "r": "/automation/assignment-rules",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Assignment Rules",
+      "text": "AUTOMATION\n\nAssignment Rules\n\nAssign new CRM leads by source when no owner is selected.\n\nNew workflo",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Assignment Rules",
+      "text": "AUTOMATION\n\nAssignment Rules\n\nAssign new CRM leads by source when no owner is selected.\n\nNew workflo",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Assignment Rules",
+      "text": "AUTOMATION\n\nAssignment Rules\n\nAssign new CRM leads by source when no owner is selected.\n\nNew workflo",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/automation/assignment-rules",
+  "axe": [],
+  "errors": []
+}

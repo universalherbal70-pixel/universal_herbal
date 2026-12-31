@@ -31,7 +31,7 @@ export function QuickActions({ setQuickKind, setDocuments, activityTabs }: {
           <Icon className="size-9 rounded-full border border-line p-2.5 hover:bg-mint" />{label}
         </button>
       ))}
-      {setDocuments && <button type="button" onClick={() => setDocuments(true)} title="Documents" aria-label="Documents"
+      {setDocuments && <button type="button" onClick={() => setDocuments(true)} title="Documents" aria-label="Docs – Documents"
         className="flex cursor-pointer flex-col items-center gap-1 text-xs text-ink hover:text-forest">
         <Folder className="size-9 rounded-full border border-line p-2.5 hover:bg-mint" />Docs
       </button>}

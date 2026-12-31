@@ -1,0 +1,42 @@
+{
+  "r": "/reports/website-analytics",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Website Analytics",
+      "text": "REPORTS & ANALYTICS\n\nWebsite Analytics\n\nWebsite Analytics is not set up yet",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Website Analytics",
+      "text": "REPORTS & ANALYTICS\n\nWebsite Analytics\n\nWebsite Analytics is not set up yet",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Website Analytics",
+      "text": "REPORTS & ANALYTICS\n\nWebsite Analytics\n\nWebsite Analytics is not set up yet",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/website-analytics",
+  "axe": [],
+  "errors": []
+}

@@ -1,0 +1,45 @@
+{
+  "r": "/reports/sample-conversion",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Sample Conversion",
+      "text": "REPORTS & ANALYTICS\n\nSample Conversion\n\nTrack how many sample requests converted, grouped by product",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Sample Conversion",
+      "text": "REPORTS & ANALYTICS\n\nSample Conversion\n\nTrack how many sample requests converted, grouped by product",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Sample Conversion",
+      "text": "REPORTS & ANALYTICS\n\nSample Conversion\n\nTrack how many sample requests converted, grouped by product",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/sample-conversion",
+  "axe": [],
+  "errors": []
+}

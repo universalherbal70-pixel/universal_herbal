@@ -1,0 +1,103 @@
+{
+  "r": "/dashboard/activity",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Activity Dashboard",
+      "text": "DASHBOARD\n\nActivity Dashboard\n\nTrack calls, emails, meetings, and completed tasks over the last 30 d",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Activity Dashboard",
+      "text": "DASHBOARD\n\nActivity Dashboard\n\nTrack calls, emails, meetings, and completed tasks over the last 30 d",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Activity Dashboard",
+      "text": "DASHBOARD\n\nActivity Dashboard\n\nTrack calls, emails, meetings, and completed tasks over the last 30 d",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/dashboard/activity",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "label-content-name-mismatch",
+      1,
+      [
+        [
+          [
+            ".h-10"
+          ],
+          "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ],
+    [
+      "scrollable-region-focusable",
+      3,
+      [
+        [
+          [
+            ".p-5 > .overflow-x-auto"
+          ],
+          "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        ],
+        [
+          [
+            "section:nth-child(1) > .overflow-x-auto"
+          ],
+          "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        ],
+        [
+          [
+            ".overflow-x-auto.p-4"
+          ],
+          "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

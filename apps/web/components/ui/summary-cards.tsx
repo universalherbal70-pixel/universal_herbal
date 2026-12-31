@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 
 type SummaryStat = {
@@ -15,14 +15,15 @@ type SummaryStat = {
 };
 
 export function SummaryCards({ stats, className }: { stats: SummaryStat[]; className: string }) {
+  const reduced = useReducedMotion();
   return (
     <dl className={`grid grid-cols-2 gap-3.5 ${className}`}>
       {stats.map(({ label, value, valueClassName = "text-ink", hint, icon, accent, onSelect, selected }, index) => (
         <motion.div
           key={label}
-          initial={{ opacity: 0, y: 12 }}
+          initial={reduced ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: index * 0.05 }}
+          transition={reduced ? { duration: 0 } : { duration: 0.45, delay: index * 0.05 }}
           className={`card min-w-0 p-4${onSelect ? " relative" : ""}`}
           data-selected={selected}
         >

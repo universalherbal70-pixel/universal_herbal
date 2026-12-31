@@ -153,7 +153,7 @@ export function LeadPreview({ lead, onClose, onEdit, onDelete, onMove, moving }:
             <input
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Add context, next step or a little reminder…"
+              aria-label="Lead note" placeholder="Add context, next step or a little reminder…"
               className="input text-[12px]"
             />
             <button type="button" onClick={addNote} disabled={busy || !note.trim()} className="btn-primary shrink-0 text-[11px]">

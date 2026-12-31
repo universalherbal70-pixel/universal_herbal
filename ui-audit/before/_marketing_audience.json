@@ -1,0 +1,79 @@
+{
+  "r": "/marketing/audience",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Audience Management",
+      "text": "MARKETING\n\nAudience Management\nAll campaigns\nCreate campaign\nEmail\nWhatsApp\nAll contacts\nGranted\nUnk",
+      "bad": [],
+      "tables": 0,
+      "forms": 10,
+      "buttons": 13,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Audience Management",
+      "text": "MARKETING\n\nAudience Management\nAll campaigns\nCreate campaign\nEmail\nWhatsApp\nAll contacts\nGranted\nUnk",
+      "bad": [],
+      "tables": 0,
+      "forms": 10,
+      "buttons": 13,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Audience Management",
+      "text": "MARKETING\n\nAudience Management\nAll campaigns\nCreate campaign\nEmail\nWhatsApp\nAll contacts\nGranted\nUnk",
+      "bad": [],
+      "tables": 0,
+      "forms": 10,
+      "buttons": 13,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/audience",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "label-content-name-mismatch",
+      1,
+      [
+        [
+          [
+            ".h-10"
+          ],
+          "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

@@ -1,0 +1,42 @@
+{
+  "r": "/projects",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Projects",
+      "text": "Projects\n\n2 companies · 16 contacts\n\nAutomation\nNew Project\nACTIVE PROJECTS\n1\nPROJECT TEMPLATES\n3\nPR",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Projects",
+      "text": "Projects\n\n2 companies · 16 contacts\n\nAutomation\nNew Project\nACTIVE PROJECTS\n1\nPROJECT TEMPLATES\n3\nPR",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Projects",
+      "text": "Projects\n\n2 companies · 16 contacts\n\nAutomation\nNew Project\nACTIVE PROJECTS\n1\nPROJECT TEMPLATES\n3\nPR",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/projects",
+  "axe": [],
+  "errors": []
+}

@@ -2,7 +2,7 @@
 
 import type { Kpi } from "@herbal/types";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Sparkline } from "@/components/charts/sparkline";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { cn } from "@/lib/utils";
@@ -11,13 +11,14 @@ const accents = ["#2f7a54", "#4e7a8a", "#c9a24b", "#8a6bbe"];
 
 export function KpiCard({ kpi, index }: { kpi: Kpi; index: number }) {
   const accent = accents[index % accents.length];
+  const reduced = useReducedMotion();
   const negative = kpi.trend === "down";
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={reduced ? false : { opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.05 * index, ease: [0.22, 1, 0.36, 1] }}
+      transition={reduced ? { duration: 0 } : { duration: 0.5, delay: 0.05 * index, ease: [0.22, 1, 0.36, 1] }}
       className="card card-hover group overflow-hidden p-4 sm:p-5"
     >
       <div

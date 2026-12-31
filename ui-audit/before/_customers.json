@@ -1,0 +1,103 @@
+{
+  "r": "/customers",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Contacts",
+      "text": "SALES\n\nContacts\nExport\nCreate Contact\n\nTOTAL CUSTOMERS\n\n16\n\n16 active, VIP or new\n\nVIP CUSTOMERS\n\n0\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 28,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Contacts",
+      "text": "SALES\n\nContacts\nExport\nCreate Contact\n\nTOTAL CUSTOMERS\n\n16\n\n16 active, VIP or new\n\nVIP CUSTOMERS\n\n0\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 28,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Contacts",
+      "text": "SALES\n\nContacts\nExport\nCreate Contact\n\nTOTAL CUSTOMERS\n\n16\n\n16 active, VIP or new\n\nVIP CUSTOMERS\n\n0\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 28,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/customers",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "color-contrast",
+      11,
+      [
+        [
+          [
+            ".p-3\\.5.bg-surface.border:nth-child(1) > .block > .items-start.gap-3.flex > .flex-1.min-w-0 > .text-muted\\/80.mt-1\\.5.text-\\[9\\.5px\\]"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 3.85 (foreground color: #6f8299, background color: #fafdff, font size: 7.1pt (9.5px), font weight: normal). Expected contrast rat"
+        ],
+        [
+          [
+            ".btn-ghost.text-clay[aria-label=\"Delete Test contact 0\"]"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 3.76 (foreground color: #c26a4a, background color: #fafdff, font size: 9.8pt (13px), font weight: normal). Expected contrast rati"
+        ],
+        [
+          [
+            ".btn-ghost.text-clay[aria-label=\"Delete Test contact 15\"]"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 3.76 (foreground color: #c26a4a, background color: #fafdff, font size: 9.8pt (13px), font weight: normal). Expected contrast rati"
+        ]
+      ]
+    ],
+    [
+      "label-content-name-mismatch",
+      1,
+      [
+        [
+          [
+            ".h-10"
+          ],
+          "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

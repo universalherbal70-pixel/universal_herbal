@@ -1,0 +1,42 @@
+{
+  "r": "/login",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Chemical samples, from request to delivery.",
+      "text": "Chemical Samples\n\nCHEMICAL SAMPLE CRM\n\nCHEMICAL SAMPLE MANAGEMENT\n\nChemical samples, from request to",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Chemical samples, from request to delivery.",
+      "text": "Chemical Samples\n\nCHEMICAL SAMPLE CRM\n\nCHEMICAL SAMPLE WORKSPACE\n\nSample catalogue, stock, and custo",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Chemical samples, from request to delivery.",
+      "text": "Chemical Samples\n\nCHEMICAL SAMPLE CRM\n\nCHEMICAL SAMPLE WORKSPACE\n\nSample catalogue, stock, and custo",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 5,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/login",
+  "axe": [],
+  "errors": []
+}

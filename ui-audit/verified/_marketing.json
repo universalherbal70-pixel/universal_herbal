@@ -1,0 +1,45 @@
+{
+  "r": "/marketing",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Marketing Dashboard",
+      "text": "MARKETING\n\nMarketing Dashboard\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived ca",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Marketing Dashboard",
+      "text": "MARKETING\n\nMarketing Dashboard\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived ca",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Marketing Dashboard",
+      "text": "MARKETING\n\nMarketing Dashboard\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived ca",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/dashboard",
+  "axe": [],
+  "errors": []
+}

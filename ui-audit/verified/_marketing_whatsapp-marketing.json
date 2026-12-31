@@ -1,0 +1,45 @@
+{
+  "r": "/marketing/whatsapp-marketing",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "WhatsApp Marketing",
+      "text": "MARKETING\n\nWhatsApp Marketing\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived cam",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "WhatsApp Marketing",
+      "text": "MARKETING\n\nWhatsApp Marketing\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived cam",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "WhatsApp Marketing",
+      "text": "MARKETING\n\nWhatsApp Marketing\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived cam",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/whatsapp-marketing",
+  "axe": [],
+  "errors": []
+}

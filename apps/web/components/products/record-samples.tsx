@@ -1,4 +1,6 @@
 "use client";
+import { SampleActions } from "./sample-actions";
+import { RelatedHeading } from "@/components/ui/related-heading";
 
 import { hasAdminAccess } from "@herbal/types";
 import { RecordList } from "@/components/ui/record-list";
@@ -87,9 +89,13 @@ export function RecordSamples({ contacts, companyId, deal, company, sample }: {
         <p className="font-semibold">{items[0].contactPerson} &middot; {sampleDate(items[0].requestedOn)}</p>
         <RecordList label="Products" className="divide-y divide-line">
           {items.map(row => <li key={row.id} className="py-2">
+            <RelatedHeading actions={<SampleActions row={row} currentId={sample?.id} onChange={saved => {
+              setRequests(current => current?.flatMap(item => item.id !== row.id ? [item] : saved ? [saved] : []));
+            }} />}>
             <Link className="font-semibold text-forest hover:underline" href={"/samples/" + encodeURIComponent(row.id)}>
               {row.productName} &middot; {row.quantity}
             </Link>
+            </RelatedHeading>
             <p className="text-xs text-muted">{sampleNumber(row.number)} &middot; {sampleWorkflow(row).label}</p>
           </li>)}
         </RecordList>

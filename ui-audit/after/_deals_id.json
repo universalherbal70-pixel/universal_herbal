@@ -1,0 +1,42 @@
+{
+  "r": "/deals/[id]",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Admin company",
+      "text": "Deals\nActions\nAdmin company\n\nAmount: ₹0\n\nClose Date:  30 Jan 2027\n\nPipeline: Sales Pipeline\n\nDeal St",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 40,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Admin company",
+      "text": "Deals\nActions\nAdmin company\n\nAmount: ₹0\n\nClose Date:  30 Jan 2027\n\nPipeline: Sales Pipeline\n\nDeal St",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 39,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Admin company",
+      "text": "Deals\nActions\nAdmin company\n\nAmount: ₹0\n\nClose Date:  30 Jan 2027\n\nPipeline: Sales Pipeline\n\nDeal St",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 39,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/deals/[id]",
+  "axe": [],
+  "errors": []
+}

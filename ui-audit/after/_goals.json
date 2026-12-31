@@ -1,0 +1,42 @@
+{
+  "r": "/goals",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Goals",
+      "text": "REPORTS & GOALS\n\nGoals\n\nTARGETS\n\nProgress against plan\n0 months\nNo targets saved yet.\n\nLATEST TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Goals",
+      "text": "REPORTS & GOALS\n\nGoals\n\nTARGETS\n\nProgress against plan\n0 months\nNo targets saved yet.\n\nLATEST TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Goals",
+      "text": "REPORTS & GOALS\n\nGoals\n\nTARGETS\n\nProgress against plan\n0 months\nNo targets saved yet.\n\nLATEST TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/goals",
+  "axe": [],
+  "errors": []
+}

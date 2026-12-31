@@ -255,7 +255,7 @@ function OrderPayments() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search reference, order or customer…"
+              aria-label="Search reference, order or customer" placeholder="Search reference, order or customer…"
               className="input pl-9 text-[12px]"
             />
           </div>

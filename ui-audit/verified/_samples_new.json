@@ -1,0 +1,42 @@
+{
+  "r": "/samples/new",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "text": "Go to sample requests",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "text": "Go to sample requests",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "text": "Go to sample requests",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/samples/new",
+  "axe": [],
+  "errors": []
+}

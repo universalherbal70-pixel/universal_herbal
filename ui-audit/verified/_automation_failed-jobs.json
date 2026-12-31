@@ -1,0 +1,45 @@
+{
+  "r": "/automation/failed-jobs",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Failed Jobs",
+      "text": "AUTOMATION\n\nFailed Jobs\n\nNo failed jobs",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Failed Jobs",
+      "text": "AUTOMATION\n\nFailed Jobs\n\nNo failed jobs",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Failed Jobs",
+      "text": "AUTOMATION\n\nFailed Jobs\n\nNo failed jobs",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/automation/failed-jobs",
+  "axe": [],
+  "errors": []
+}

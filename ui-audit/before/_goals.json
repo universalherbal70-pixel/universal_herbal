@@ -1,0 +1,91 @@
+{
+  "r": "/goals",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Goals",
+      "text": "REPORTS & GOALS\n\nGoals\n\nTARGETS\n\nProgress against plan\n0 months\nNo targets saved yet.\n\nLATEST TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Goals",
+      "text": "REPORTS & GOALS\n\nGoals\n\nTARGETS\n\nProgress against plan\n0 months\nNo targets saved yet.\n\nLATEST TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Goals",
+      "text": "REPORTS & GOALS\n\nGoals\n\nTARGETS\n\nProgress against plan\n0 months\nNo targets saved yet.\n\nLATEST TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 0,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/goals",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "color-contrast",
+      1,
+      [
+        [
+          [
+            ".leading-relaxed"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 4.05 (foreground color: #9d6e51, background color: #eef7ff, font size: 8.3pt (11px), font weight: normal). Expected contrast rati"
+        ]
+      ]
+    ],
+    [
+      "label-content-name-mismatch",
+      1,
+      [
+        [
+          [
+            ".h-10"
+          ],
+          "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

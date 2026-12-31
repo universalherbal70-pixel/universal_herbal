@@ -1,0 +1,42 @@
+{
+  "r": "/purchasing/supplier-quotations",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nPURCHASING\n\nSupplier Quotations\n\nCompare supplier prices, validity dates,",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nPURCHASING\n\nSupplier Quotations\n\nCompare supplier prices, validity dates,",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nPURCHASING\n\nSupplier Quotations\n\nCompare supplier prices, validity dates,",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/purchasing",
+  "axe": [],
+  "errors": []
+}

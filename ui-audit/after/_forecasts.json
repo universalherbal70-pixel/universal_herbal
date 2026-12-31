@@ -1,0 +1,42 @@
+{
+  "r": "/forecasts",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Sales Forecast",
+      "text": "SALES\n\nSales Forecast\n\nSee how projected deal revenue compares with your sales target.\n\nSALES TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Sales Forecast",
+      "text": "SALES\n\nSales Forecast\n\nSee how projected deal revenue compares with your sales target.\n\nSALES TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Sales Forecast",
+      "text": "SALES\n\nSales Forecast\n\nSee how projected deal revenue compares with your sales target.\n\nSALES TARGET",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/forecasts",
+  "axe": [],
+  "errors": []
+}

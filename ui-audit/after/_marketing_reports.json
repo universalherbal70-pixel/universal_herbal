@@ -1,0 +1,42 @@
+{
+  "r": "/marketing/reports",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Marketing Reports",
+      "text": "MARKETING\n\nMarketing Reports\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived camp",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Marketing Reports",
+      "text": "MARKETING\n\nMarketing Reports\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived camp",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Marketing Reports",
+      "text": "MARKETING\n\nMarketing Reports\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived camp",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/reports",
+  "axe": [],
+  "errors": []
+}

@@ -4,6 +4,7 @@ import { useRecordSearch } from "@/lib/use-record-search";
 import { ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { DealActions } from "@/components/deals/deal-actions";
 import { NewDealForm } from "@/components/deals/new-deal-form";
 import { Briefcase, Building2, CircleX, IndianRupee, Plus, Target, TrendingUp, Trophy, UserRound, X } from "lucide-react";
 import { currency } from "@herbal/shared";
@@ -166,8 +167,7 @@ export function SalesPipeline({ initialSource = "all" }: { initialSource?: strin
             const contact = dealDetails ? dealDetails.contactName : company ? deal.name : undefined;
             const isMoving = moving.includes(deal.id);
             return (
-              <Link href={deal.href} draggable={false} prefetch={false} aria-label={`Deal: ${dealTitle(deal)}`}
-                className="block rounded-xl focus-visible:outline-2 focus-visible:outline-forest">
+              <div className="relative">
                 <PipelineCard
                   title={dealTitle(deal)}
                   subtitle={[dealDetails ? company : undefined, contact].filter(Boolean).join(" / ")}
@@ -177,16 +177,27 @@ export function SalesPipeline({ initialSource = "all" }: { initialSource?: strin
                   closeAt={deal.actualCloseAt ?? deal.expectedCloseAt}
                   closed={deal.stage === "won" && Boolean(deal.actualCloseAt)}
                   footer={(
+                    <>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
                       <span className="flex items-center gap-1.5">
                         <UserRound aria-hidden="true" className="size-3.5 shrink-0" /> {ownerName(deal)}
                       </span>
                       {isMoving && <span role="status">Moving...</span>}
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link href={deal.href} draggable={false} prefetch={false} aria-label={`View details for deal: ${dealTitle(deal)}`}
+                        className="text-xs font-semibold text-forest hover:underline after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2">
+                        View details
+                      </Link>
+                      <DealActions deal={deal} disabled={isMoving}
+                        onEdited={updated => setRecords(rows => rows.map(row => row.id === deal.id ? pipelineDeal(updated) : row))}
+                        onDeleted={() => setRecords(rows => rows.filter(row => row.id !== deal.id))} />
+                    </div>
+                  </>
                   )}
                   draggable={draggable}
                 />
-              </Link>
+              </div>
             );
           }}
         />

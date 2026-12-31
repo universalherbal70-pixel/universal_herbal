@@ -1,0 +1,42 @@
+{
+  "r": "/dashboard/activity",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Activity Dashboard",
+      "text": "DASHBOARD\n\nActivity Dashboard\n\nTrack calls, emails, meetings, and completed tasks over the last 30 d",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Activity Dashboard",
+      "text": "DASHBOARD\n\nActivity Dashboard\n\nTrack calls, emails, meetings, and completed tasks over the last 30 d",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Activity Dashboard",
+      "text": "DASHBOARD\n\nActivity Dashboard\n\nTrack calls, emails, meetings, and completed tasks over the last 30 d",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/dashboard/activity",
+  "axe": [],
+  "errors": []
+}

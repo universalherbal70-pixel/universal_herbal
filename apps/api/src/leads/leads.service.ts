@@ -345,6 +345,12 @@ export class LeadsService {
     return this.findOne(id, true);
   }
 
+  async removeDeal(id: string) {
+    const result = await this.prisma.deal.deleteMany({ where: { id } });
+    if (!result.count) throw new NotFoundException("Deal not found");
+    return { id, deleted: true };
+  }
+
   async remove(id: string) {
     const result = await this.prisma.lead.deleteMany({ where: { id, stage: { not: "converted" } } });
     if (!result.count) throw new NotFoundException("Lead not found");

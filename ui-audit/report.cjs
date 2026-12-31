@@ -1,0 +1,10 @@
+﻿const fs=require('fs'),path=require('path'),root=__dirname;
+const read=f=>JSON.parse(fs.readFileSync(path.join(root,f),'utf8'));
+const inv=read('verified/inventory.json'),checks=read('after/checks.json');
+const key=r=>r.replaceAll('/','_').replaceAll(/[^a-z0-9_-]/gi,'');
+const routes=inv.paths.map(r=>{const file=key(r),a=read('verified/'+file+'.json'),b=read('before/'+file+'.json');return {r,file,to:a.to,status:a.status,baseline:b.axe?.reduce((s,v)=>s+v[1],0)||0,baselineText:b.views.map(v=>v.text),views:a.views.map(v=>({width:v.width,overflow:v.overflow,findings:v.axe?.length,tables:v.tables,forms:v.forms,buttons:v.buttons})),errors:a.errors,failure:a.failure}});
+const csv=['Route,Destination,HTTP,Width,Page overflow px,Automated rule violations,Visible tables,Visible forms,Visible buttons',...routes.flatMap(x=>x.views.map(v=>[x.r,x.to,x.status,...Object.values(v)].join(',')))].join('\n');
+fs.writeFileSync(path.join(root,'coverage.csv'),csv);
+const template=fs.readFileSync(path.join(root,'template.html'),'utf8');
+fs.writeFileSync(path.join(root,'report.html'),template.replace('ROUTES_DATA',JSON.stringify(routes)).replace('CHECK_RESULTS',JSON.stringify(checks)));
+console.log(routes.length,checks.length);

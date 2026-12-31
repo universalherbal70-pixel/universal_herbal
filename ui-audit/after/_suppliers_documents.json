@@ -1,0 +1,42 @@
+{
+  "r": "/suppliers/documents",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nSupplier quotations and purchase orders on record.\n\nAdd Supplier\nSUPPLIERS\n0\nACTIVE ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nSupplier quotations and purchase orders on record.\n\nAdd Supplier\nSUPPLIERS\n0\nACTIVE ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nSupplier quotations and purchase orders on record.\n\nAdd Supplier\nSUPPLIERS\n0\nACTIVE ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/suppliers",
+  "axe": [],
+  "errors": []
+}

@@ -1,0 +1,42 @@
+{
+  "r": "/marketing/email-marketing",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Email Marketing",
+      "text": "MARKETING\n\nEmail Marketing\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived campai",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Email Marketing",
+      "text": "MARKETING\n\nEmail Marketing\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived campai",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Email Marketing",
+      "text": "MARKETING\n\nEmail Marketing\nAll campaigns\nCreate campaign\nTOTAL CAMPAIGNS\n0\nExcluding archived campai",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 11,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/email-marketing",
+  "axe": [],
+  "errors": []
+}

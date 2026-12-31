@@ -1,4 +1,5 @@
 "use client";
+import { useOverlayFocus } from "@/components/ui/use-overlay-focus";
 
 import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +33,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const isAdmin = hasAdminAccess(user?.role);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const panel = useOverlayFocus<HTMLDivElement>(open, () => onOpenChange(false));
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -168,6 +170,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.985 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            ref={panel} role="dialog" aria-modal="true" aria-label="Search CRM" tabIndex={-1}
             className="relative w-full max-w-xl overflow-hidden rounded-[24px] border border-line bg-surface shadow-lift"
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
@@ -178,13 +181,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 event.preventDefault();
                 setActive((current) => Math.max(current - 1, 0));
               }
-              if (event.key === "Enter") {
+              if (event.key === "Enter" && event.target === inputRef.current) {
                 event.preventDefault();
                 go(Object.values(groups).flat()[active] ?? results[0]);
               }
-              if (event.key === "Escape") {
-                onOpenChange(false);
-              }
+
             }}
           >
             <div className="flex items-center gap-3 border-b border-line/80 px-4">

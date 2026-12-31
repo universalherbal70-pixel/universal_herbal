@@ -1,0 +1,42 @@
+{
+  "r": "/marketing/audience",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Audience Management",
+      "text": "MARKETING\n\nAudience Management\nAll campaigns\nCreate campaign\nEmail\nWhatsApp\nAll contacts\nGranted\nUnk",
+      "bad": [],
+      "tables": 0,
+      "forms": 10,
+      "buttons": 13,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Audience Management",
+      "text": "MARKETING\n\nAudience Management\nAll campaigns\nCreate campaign\nEmail\nWhatsApp\nAll contacts\nGranted\nUnk",
+      "bad": [],
+      "tables": 0,
+      "forms": 10,
+      "buttons": 13,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Audience Management",
+      "text": "MARKETING\n\nAudience Management\nAll campaigns\nCreate campaign\nEmail\nWhatsApp\nAll contacts\nGranted\nUnk",
+      "bad": [],
+      "tables": 0,
+      "forms": 10,
+      "buttons": 13,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/marketing/audience",
+  "axe": [],
+  "errors": []
+}

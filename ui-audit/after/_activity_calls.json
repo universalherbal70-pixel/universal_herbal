@@ -1,0 +1,42 @@
+{
+  "r": "/activity/calls",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Calls",
+      "text": "ACTIVITY / CALLS\n\nCalls\n\nLogged and scheduled calls.\n\nNew Call\nTODAY\n0\nCONNECT RATE\n—\nLast 30 days\nA",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 8,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Calls",
+      "text": "ACTIVITY / CALLS\n\nCalls\n\nLogged and scheduled calls.\n\nNew Call\nTODAY\n0\nCONNECT RATE\n—\nLast 30 days\nA",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 8,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Calls",
+      "text": "ACTIVITY / CALLS\n\nCalls\n\nLogged and scheduled calls.\n\nNew Call\nTODAY\n0\nCONNECT RATE\n—\nLast 30 days\nA",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 8,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/activity/calls",
+  "axe": [],
+  "errors": []
+}

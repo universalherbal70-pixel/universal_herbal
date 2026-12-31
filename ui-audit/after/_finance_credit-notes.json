@@ -1,0 +1,42 @@
+{
+  "r": "/finance/credit-notes",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Credit Notes",
+      "text": "FINANCE\n\nCredit Notes\nInvoice or bill\nSelect a finalized document\nIssue credit note\nCredit notes\n\nNo",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Credit Notes",
+      "text": "FINANCE\n\nCredit Notes\nInvoice or bill\nSelect a finalized document\nIssue credit note\nCredit notes\n\nNo",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Credit Notes",
+      "text": "FINANCE\n\nCredit Notes\nInvoice or bill\nSelect a finalized document\nIssue credit note\nCredit notes\n\nNo",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/finance/credit-notes",
+  "axe": [],
+  "errors": []
+}

@@ -1,4 +1,5 @@
 "use client";
+import { SampleDelete } from "./sample-actions";
 
 import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState } from "react";
@@ -195,7 +196,7 @@ export function SampleProducts() {
                     </td>
                     <td className="max-w-72 whitespace-pre-wrap break-words text-xs text-ink-soft">
                       <button type="button" className="grid max-w-60 gap-1 text-left hover:underline"
-                        aria-label={"Description for " + item.productName + " " + sampleNumber(item.number)}
+                        aria-label={"View description for " + item.productName + " " + sampleNumber(item.number)}
                         onClick={() => setDescription(item)}>
                         <span className="font-semibold text-forest">View description</span>
                         <span className="line-clamp-2">{item.discussion || item.samplingNotes || item.feedback || item.followUpNotes}</span>
@@ -213,10 +214,13 @@ export function SampleProducts() {
                     <td className="whitespace-nowrap text-xs">{sampleDate(item.dispatchedOn)}</td>
                     <td><span className={cn("chip whitespace-nowrap", sampleStatusStyles[label])}>{label}</span></td>
                     {isAdmin && <td>
+                      <div className="flex items-center gap-1.5">
                       <button type="button" className="icon-btn size-8" title="Edit sample product"
                         aria-label={`Edit ${sampleNumber(item.number)}`} onClick={() => setEditing(item)}>
                         <Pencil aria-hidden="true" className="size-3.5" />
                       </button>
+                      <SampleDelete row={item} onDeleted={() => setRequests(rows => rows?.filter(row => row.id !== item.id))} />
+                      </div>
                     </td>}
                   </tr>
                 );

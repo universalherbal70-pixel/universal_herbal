@@ -1,0 +1,45 @@
+{
+  "r": "/inventory/warehouses",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Warehouse Dashboard",
+      "text": "ERP\n\nWarehouse Dashboard\nReceived Stock\nAdd Warehouse\n\nWAREHOUSE\n\nAll Warehouses\nWAREHOUSES\n1\nASSIGN",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 8,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Warehouse Dashboard",
+      "text": "ERP\n\nWarehouse Dashboard\nReceived Stock\nAdd Warehouse\n\nWAREHOUSE\n\nAll Warehouses\nWAREHOUSES\n1\nASSIGN",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 8,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Warehouse Dashboard",
+      "text": "ERP\n\nWarehouse Dashboard\nReceived Stock\nAdd Warehouse\n\nWAREHOUSE\n\nAll Warehouses\nWAREHOUSES\n1\nASSIGN",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 8,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory/warehouses",
+  "axe": [],
+  "errors": []
+}

@@ -1,0 +1,42 @@
+{
+  "r": "/support/cases/[id]",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "T-0001 | Delivery inquiry",
+      "text": "Cases\n\nTICKET DETAILS\n\nT-0001 | Delivery inquiry\n\nMedium priority / Open / Test contact 0\n\nResolve\nA",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "T-0001 | Delivery inquiry",
+      "text": "Cases\n\nTICKET DETAILS\n\nT-0001 | Delivery inquiry\n\nMedium priority / Open / Test contact 0\n\nResolve\nA",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "T-0001 | Delivery inquiry",
+      "text": "Cases\n\nTICKET DETAILS\n\nT-0001 | Delivery inquiry\n\nMedium priority / Open / Test contact 0\n\nResolve\nA",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 3,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/support/cases/[id]",
+  "axe": [],
+  "errors": []
+}

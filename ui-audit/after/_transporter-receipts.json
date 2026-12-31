@@ -1,0 +1,42 @@
+{
+  "r": "/transporter-receipts",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Transporter Receipts",
+      "text": "SALES\n\nTransporter Receipts\n\nCheck delivery evidence and share the receipt status with Sales and Fin",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 2,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Transporter Receipts",
+      "text": "SALES\n\nTransporter Receipts\n\nCheck delivery evidence and share the receipt status with Sales and Fin",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 2,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Transporter Receipts",
+      "text": "SALES\n\nTransporter Receipts\n\nCheck delivery evidence and share the receipt status with Sales and Fin",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 2,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/transporter-receipts",
+  "axe": [],
+  "errors": []
+}

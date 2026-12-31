@@ -137,7 +137,7 @@ function FinanceTable({ title, headers, rows, actions }: {
         <h2 className="section-title">{title}</h2>{actions}
       </div>
       {rows.length ? (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
           <table className="data-table">
             <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{pagination.items.map(({ id, cells }) => <tr key={id}>{cells.map((cell, index) => <td key={headers[index]}>{cell || "—"}</td>)}</tr>)}</tbody>

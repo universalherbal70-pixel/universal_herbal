@@ -1,0 +1,45 @@
+{
+  "r": "/activity/email/compose",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Compose email",
+      "text": "ACTIVITY / EMAIL\n\nCompose email\nInbox\nIndividual\nBulk email\nTo\nSubject\nMessage\nPlan for later\nCancel",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Compose email",
+      "text": "ACTIVITY / EMAIL\n\nCompose email\nInbox\nIndividual\nBulk email\nTo\nSubject\nMessage\nPlan for later\nCancel",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Compose email",
+      "text": "ACTIVITY / EMAIL\n\nCompose email\nInbox\nIndividual\nBulk email\nTo\nSubject\nMessage\nPlan for later\nCancel",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/activity/email/compose",
+  "axe": [],
+  "errors": []
+}

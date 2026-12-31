@@ -1,4 +1,7 @@
 "use client";
+import { RelatedHeading } from "@/components/ui/related-heading";
+import { CustomerActions } from "@/components/customers/customer-actions";
+import { AccountActions } from "@/components/accounts/account-actions";
 
 import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState, type ReactNode } from "react";
@@ -27,7 +30,7 @@ export function DealOverview({ record, source, onChange, children }: {
   onChange: (record: Lead) => void;
   children: ReactNode;
 }) {
-  const { directory, onCompany } = useDealDirectory();
+  const { directory, onCompany, onCompanyDeleted } = useDealDirectory();
   const [quickKind, setQuickKind] = useState<SalesActivityKind>();
   const [documents, setDocuments] = useState(false);
   const title = source === "lead" || record.details?.deal ? record.name : record.company?.trim() || record.name;
@@ -40,7 +43,7 @@ export function DealOverview({ record, source, onChange, children }: {
     </div>
   );
 
-  const related = <DealRelatedRecords onCompany={onCompany} record={record} source={source} onChange={onChange} directory={directory} />;
+  const related = <DealRelatedRecords onCompanyDeleted={onCompanyDeleted} onCompany={onCompany} record={record} source={source} onChange={onChange} directory={directory} />;
   const scope = {
     dealDetails: record.details, deal, records: new Set([`${source}:${record.id}`, ...dealTimelineRecords(record), ...(record.details?.convertedLeadId ? [`lead:${record.details.convertedLeadId}`] : [])]), emails: new Set(record.email ? [normalize(record.email)] : []),
     quickKind, closeQuickAction: () => setQuickKind(undefined),
@@ -82,7 +85,7 @@ export function useDealDirectory() {
   function onCompany(row: BusinessAccount) {
     setDirectory(previous => [row, ...(previous ?? []).filter(item => item.id !== row.id)]);
   }
-  return { directory, onCompany };
+  return { directory, onCompany, onCompanyDeleted: (id: string) => setDirectory(rows => rows?.filter(row => row.id !== id) ?? rows) };
 }
 
 export function primaryDealCompany(record: Lead, directory?: BusinessAccount[] | null) {
@@ -90,7 +93,8 @@ export function primaryDealCompany(record: Lead, directory?: BusinessAccount[] |
   return matches.find(row => record.details?.linkedCompanyIds?.includes(row.id)) ?? (matches.length === 1 ? matches[0] : undefined);
 }
 
-export function DealRelatedRecords({ record, source, onChange, directory, onCompany }: {
+export function DealRelatedRecords({ record, source, onChange, directory, onCompany, onCompanyDeleted }: {
+  onCompanyDeleted: (id: string) => void;
   onCompany: (row: BusinessAccount) => void;
   record: Lead;
   source: "deal" | "lead";
@@ -154,9 +158,11 @@ export function DealRelatedRecords({ record, source, onChange, directory, onComp
         emptyText={named.length > 1 ? "Several contacts match the name on this deal." : undefined}
         fields={(row) => [row.name, row.email, row.phone, row.company]}>
         {(row) => <>
+          <RelatedHeading actions={<CustomerActions compact customer={row} />}>
           <Link href={`/customers/${encodeURIComponent(row.id)}`} className="flex items-center gap-2 font-semibold text-forest hover:underline">
             <UserRound className="size-4 shrink-0" />{row.name}
           </Link>
+          </RelatedHeading>
           {row.contactDetails?.title && <p>{row.contactDetails.title}</p>}
           {row.email && <a className="block hover:underline" href={`mailto:${row.email}`}>{row.email}</a>}
           {row.phone && <a className="block hover:underline" href={`tel:${row.phone}`}>{row.phone}</a>}
@@ -167,9 +173,11 @@ export function DealRelatedRecords({ record, source, onChange, directory, onComp
           matches.length > 1 ? (source === "deal" ? "Several companies match the name on this deal." : "Several companies match. Select a company with Add.") : undefined}
         fields={(row) => [row.name, row.website, row.email, row.phone]}>
         {(row) => <>
+          <RelatedHeading actions={<AccountActions compact account={row} onUpdated={onCompany} onDeleted={() => onCompanyDeleted(row.id)} />}>
           <Link href={`/accounts/${encodeURIComponent(row.id)}`} className="flex items-center gap-2 font-semibold text-forest hover:underline">
             <Building2 className="size-4 shrink-0" />{row.name}
           </Link>
+          </RelatedHeading>
           {row.id === primary?.id && <span className="chip bg-mint text-forest">Primary</span>}
           {row.website && <p>{row.website}</p>}
           {row.email && <a className="block hover:underline" href={`mailto:${row.email}`}>{row.email}</a>}

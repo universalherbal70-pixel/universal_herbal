@@ -1,0 +1,45 @@
+{
+  "r": "/customers",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Contacts",
+      "text": "SALES\n\nContacts\nExport\nCreate Contact\n\nTOTAL CUSTOMERS\n\n16\n\n16 active, VIP or new\n\nVIP CUSTOMERS\n\n0\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 28,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Contacts",
+      "text": "SALES\n\nContacts\nExport\nCreate Contact\n\nTOTAL CUSTOMERS\n\n16\n\n16 active, VIP or new\n\nVIP CUSTOMERS\n\n0\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 28,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Contacts",
+      "text": "SALES\n\nContacts\nExport\nCreate Contact\n\nTOTAL CUSTOMERS\n\n16\n\n16 active, VIP or new\n\nVIP CUSTOMERS\n\n0\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 28,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/customers",
+  "axe": [],
+  "errors": []
+}

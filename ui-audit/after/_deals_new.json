@@ -1,0 +1,42 @@
+{
+  "r": "/deals/new",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Create Deal",
+      "text": "Create Deal\nDeal name *\nPipeline *\nSales Pipeline\nDeal stage *\nAmount\nClose date\nDeal owner\nTest adm",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Create Deal",
+      "text": "Create Deal\nDeal name *\nPipeline *\nSales Pipeline\nDeal stage *\nAmount\nClose date\nDeal owner\nTest adm",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 3,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Create Deal",
+      "text": "Create Deal\nDeal name *\nPipeline *\nSales Pipeline\nDeal stage *\nAmount\nClose date\nDeal owner\nTest adm",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 3,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/deals/new",
+  "axe": [],
+  "errors": []
+}

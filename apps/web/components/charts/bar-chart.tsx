@@ -40,10 +40,10 @@ export function BarChart({
                   style={{
                     background: `linear-gradient(90deg, ${item.accent ?? "#2f7a54"}, ${item.accent ?? "#2f7a54"}cc)`,
                   }}
-                  initial={reduced ? undefined : { width: 0 }}
+                  initial={reduced ? false : { width: 0 }}
                   whileInView={reduced ? undefined : { width: `${width}%` }}
                   viewport={{ once: true, amount: 0.6 }}
-                  transition={{ duration: 0.9, delay: 0.08 * index, ease: [0.22, 1, 0.36, 1] }}
+                  transition={reduced ? { duration: 0 } : { duration: 0.9, delay: 0.08 * index, ease: [0.22, 1, 0.36, 1] }}
                   animate={reduced ? { width: `${width}%` } : undefined}
                 />
               </div>

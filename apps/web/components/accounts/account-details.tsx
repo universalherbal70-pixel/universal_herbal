@@ -1,7 +1,10 @@
 "use client";
+import { RelatedHeading } from "@/components/ui/related-heading";
+import { AdminOrderActions } from "@/components/orders/admin-order-actions";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { DealActions } from "@/components/deals/deal-actions";
 import { useRouter } from "next/navigation";
 import { currency } from "@herbal/shared";
 import { customerTypeLabels, type BusinessAccount, type BusinessAddress } from "@herbal/types";
@@ -98,7 +101,10 @@ export function AccountDetails({ id }: { id: string }) {
           fields={(row) => [row.name, dealStageLabel(row.stage), row.details?.deal?.contactName]}>
           {(row) => (
             <>
-              <Link href={row.href} className="font-semibold text-forest hover:underline">{row.name}</Link>
+              <div className="flex items-center justify-between gap-2">
+              <Link href={row.href} className="min-w-0 break-words font-semibold text-forest hover:underline">{row.name}</Link>
+              <DealActions deal={row} />
+            </div>
               {row.details?.deal?.contactName && <p>{row.details.deal.contactName}</p>}
               <DealLineItems details={row.details} />
               <p className="text-muted"><span className="capitalize">{dealStageLabel(row.stage)}</span> &middot; {currency(row.value)}</p>
@@ -112,7 +118,7 @@ export function AccountDetails({ id }: { id: string }) {
           fields={(order) => [order.number, order.customerName, order.status]}>
           {(order) => (
             <>
-              <Link href={`/orders/${encodeURIComponent(order.id)}`} className="font-semibold text-forest hover:underline">{order.number}</Link>
+              <RelatedHeading actions={<AdminOrderActions compact order={order} />}><Link href={`/orders/${encodeURIComponent(order.id)}`} className="font-semibold text-forest hover:underline">{order.number}</Link></RelatedHeading>
               <p>{order.customerName}</p>
               <p className="text-muted"><span className="capitalize">{order.status}</span> &middot; {currency(order.total)}</p>
             </>

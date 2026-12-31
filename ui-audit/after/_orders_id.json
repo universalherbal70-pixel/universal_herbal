@@ -1,0 +1,42 @@
+{
+  "r": "/orders/[id]",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Test contact 0",
+      "text": "Sales Orders\nLegacy\n\nSO-123\n\nTest contact 0\n\n₹500 · 2 items\n\nExpected 20 Dec 2026\n\nStatus\nPending\nMa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 38,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Test contact 0",
+      "text": "Sales Orders\nLegacy\n\nSO-123\n\nTest contact 0\n\n₹500 · 2 items\n\nExpected 20 Dec 2026\n\nStatus\nPending\nMa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 37,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Test contact 0",
+      "text": "Sales Orders\nLegacy\n\nSO-123\n\nTest contact 0\n\n₹500 · 2 items\n\nExpected 20 Dec 2026\n\nStatus\nPending\nMa",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 37,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/orders/[id]",
+  "axe": [],
+  "errors": []
+}

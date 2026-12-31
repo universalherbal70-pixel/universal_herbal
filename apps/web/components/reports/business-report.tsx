@@ -212,7 +212,7 @@ export function BusinessReport({ kind }: { kind: BusinessReportKind }) {
       </div> : !ready ? <p className="p-4 text-sm text-muted" role="status">Loading report...</p> : !rows.length
         ? <div className="p-4"><EmptyState title={term ? "No matching records" : "No report records yet"} /></div>
         : <>
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Report results" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
             <table className="data-table min-w-[680px]">
               <thead><tr>{report.columns.map(({ label }) => <th key={label} scope="col">{label}</th>)}</tr></thead>
               <tbody>{pagination.items.map(({ id, values }) => <tr key={id}>

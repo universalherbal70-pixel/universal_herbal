@@ -1,0 +1,42 @@
+{
+  "r": "/accounts",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Companies",
+      "text": "SALES\n\nCompanies\nCreate Company\nTOTAL COMPANIES\n2\nAcross the workspace\nMY COMPANIES\n0\nAssigned to yo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Companies",
+      "text": "SALES\n\nCompanies\nCreate Company\nTOTAL COMPANIES\n2\nAcross the workspace\nMY COMPANIES\n0\nAssigned to yo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Companies",
+      "text": "SALES\n\nCompanies\nCreate\nTOTAL COMPANIES\n2\nAcross the workspace\nMY COMPANIES\n0\nAssigned to you\nUNASSI",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/accounts",
+  "axe": [],
+  "errors": []
+}

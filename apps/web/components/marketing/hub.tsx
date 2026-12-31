@@ -370,7 +370,7 @@ function Listing({
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Campaigns" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest">
             <table className="data-table min-w-[760px] [&_tbody_td]:px-3 [&_tbody_td]:py-2.5 [&_thead_th]:px-3">
               <thead>
                 <tr>

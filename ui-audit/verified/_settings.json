@@ -1,0 +1,45 @@
+{
+  "r": "/settings",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "General",
+      "text": "SETTINGS\n\nGeneral\n\nManage workspace details, notifications, and account access.\n\nUp to date\nBack\nYou",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 24,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "General",
+      "text": "SETTINGS\n\nGeneral\n\nManage workspace details, notifications, and account access.\n\nUp to date\nBack\nYou",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 24,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "General",
+      "text": "SETTINGS\n\nGeneral\n\nManage workspace details, notifications, and account access.\n\nUp to date\nBack\nYou",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 24,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/settings",
+  "axe": [],
+  "errors": []
+}

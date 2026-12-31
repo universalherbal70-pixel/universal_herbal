@@ -1,0 +1,45 @@
+{
+  "r": "/reports/sales",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Sales Reports",
+      "text": "REPORTS & ANALYTICS\n\nSales Reports\n\nSales orders, payment status, and order totals.\n\nSales orders\nEx",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Sales Reports",
+      "text": "REPORTS & ANALYTICS\n\nSales Reports\n\nSales orders, payment status, and order totals.\n\nSales orders\nEx",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Sales Reports",
+      "text": "REPORTS & ANALYTICS\n\nSales Reports\n\nSales orders, payment status, and order totals.\n\nSales orders\nEx",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/sales",
+  "axe": [],
+  "errors": []
+}

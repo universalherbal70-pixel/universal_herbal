@@ -1,0 +1,42 @@
+{
+  "r": "/inventory/adjustments-returns",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY / ADJUSTMENTS & RETURNS\n\nProduct Returns\nNew return\nAdjustments & Returns\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY / ADJUSTMENTS & RETURNS\n\nProduct Returns\nNew return\nAdjustments & Returns\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nINVENTORY / ADJUSTMENTS & RETURNS\n\nProduct Returns\nNew return\nAdjustments & Returns\n",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory",
+  "axe": [],
+  "errors": []
+}

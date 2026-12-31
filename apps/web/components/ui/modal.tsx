@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useOverlayFocus } from "./use-overlay-focus";
+import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -50,19 +51,7 @@ const widths = {
 
 export function Modal({ open, onClose, title, description, children, footer, size = "md", related, busy }: ModalProps) {
   const [existing, setExisting] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [open, onClose]);
+  const panel = useOverlayFocus<HTMLDivElement>(open, () => { if (!busy) onClose(); });
 
   return (
     <AnimatePresence>
@@ -73,13 +62,13 @@ export function Modal({ open, onClose, title, description, children, footer, siz
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            onClick={onClose}
+            onClick={busy ? undefined : onClose}
             className="absolute inset-0 bg-forest-deep/35 backdrop-blur-[3px]"
           />
           <motion.div
-            role="dialog"
+            ref={panel} tabIndex={-1} role="dialog"
             aria-modal="true"
-            aria-label={title}
+            aria-label={existing ? "Linked records" : title}
             initial={{ opacity: 0, y: 32, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.98 }}
@@ -94,14 +83,14 @@ export function Modal({ open, onClose, title, description, children, footer, siz
                 <h2 className="display text-[22px] text-ink">{existing ? "Linked records" : title}</h2>
                 {description && !existing ? <p className="mt-0.5 text-[12.5px] text-muted">{description}</p> : null}
               </div>
-              <button type="button" onClick={onClose} className="icon-btn shrink-0" aria-label="Close dialog">
+              <button type="button" disabled={busy} onClick={onClose} className="icon-btn shrink-0" aria-label="Close dialog">
                 <X className="size-4" />
               </button>
             </div>
             {related && <RelatedTabs rows={related} existing={existing} setExisting={setExisting} busy={busy} />}
             <div hidden={existing} className="scroll-thin flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
             {existing ? <div className="border-t border-line p-5"><button type="button" className="btn-secondary" onClick={onClose}>Done</button></div> : footer ? (
-              <div className="flex items-center justify-end gap-2 border-t border-line/70 bg-paper/40 px-5 py-3.5 sm:px-6">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line/70 bg-paper/40 px-5 py-3.5 sm:px-6">
                 {footer}
               </div>
             ) : null}

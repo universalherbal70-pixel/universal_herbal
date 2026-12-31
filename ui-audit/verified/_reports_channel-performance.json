@@ -1,0 +1,45 @@
+{
+  "r": "/reports/channel-performance",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Channel Performance",
+      "text": "WORKSPACE\n\nChannel Performance\nExport CSV\nLead source performance\nView Deals\n\nLead-to-win rate is wo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Channel Performance",
+      "text": "WORKSPACE\n\nChannel Performance\nExport CSV\nLead source performance\nView Deals\n\nLead-to-win rate is wo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Channel Performance",
+      "text": "WORKSPACE\n\nChannel Performance\nExport CSV\nLead source performance\nView Deals\n\nLead-to-win rate is wo",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/channel-performance",
+  "axe": [],
+  "errors": []
+}

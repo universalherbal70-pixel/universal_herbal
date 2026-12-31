@@ -124,7 +124,7 @@ export function InventoryDashboard() {
         </div>
         {!stockAttention ? <p className="p-4 text-sm text-muted">{overview ? "Stock levels unavailable." : "Loading stock levels..."}</p>
           : !stockAttention.length ? <div className="p-4"><EmptyState title="No stock alerts" /></div>
-          : <div className="overflow-x-auto"><table className="data-table min-w-[390px]">
+          : <div role="region" aria-labelledby="stock-attention" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest"><table className="data-table min-w-[390px]">
             <thead><tr><th scope="col">Product</th><th scope="col">Warehouse</th><th scope="col">On hand / reorder</th><th scope="col">Status</th></tr></thead>
             <tbody>{stockAttention.slice(0, 5).map((item) => <tr key={`${item.productId}:${item.warehouse}`}>
               <td><span className="block font-semibold">{item.productName}</span><span className="text-xs text-muted">{item.sku}</span></td>
@@ -140,7 +140,7 @@ export function InventoryDashboard() {
         </div>
         {!overview?.returns ? <p className="p-4 text-sm text-muted">{overview ? "Returns unavailable." : "Loading returns..."}</p>
           : !overview.returns.length ? <div className="p-4"><EmptyState title="No product returns yet" /></div>
-          : <div className="overflow-x-auto"><table className="data-table min-w-[390px]">
+          : <div role="region" aria-labelledby="recent-returns" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-forest"><table className="data-table min-w-[390px]">
             <thead><tr><th scope="col">Return</th><th scope="col">Customer / Vendor</th><th scope="col">Stock status</th></tr></thead>
             <tbody>{overview.returns.slice(0, 5).map((record) => <tr key={record.id}>
               <td><span className="block whitespace-nowrap font-semibold">{returnNumber(record.number)}</span><span className="text-xs text-muted">{dateOnly(record.returnedOn)}</span></td>

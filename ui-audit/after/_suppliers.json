@@ -1,0 +1,42 @@
+{
+  "r": "/suppliers",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nSupplier profiles and suppliers already named on CRM purchasing records.\n\nAdd Suppli",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nSupplier profiles and suppliers already named on CRM purchasing records.\n\nAdd Suppli",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Suppliers",
+      "text": "ERP\n\nSuppliers\n\nSupplier profiles and suppliers already named on CRM purchasing records.\n\nAdd Suppli",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/suppliers",
+  "axe": [],
+  "errors": []
+}

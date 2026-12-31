@@ -1,0 +1,42 @@
+{
+  "r": "/activity/email/tracking",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Email Tracking",
+      "text": "EMAIL / TRACKING\n\nEmail Tracking\n\nOpens, clicks, and logged replies for the past 30 days.\n\nInbox\nCom",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Email Tracking",
+      "text": "EMAIL / TRACKING\n\nEmail Tracking\n\nOpens, clicks, and logged replies for the past 30 days.\n\nInbox\nCom",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Email Tracking",
+      "text": "EMAIL / TRACKING\n\nEmail Tracking\n\nOpens, clicks, and logged replies for the past 30 days.\n\nInbox\nCom",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/activity/email/tracking",
+  "axe": [],
+  "errors": []
+}

@@ -78,7 +78,8 @@ export function matchesDate(rule: Rule | undefined, value?: string, now = new Da
 }
 
 
-export const directorySelect = "select w-auto min-w-0 max-w-full truncate py-2 text-[11.5px] max-sm:min-h-11 max-sm:flex-1 sm:max-w-44";
+
+export const directorySelect = "select w-auto min-w-0 max-w-full truncate py-2 text-[11.5px] max-sm:min-h-11 max-sm:flex-[1_1_9rem] sm:max-w-44";
 
 export function CompanyFilter({ label, options, presets, single, rule = {}, change }: {
   label: string; options?: Option[]; presets?: boolean; single?: boolean; rule?: Rule; change: (value: Rule) => void;
@@ -90,7 +91,7 @@ export function CompanyFilter({ label, options, presets, single, rule = {}, chan
   const value = saved ? "__saved" : custom ? "__range" : rule.preset ?? selected[0] ?? "";
   const placeholder = label === "Customer type" ? "All types" : label;
   return <>
-    <select aria-label={label} title={label} className={directorySelect} value={value}
+    <select aria-label={label} title={label} className={directorySelect} disabled={single && !options?.length} value={value}
       onChange={event => {
         const next = event.target.value;
         if (!next) change({});
@@ -98,7 +99,7 @@ export function CompanyFilter({ label, options, presets, single, rule = {}, chan
         else if (presets) change({ preset: next });
         else change({ values: [next] });
       }}>
-      {!single && <option value="">{placeholder}</option>}
+      {(!single || !options?.length) && <option value="" disabled={single}>{placeholder}</option>}
       {saved && <option value="__saved" disabled>{label} ({rule.exclude ? "excluding " : ""}{rule.preset ?? selected.length})</option>}
       {options?.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       {presets && dates.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}

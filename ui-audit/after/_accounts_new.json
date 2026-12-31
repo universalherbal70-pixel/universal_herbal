@@ -1,0 +1,42 @@
+{
+  "r": "/accounts/new",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Create Company",
+      "text": "Create Company\nEdit this form\nCompany name\nWebsite (optional)\nYou can also enter example.com.\nCompan",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Create Company",
+      "text": "Create Company\nEdit this form\nCompany name\nWebsite (optional)\nYou can also enter example.com.\nCompan",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Create Company",
+      "text": "Create Company\nEdit this form\nCompany name\nWebsite (optional)\nYou can also enter example.com.\nCompan",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 6,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/accounts/new",
+  "axe": [],
+  "errors": []
+}

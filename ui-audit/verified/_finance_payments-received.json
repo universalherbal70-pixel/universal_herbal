@@ -1,0 +1,45 @@
+{
+  "r": "/finance/payments-received",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Payments Received",
+      "text": "FINANCE\n\nPayments Received\nCustomer invoice\nSelect an outstanding document\nRecord payment\nPayment hi",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Payments Received",
+      "text": "FINANCE\n\nPayments Received\nCustomer invoice\nSelect an outstanding document\nRecord payment\nPayment hi",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Payments Received",
+      "text": "FINANCE\n\nPayments Received\nCustomer invoice\nSelect an outstanding document\nRecord payment\nPayment hi",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/finance/payments-received",
+  "axe": [],
+  "errors": []
+}

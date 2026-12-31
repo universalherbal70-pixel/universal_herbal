@@ -1,0 +1,45 @@
+{
+  "r": "/automation/notifications",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Notifications",
+      "text": "AUTOMATION\n\nNotifications\nNotification preferences\n\nIn-app inbox\n\n0 unread\nUnread only\nRefresh\nMark ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Notifications",
+      "text": "AUTOMATION\n\nNotifications\nNotification preferences\n\nIn-app inbox\n\n0 unread\nUnread only\nRefresh\nMark ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Notifications",
+      "text": "AUTOMATION\n\nNotifications\nNotification preferences\n\nIn-app inbox\n\n0 unread\nUnread only\nRefresh\nMark ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 3,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/automation/notifications",
+  "axe": [],
+  "errors": []
+}

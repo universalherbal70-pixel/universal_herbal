@@ -149,18 +149,18 @@ export function AreaChart({
             strokeWidth={1.6}
             strokeDasharray="4 6"
             opacity={0.6}
-            initial={reduced ? undefined : { pathLength: 0 }}
-            animate={reduced ? undefined : { pathLength: 1 }}
-            transition={{ duration: 1.4, ease: "easeOut", delay: 0.15 }}
+            initial={reduced ? false : { pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={reduced ? { duration: 0 } : { duration: 1.4, ease: "easeOut", delay: 0.15 }}
           />
         ) : null}
 
         <motion.path
           d={geometry.area}
           fill={`url(#fill-${id})`}
-          initial={reduced ? undefined : { opacity: 0 }}
-          animate={reduced ? undefined : { opacity: 1 }}
-          transition={{ duration: 0.9, delay: 0.25 }}
+          initial={reduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={reduced ? { duration: 0 } : { duration: 0.9, delay: 0.25 }}
         />
 
         <motion.path
@@ -169,9 +169,9 @@ export function AreaChart({
           stroke={`url(#stroke-${id})`}
           strokeWidth={2.6}
           strokeLinecap="round"
-          initial={reduced ? undefined : { pathLength: 0 }}
-          animate={reduced ? undefined : { pathLength: 1 }}
-          transition={{ duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
+          initial={reduced ? false : { pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={reduced ? { duration: 0 } : { duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
         />
 
         {data.map((point, index) => (

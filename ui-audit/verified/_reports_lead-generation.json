@@ -1,0 +1,45 @@
+{
+  "r": "/reports/lead-generation",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Lead Generation Reports",
+      "text": "WORKSPACE\n\nLead Generation Reports\nExport CSV\nLead source performance\nView Deals\n\nLead-to-win rate i",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Lead Generation Reports",
+      "text": "WORKSPACE\n\nLead Generation Reports\nExport CSV\nLead source performance\nView Deals\n\nLead-to-win rate i",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Lead Generation Reports",
+      "text": "WORKSPACE\n\nLead Generation Reports\nExport CSV\nLead source performance\nView Deals\n\nLead-to-win rate i",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/lead-generation",
+  "axe": [],
+  "errors": []
+}

@@ -1,0 +1,109 @@
+{
+  "r": "/inventory",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nSTOCKROOM\n\nStock Overview\n\nTrack inventory and replenish low stock.\n\nReceive stock\n\n",
+      "bad": [],
+      "tables": 2,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nSTOCKROOM\n\nStock Overview\n\nTrack inventory and replenish low stock.\n\nReceive stock\n\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory",
+      "text": "ERP\n\nInventory\n\nSTOCKROOM\n\nStock Overview\n\nTrack inventory and replenish low stock.\n\nReceive stock\n\n",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 6,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/inventory",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "color-contrast",
+      2,
+      [
+        [
+          [
+            ".text-amber-900\\/65"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 3.53 (foreground color: #a0765d, background color: #e7f2fd, font size: 8.3pt (11px), font weight: normal). Expected contrast rati"
+        ],
+        [
+          [
+            ".pb-2.last\\:border-0.last\\:pb-0:nth-child(3) > .text-\\[12px\\].tabular.font-bold"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 2.34 (foreground color: #c9a24b, background color: #fafdff, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio "
+        ]
+      ]
+    ],
+    [
+      "label-content-name-mismatch",
+      1,
+      [
+        [
+          [
+            ".h-10"
+          ],
+          "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ],
+    [
+      "scrollable-region-focusable",
+      1,
+      [
+        [
+          [
+            ".mt-3"
+          ],
+          "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

@@ -1,0 +1,45 @@
+{
+  "r": "/products",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nAll Products\n\nManage chemical samples, CAS numbers, lot details, ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 7,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nAll Products\n\nManage chemical samples, CAS numbers, lot details, ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 7,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nAll Products\n\nManage chemical samples, CAS numbers, lot details, ",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 7,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/products",
+  "axe": [],
+  "errors": []
+}

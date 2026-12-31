@@ -1,0 +1,45 @@
+{
+  "r": "/reports/conversion-funnel",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Conversion Funnel",
+      "text": "REPORTS & ANALYTICS\n\nConversion Funnel\nConversion Funnel\n\nCurrent deal stages\n\nDetailed report\nAll d",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Conversion Funnel",
+      "text": "REPORTS & ANALYTICS\n\nConversion Funnel\nConversion Funnel\n\nCurrent deal stages\n\nDetailed report\nAll d",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Conversion Funnel",
+      "text": "REPORTS & ANALYTICS\n\nConversion Funnel\nConversion Funnel\n\nCurrent deal stages\n\nDetailed report\nAll d",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/conversion-funnel",
+  "axe": [],
+  "errors": []
+}

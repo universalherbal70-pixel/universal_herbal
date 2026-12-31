@@ -1,0 +1,45 @@
+{
+  "r": "/reports/inventory",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Inventory Reports",
+      "text": "REPORTS & ANALYTICS\n\nInventory Reports\n\nOn-hand quantities, reservations, and reorder levels by prod",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Inventory Reports",
+      "text": "REPORTS & ANALYTICS\n\nInventory Reports\n\nOn-hand quantities, reservations, and reorder levels by prod",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Inventory Reports",
+      "text": "REPORTS & ANALYTICS\n\nInventory Reports\n\nOn-hand quantities, reservations, and reorder levels by prod",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/inventory",
+  "axe": [],
+  "errors": []
+}

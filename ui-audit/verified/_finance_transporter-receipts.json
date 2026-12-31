@@ -1,0 +1,45 @@
+{
+  "r": "/finance/transporter-receipts",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Transporter Receipts",
+      "text": "FINANCE\n\nTransporter Receipts\n\nCheck delivery evidence and share the receipt status with Sales and F",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 2,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Transporter Receipts",
+      "text": "FINANCE\n\nTransporter Receipts\n\nCheck delivery evidence and share the receipt status with Sales and F",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 2,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Transporter Receipts",
+      "text": "FINANCE\n\nTransporter Receipts\n\nCheck delivery evidence and share the receipt status with Sales and F",
+      "bad": [],
+      "tables": 0,
+      "forms": 1,
+      "buttons": 2,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/finance/transporter-receipts",
+  "axe": [],
+  "errors": []
+}

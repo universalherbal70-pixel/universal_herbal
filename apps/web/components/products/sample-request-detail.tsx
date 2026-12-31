@@ -1,4 +1,5 @@
 "use client";
+import { SampleDelete } from "./sample-actions";
 
 import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useRef, useState } from "react";
@@ -113,10 +114,13 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
       header={<>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           {back}
-          {canAdvance && <button type="button" disabled={!hydrated || busy} className="btn-ghost text-sm"
+          {canAdvance && <div className="flex items-center gap-1.5">
+          <button type="button" disabled={!hydrated || busy} className="icon-btn size-8" title="Edit sample request" aria-label={"Edit " + sampleNumber(request.number)}
             onClick={() => void run(async () => setAssignees(await listSampleAssignees()))}>
-            <Pencil className="size-4" /> Edit
-          </button>}
+            <Pencil className="size-3.5" />
+          </button>
+          <SampleDelete row={request} disabled={!hydrated || busy} onDeleted={() => router.replace(backHref)} />
+          </div>}
         </div>
         <div className="space-y-3 p-4">
           <div className="flex items-center gap-3">

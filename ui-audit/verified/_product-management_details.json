@@ -1,0 +1,45 @@
+{
+  "r": "/product-management/details",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nEdit Products\nAdd Product\nAll Products\nProduct Categories\nEdit Pr",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nEdit Products\nAdd Product\nAll Products\nProduct Categories\nEdit Pr",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Product Dashboard",
+      "text": "ERP\n\nProduct Dashboard\n\nCATALOGUE\n\nEdit Products\nAdd Product\nAll Products\nProduct Categories\nEdit Pr",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/products",
+  "axe": [],
+  "errors": []
+}

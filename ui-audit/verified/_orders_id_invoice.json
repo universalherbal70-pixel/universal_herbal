@@ -1,0 +1,42 @@
+{
+  "r": "/orders/[id]/invoice",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "text": "All orders\nPrint / Save PDF\n\nInvoice\n\nNO. SO-123\n\nPending\nPending\n\nBILLED TO\n\nTest contact 0\n\nExampl",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "text": "All orders\nPrint / Save PDF\n\nInvoice\n\nNO. SO-123\n\nPending\nPending\n\nBILLED TO\n\nTest contact 0\n\nExampl",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "text": "All orders\nPrint / Save PDF\n\nInvoice\n\nNO. SO-123\n\nPending\nPending\n\nBILLED TO\n\nTest contact 0\n\nExampl",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/orders/[id]/invoice",
+  "axe": [],
+  "errors": []
+}

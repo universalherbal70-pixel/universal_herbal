@@ -1,0 +1,42 @@
+{
+  "r": "/automation/approval-processes",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Approval Processes",
+      "text": "INVENTORY / ORDERS\n\nApproval Processes\n\nReview purchase orders awaiting approval.\n\nExport\n\nNo orders",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Approval Processes",
+      "text": "INVENTORY / ORDERS\n\nApproval Processes\n\nReview purchase orders awaiting approval.\n\nExport\n\nNo orders",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Approval Processes",
+      "text": "INVENTORY / ORDERS\n\nApproval Processes\n\nReview purchase orders awaiting approval.\n\nExport\n\nNo orders",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/automation/approval-processes",
+  "axe": [],
+  "errors": []
+}

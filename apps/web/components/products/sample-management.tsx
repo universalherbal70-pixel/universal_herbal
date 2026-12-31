@@ -140,9 +140,6 @@ export function SampleManagement() {
     const customer = customers.get(item.customerId);
     const { label } = sampleWorkflow(item);
     const actions = <div className="flex flex-wrap items-center gap-1.5 md:w-max">
-      {item.trialStatus === "Delivered" && <SampleQuotationButton sample={item} />}
-      {isAdmin && item.trialStatus === "Packed" && <button type="button" className="btn-secondary"
-        onClick={() => setCourier(item)}><Truck className="size-4" /> Assign courier</button>}
       {isAdmin && <button type="button" className="icon-btn size-8" title="Edit sample details" disabled={!hydrated}
         aria-label={`Edit ${sampleNumber(item.number)}`} onClick={() => setForm({ item })}>
         <Pencil aria-hidden="true" className="size-4" />
@@ -151,6 +148,9 @@ export function SampleManagement() {
         aria-label={`Delete ${sampleNumber(item.number)}`} onClick={() => { setDeleteError(""); setDeleteTarget(item); }}>
         <Trash2 aria-hidden="true" className="size-4" />
       </button>}
+      {item.trialStatus === "Delivered" && <SampleQuotationButton sample={item} />}
+      {isAdmin && item.trialStatus === "Packed" && <button type="button" className="btn-secondary"
+        onClick={() => setCourier(item)}><Truck className="size-4" /> Assign courier</button>}
     </div>;
     return [
       <Link key="number" href={href} className="block whitespace-nowrap font-bold text-ink hover:text-emerald">

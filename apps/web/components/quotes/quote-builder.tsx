@@ -248,7 +248,7 @@ function QuoteForm({ draft, editing, samples }: { draft: QuoteDraft; editing: bo
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-secondary" onClick={() => setPreview(true)}><Eye aria-hidden="true" className="size-4" /> Preview</button>
-          <button type="submit" className="btn-secondary" disabled={busy}><Save aria-hidden="true" className="size-4" /> {busy ? "Saving?" : "Save Draft"}</button>
+          <button type="submit" className="btn-secondary" disabled={busy}><Save aria-hidden="true" className="size-4" /> {busy ? "Saving…" : "Save Draft"}</button>
           <button type="button" className="btn-primary" disabled={busy} onClick={prepareEmail}><Send aria-hidden="true" className="size-4" /> Prepare email</button>
         </div>
       </div>
@@ -283,7 +283,7 @@ function QuoteForm({ draft, editing, samples }: { draft: QuoteDraft; editing: bo
             </div>
           </QuoteCard>
           <QuoteCard title="Line Items" actions={<button type="button" className="btn-secondary" disabled={quote.lines.length >= 100} onClick={() => update("lines", [...quote.lines, blankLine(crypto.randomUUID())])}><Plus aria-hidden="true" className="size-4" /> Add Line</button>}>
-            <div role="region" aria-label="Quote line items" tabIndex={0} className="overflow-x-auto focus-visible:outline-emerald">
+            <div role="region" aria-label="Quote line items" tabIndex={0} className="relative overflow-x-auto focus-visible:outline-emerald">
               <table className="w-full min-w-[43rem] text-left text-sm">
                 <thead className="border-b border-line bg-paper/60">
                   <tr>

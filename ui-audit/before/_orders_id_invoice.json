@@ -1,0 +1,100 @@
+{
+  "r": "/orders/[id]/invoice",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "text": "All orders\nPrint / Save PDF\n\nInvoice\n\nNO. SO-123\n\nPending\nPending\n\nBILLED TO\n\nTest contact 0\n\nExampl",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "text": "All orders\nPrint / Save PDF\n\nInvoice\n\nNO. SO-123\n\nPending\nPending\n\nBILLED TO\n\nTest contact 0\n\nExampl",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "text": "All orders\nPrint / Save PDF\n\nInvoice\n\nNO. SO-123\n\nPending\nPending\n\nBILLED TO\n\nTest contact 0\n\nExampl",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/orders/[id]/invoice",
+  "axe": [
+    [
+      "button-name",
+      1,
+      [
+        [
+          [
+            ".app-search"
+          ],
+          "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+        ]
+      ]
+    ],
+    [
+      "color-contrast",
+      5,
+      [
+        [
+          [
+            "div:nth-child(1) > .tracking-\\[0\\.18em\\].text-gold.text-\\[9px\\]"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 1.92 (foreground color: #82bdff, background color: #fafdff, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio o"
+        ],
+        [
+          [
+            "div:nth-child(2) > .tracking-\\[0\\.18em\\].text-gold.text-\\[9px\\]"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 1.92 (foreground color: #82bdff, background color: #fafdff, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio o"
+        ],
+        [
+          [
+            "a[href$=\"projects\"] > .relative:nth-child(2)"
+          ],
+          "Fix any of the following:\n  Element has insufficient color contrast of 4.45 (foreground color: #4c6380, background color: #d2dce9, font size: 7.1pt (9.5px), font weight: bold). Expected contrast ratio"
+        ]
+      ]
+    ],
+    [
+      "label-content-name-mismatch",
+      1,
+      [
+        [
+          [
+            ".h-10"
+          ],
+          "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+        ]
+      ]
+    ],
+    [
+      "link-name",
+      1,
+      [
+        [
+          [
+            ".app-mobile-logo"
+          ],
+          "Fix all of the following:\n  Element is in tab order and does not have accessible text\n\nFix any of the following:\n  Element does not have text that is visible to screen readers\n  aria-label attribute d"
+        ]
+      ]
+    ]
+  ],
+  "errors": []
+}

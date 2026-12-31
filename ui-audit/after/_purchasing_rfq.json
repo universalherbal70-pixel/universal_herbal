@@ -1,0 +1,42 @@
+{
+  "r": "/purchasing/rfq",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nPURCHASING\n\nRequest for Quotation\n\nTrack quotation requests and their lin",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nPURCHASING\n\nRequest for Quotation\n\nTrack quotation requests and their lin",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Purchasing Dashboard",
+      "text": "ERP\n\nPurchasing Dashboard\n\nPURCHASING\n\nRequest for Quotation\n\nTrack quotation requests and their lin",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 9,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/purchasing",
+  "axe": [],
+  "errors": []
+}

@@ -1,0 +1,42 @@
+{
+  "r": "/logistics",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Logistics",
+      "text": "ERP\n\nLogistics\n\nTrack customer deliveries, incoming purchases, samples, job work and supplier return",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 7,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Logistics",
+      "text": "ERP\n\nLogistics\n\nTrack customer deliveries, incoming purchases, samples, job work and supplier return",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 7,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Logistics",
+      "text": "ERP\n\nLogistics\n\nTrack customer deliveries, incoming purchases, samples, job work and supplier return",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 7,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/logistics",
+  "axe": [],
+  "errors": []
+}

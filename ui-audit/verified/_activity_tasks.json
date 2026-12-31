@@ -1,0 +1,45 @@
+{
+  "r": "/activity/tasks",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Tasks",
+      "text": "ACTIVITY / TASKS\n\nTasks\n\nTrack to-dos, deadlines, and who owns them.\n\nList\nBoard\nCalendar\nNew Task\nO",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Tasks",
+      "text": "ACTIVITY / TASKS\n\nTasks\n\nTrack to-dos, deadlines, and who owns them.\n\nList\nBoard\nCalendar\nNew Task\nO",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Tasks",
+      "text": "ACTIVITY / TASKS\n\nTasks\n\nTrack to-dos, deadlines, and who owns them.\n\nList\nBoard\nCalendar\nNew Task\nO",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 10,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/activity/tasks",
+  "axe": [],
+  "errors": []
+}

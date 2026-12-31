@@ -1,4 +1,9 @@
 "use client";
+import { RelatedHeading, RelatedQuote } from "@/components/ui/related-heading";
+import { AdminOrderActions } from "@/components/orders/admin-order-actions";
+import { CustomerActions } from "@/components/customers/customer-actions";
+import { DealActions } from "@/components/deals/deal-actions";
+import { useRouter } from "next/navigation";
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -13,15 +18,16 @@ import { RelatedPayments } from "@/components/accounts/related-payments";
 import { DocumentsWorkspace } from "@/components/documents/documents-workspace";
 import { QuickActions, RecordOverview } from "@/components/accounts/record-overview";
 import { AllActivities } from "@/components/activity/all-activities";
-import { quotesPath, useQuotes } from "@/components/quotes/quotes";
+import { useQuotes } from "@/components/quotes/quotes";
 
 type OrderWorkspaceProps = { header: ReactNode; overview: ReactNode; children: ReactNode } &
   ({ sample: SampleRequest; sampleProducts?: ReactNode; salesOrder?: never } | { salesOrder: Order; sample?: never; sampleProducts?: never });
 
 export function OrderWorkspace({ sample, sampleProducts, salesOrder, header, overview, children }: OrderWorkspaceProps) {
+  const router = useRouter();
   const request = sample ?? salesOrder;
   const { state, hydrated, error: catalogueError } = useCrm();
-  const { data: quotes, error: quoteError } = useQuotes();
+  const { data: quotes, error: quoteError, removeFromList } = useQuotes();
   const [panel, setPanel] = useState<"Overview" | "Activities" | "Contact files">("Activities");
   const [quickKind, setQuickKind] = useState<SalesActivityKind>();
   const contact = state.customers.find(row => row.id === request.customerId);
@@ -62,7 +68,7 @@ export function OrderWorkspace({ sample, sampleProducts, salesOrder, header, ove
         <CompanyRecords kind="contacts" sampleCustomerId={request.customerId} rows={[scope.contact]}
           fields={row => [row.name, contact?.company, contact?.email, contact?.phone]}>
           {row => <div className="grid gap-2">
-            <Link className={recordLink} href={"/customers/" + row.id}>{row.name}</Link>
+            <RelatedHeading actions={contact && <CustomerActions compact customer={contact} />}><Link className={recordLink} href={"/customers/" + row.id}>{row.name}</Link></RelatedHeading>
             {contact?.company && <span>{contact.company}</span>}
             {contact?.email && <a href={"mailto:" + contact.email}>{contact.email}</a>}
             {contact?.phone && <a href={"tel:" + contact.phone}>{contact.phone}</a>}
@@ -70,16 +76,16 @@ export function OrderWorkspace({ sample, sampleProducts, salesOrder, header, ove
         </CompanyRecords>
         {customerQuotes ? <CompanyRecords kind="quotes" sampleCustomerId={request.customerId} rows={customerQuotes}
           fields={row => [row.number, row.title, row.status]}>
-          {row => <Link className={recordLink} href={quotesPath + "/" + row.id}>{row.number} &middot; {row.title}</Link>}
+          {row => <RelatedQuote quote={row} onDeleted={removeFromList} />}
         </CompanyRecords> : <p className="card p-4 text-sm">{quoteError || "Loading quotes..."}</p>}
         {hydrated ? <>
           <CompanyRecords kind="deals" sampleCustomerId={request.customerId} rows={deals} fields={row => [row.name, row.stage]}>
-            {row => <Link className={recordLink} href={"/deals/" + row.id}>{row.name}</Link>}
+            {row => <RelatedHeading actions={<DealActions deal={row} />}><Link className={recordLink} href={"/deals/" + row.id}>{row.name}</Link></RelatedHeading>}
           </CompanyRecords>
           <RelatedPayments orders={orders} />
           <CompanyRecords kind="orders" sampleCustomerId={request.customerId} rows={orders}
             addAction={<AddRelatedOrder companyId={sample?.companyId ?? undefined} orders={orders} customerIds={[request.customerId]} />} fields={row => [row.number, row.status]}>
-            {row => <Link className={recordLink} href={"/orders/" + row.id}>{row.number}</Link>}
+            {row => <RelatedHeading actions={<AdminOrderActions compact order={row} onDeleted={salesOrder?.id === row.id ? () => router.replace("/orders") : undefined} />}><Link className={recordLink} href={"/orders/" + row.id}>{row.number}</Link></RelatedHeading>}
           </CompanyRecords>
         </> : <p className="card p-4 text-sm">{catalogueError || "Loading records..."}</p>}
     </>

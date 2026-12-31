@@ -1,0 +1,45 @@
+{
+  "r": "/documents",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Documents",
+      "text": "SALES\n\nDocuments\n\nManage files linked to leads, deals, companies, and contacts.\n\nSales Invoices\nGene",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Documents",
+      "text": "SALES\n\nDocuments\n\nManage files linked to leads, deals, companies, and contacts.\n\nSales Invoices\nGene",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": [],
+      "axe": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Documents",
+      "text": "SALES\n\nDocuments\n\nManage files linked to leads, deals, companies, and contacts.\n\nSales Invoices\nGene",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 4,
+      "alerts": [],
+      "axe": []
+    }
+  ],
+  "status": 200,
+  "to": "/documents",
+  "axe": [],
+  "errors": []
+}

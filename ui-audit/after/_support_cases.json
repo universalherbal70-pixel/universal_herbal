@@ -1,0 +1,42 @@
+{
+  "r": "/support/cases",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Cases1",
+      "text": "SUPPORT\n\nCases1\n\nTrack customer support tickets and follow up on responses.\n\nCreate Ticket\nOpen\n1\nPe",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Cases1",
+      "text": "SUPPORT\n\nCases1\n\nTrack customer support tickets and follow up on responses.\n\nCreate Ticket\nOpen\n1\nPe",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Cases1",
+      "text": "SUPPORT\n\nCases1\n\nTrack customer support tickets and follow up on responses.\n\nCreate Ticket\nOpen\n1\nPe",
+      "bad": [],
+      "tables": 1,
+      "forms": 0,
+      "buttons": 5,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/support/cases",
+  "axe": [],
+  "errors": []
+}

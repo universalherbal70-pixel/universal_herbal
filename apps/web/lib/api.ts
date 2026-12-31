@@ -353,6 +353,8 @@ export const convertLead = (id: string, input: {
   account?: { existingId?: string; name: string; industry: string; employees?: number; ownerId: string };
   deal?: { name: string; stage: string; value: number; expectedCloseAt: string };
 }) => send<{ href: string }>("POST", `leads/${encodeURIComponent(id)}/convert`, input);
+export const deleteDeal = (id: string) =>
+  send<{ id: string; deleted: true }>("DELETE", `deals/${encodeURIComponent(id)}`);
 export const listDeals = () => listAll<Lead>("deals");
 export const getDeal = (id: string) => get<Lead>(`deals/${encodeURIComponent(id)}`);
 export const editDeal = (id: string, input: AddLeadInput) => send<Lead>("PATCH", `deals/${encodeURIComponent(id)}`, input);

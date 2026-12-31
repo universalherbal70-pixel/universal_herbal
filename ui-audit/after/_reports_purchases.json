@@ -1,0 +1,42 @@
+{
+  "r": "/reports/purchases",
+  "views": [
+    {
+      "width": 1440,
+      "overflow": 0,
+      "h": "Purchase Reports",
+      "text": "REPORTS & ANALYTICS\n\nPurchase Reports\n\nPurchase orders, supplier totals, approvals, and quantities r",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 768,
+      "overflow": 0,
+      "h": "Purchase Reports",
+      "text": "REPORTS & ANALYTICS\n\nPurchase Reports\n\nPurchase orders, supplier totals, approvals, and quantities r",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    },
+    {
+      "width": 390,
+      "overflow": 0,
+      "h": "Purchase Reports",
+      "text": "REPORTS & ANALYTICS\n\nPurchase Reports\n\nPurchase orders, supplier totals, approvals, and quantities r",
+      "bad": [],
+      "tables": 0,
+      "forms": 0,
+      "buttons": 1,
+      "alerts": []
+    }
+  ],
+  "status": 200,
+  "to": "/reports/purchases",
+  "axe": [],
+  "errors": []
+}
