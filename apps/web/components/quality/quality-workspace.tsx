@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { batchLink } from "@/lib/purchase-links";
 import { useRouter } from "next/navigation";
@@ -56,7 +58,7 @@ export function QualityWorkspace({ section, initialSearch = "" }: { section: Qua
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const deletionPending = useRef(false);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const kind = section === "specifications" ? undefined : recordKinds[section];
   const products = state.products.filter(({ status }) => status !== "archived");
   const term = search.trim().toLowerCase();
@@ -172,7 +174,7 @@ export function QualityWorkspace({ section, initialSearch = "" }: { section: Qua
           {kind && <select aria-label="Quality record status" className="select w-auto py-2 text-[11.5px]"
             value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="all">All statuses</option>
-            {qualityRecordStatuses[kind].map((value) => <option key={value}>{value}</option>)}
+            <ApiOptions group={`quality-${kind}`} />
           </select>}
         </SearchFilters>
         <nav aria-label="Quality Control sections">
@@ -273,9 +275,9 @@ function QualityRecordForm({ kind, products, record, readOnly = false, onClose, 
           <input className="input" name="checkedOn" type="date" max="9999-12-31" required defaultValue={record?.checkedOn ?? today} />
         </label>
         <label className="grid gap-1 text-sm font-semibold">Status
-          <select className="select" name="status" defaultValue={record?.status ?? qualityRecordStatuses[kind][0]}>
-            {qualityRecordStatuses[kind].map((status) => <option key={status}>{status}</option>)}
-          </select>
+          <ApiSelect className="select" name="status" defaultValue={record?.status ?? qualityRecordStatuses[kind][0]}>
+            <ApiOptions group={`quality-${kind}`} />
+          </ApiSelect>
         </label>
         <label className="grid gap-1 text-sm font-semibold sm:col-span-2">Source reference
           <input className="input" name="reference" readOnly={Boolean(record?.purchaseItemId)} maxLength={160} defaultValue={record?.reference ?? ""} placeholder="Purchase order, sample, or case reference" />

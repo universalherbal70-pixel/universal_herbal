@@ -73,7 +73,7 @@ export async function notify(
   ownerId: string,
 ) {
   const users = await tx.user.findMany({
-    where: { OR: [{ role: "admin" }, { id: ownerId, role: { not: "pending" } }] },
+    where: { OR: [{ role: { in: ["admin", "sales"] } }, { id: ownerId, role: { not: "pending" } }] },
     select: { id: true },
   });
   await tx.notification.createMany({

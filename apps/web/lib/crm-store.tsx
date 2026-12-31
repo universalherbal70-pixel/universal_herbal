@@ -56,7 +56,7 @@ interface CrmContextValue {
   error: string | null;
   refresh: () => Promise<void>;
   addCustomer: (input: AddCustomerInput) => Promise<Customer>;
-  updateCustomer: (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string }) => Promise<void>;
+  updateCustomer: (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string; unlinkCompanyId?: string }) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
   updateCustomerCompany: (currentName: string, name: string | null) => Promise<void>;
   addLead: (input: AddLeadInput) => Promise<Lead>;
@@ -208,7 +208,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   );
 
   const updateCustomer = useCallback(
-    (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string }) =>
+    (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string; unlinkCompanyId?: string }) =>
       run(async () => {
         const customer = await api.updateCustomer(id, patch);
         setState((current) => ({ ...current, customers: upsert(current.customers, customer) }));

@@ -7,7 +7,7 @@ import { SampleRequestDrawer } from "./sample-request-drawer";
 import { addSampleProducts, createSampleGroup } from "@/lib/api";
 import { sampleErrorText, type ProductCustomer } from "@/lib/sample-requests";
 
-type Assignee = { id: string; name: string };
+type Assignee = { id: string; name: string; availableForNew?: boolean };
 type Line = {
   key: string;
   productId: string;
@@ -26,11 +26,12 @@ const newLine = (): Line => ({
   discussion: "",
 });
 
-export function SampleProductAddModal({ customers, products, assignees, defaultCustomerId, defaultContact, defaultAssignee,
+export function SampleProductAddModal({ onAddContact, customers, products, assignees, defaultCustomerId, defaultContact, defaultAssignee,
   productCustomers, catalogueError, onClose, companyId, companyName, existing, onSaved, related, allowAnother }: {
   allowAnother?: boolean;
   related?: import("@/components/ui/modal").RelatedRow[];
   companyName?: string;
+  onAddContact?: () => void;
   customers: Customer[];
   products: Product[];
   assignees: Assignee[];
@@ -48,11 +49,13 @@ export function SampleProductAddModal({ customers, products, assignees, defaultC
     || Object.values(productCustomers ?? {})[0]?.customerId
     || (companyId && customers.length > 1 ? "" : customers[0]?.id)
     || "";
-  const [customerId, setCustomer] = useState(autoCustomerId);
+  const [chosenCustomer, setCustomer] = useState(autoCustomerId);
+  const customerId = onAddContact && customers.length === 1 ? customers[0].id : chosenCustomer;
   const [requestedOn, setRequestedOn] = useState(existing?.requestedOn ?? new Intl.DateTimeFormat("en-CA", {
     year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Kolkata",
   }).format(new Date()));
-  const [assigneeId, setAssignee] = useState(defaultAssignee);
+  const choices = existing ? assignees : assignees.filter(person => person.availableForNew !== false);
+  const [assigneeId, setAssignee] = useState(choices.some(person => person.id === defaultAssignee) ? defaultAssignee : "");
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,13 +115,16 @@ export function SampleProductAddModal({ customers, products, assignees, defaultC
     <Plus aria-hidden="true" className="size-3.5" /> Add another product
   </button>;
   const fields = <>
-      {((!existing && !customers.length) || !productChoices.length) && <p className="text-sm text-muted">
+      {onAddContact && !customers.length && <button type="button" className="btn-secondary" onClick={onAddContact}>
+        <Plus className="size-4" /> Add contact
+      </button>}
+      {((!existing && !customers.length && !onAddContact) || !productChoices.length) && <p className="text-sm text-muted">
         {catalogueError || (existing ? "No other catalogue products are available." : "Add a customer and catalogue products before adding sample products.")}
       </p>}
       <fieldset hidden={!!existing} className={existing ? "hidden" : "grid gap-4"} disabled={busy || !!existing}>
         <label className="grid gap-1 text-xs font-semibold">
           Contact
-          <select className="select min-w-0" required value={customerId} onChange={(event) => setCustomer(event.target.value)}>
+          <select className="select min-w-0" required disabled={!!onAddContact && !customers.length} value={customerId} onChange={(event) => setCustomer(event.target.value)}>
             <option value="">Select customer</option>
             {customerId && !customers.some((customer) => customer.id === customerId)
               && <option value={customerId}>{selectedCustomer?.company || "Selected customer"}</option>}
@@ -135,7 +141,7 @@ export function SampleProductAddModal({ customers, products, assignees, defaultC
           Assigned employee
           <select className="select min-w-0" required value={assigneeId} onChange={(event) => setAssignee(event.target.value)}>
             <option value="">Select employee</option>
-            {assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
+            {choices.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
           </select>
         </label>
       </fieldset>

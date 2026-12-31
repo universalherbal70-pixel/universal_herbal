@@ -1,5 +1,7 @@
 ﻿"use client";
+import { hasAdminAccess } from "@herbal/types";
 
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -51,7 +53,7 @@ export function SuppliersWorkspace({ section, initialSearch }: { section: Suppli
   const [form, setForm] = useState<{ vendor?: Vendor; readOnly?: boolean; initialName?: string }>();
   const [editingProduct, setEditingProduct] = useState<Product>();
   const pending = useRef(false);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -286,9 +288,7 @@ export function SuppliersWorkspace({ section, initialSearch }: { section: Suppli
                 onChange={(event) => setSupplierStatus(event.target.value)}
               >
                 <option value="all">All statuses</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="activity">No profile</option>
+                <ApiOptions group="supplierFilter" />
               </select>
             )}
           </SearchFilters>
@@ -457,10 +457,9 @@ function SupplierForm({ vendor, initialName, readOnly = false, pendingRef, onClo
           </label>
           <label className="text-xs font-semibold">
             Status
-            <select className="select mt-1" name="status" defaultValue={vendor?.active === false ? "inactive" : "active"}>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
+            <ApiSelect className="select mt-1" name="status" defaultValue={vendor?.active === false ? "inactive" : "active"}>
+              <ApiOptions group="supplierStatus" />
+            </ApiSelect>
           </label>
           <label className="text-xs font-semibold">
             Contact name

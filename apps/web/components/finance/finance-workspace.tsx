@@ -1,4 +1,6 @@
 "use client";
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useCrm } from "@/lib/crm-store";
 import Link from "next/link";
 
@@ -27,7 +29,7 @@ type Dialog =
   | { type: "payment" | "finalize" | "details" | "credit"; doc: FinanceDocument };
 
 export function FinanceWorkspace({ section, title }: { section: string; title: string }) {
-  const canManage = useCrm().user?.role === "admin";
+  const canManage = hasAdminAccess(useCrm().user?.role);
   const [result, setResult] = useState<FinanceOverview>();
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
@@ -345,11 +347,10 @@ function FinanceDialog({ dialog, orders, onClose, onComplete }: {
             <input className="input mt-1" type="date" name="paidOn" max={today()} defaultValue={today()} required />
           </label>
           <label className="block text-xs font-semibold">Method
-            <select className="select mt-1" name="method" required defaultValue="">
+            <ApiSelect className="select mt-1" name="method" required defaultValue="">
               <option value="" disabled>Select a method</option>
-              <option value="bank-transfer">Bank transfer</option><option value="upi">UPI</option><option value="card">Card</option>
-              <option value="cash">Cash</option><option value="cheque">Cheque</option><option value="other">Other</option>
-            </select>
+              <ApiOptions group="financeMethod" />
+            </ApiSelect>
           </label>
           <label className="block text-xs font-semibold">Payment reference
             <input className="input mt-1" name="reference" maxLength={150} required />

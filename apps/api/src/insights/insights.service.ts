@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { chemicalProductCategories, isChemicalCategory } from "@herbal/types";
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import type { Activity, WorkspaceSetting } from "@prisma/client";
@@ -754,9 +755,9 @@ export class InsightsService {
 
   private async rankSalesReps(team: User[], userId: string, now: Date): Promise<SalesRepPerformance[]> {
     const viewer = team.find((member) => member.id === userId);
-    const reps = viewer?.role === "admin"
+    const reps = hasAdminAccess(viewer?.role)
       ? team.filter((member) => member.role === "sales")
-      : viewer?.role === "sales" ? [viewer] : [];
+      : [];
     if (!reps.length) return [];
 
     const groups = await this.prisma.lead.groupBy({

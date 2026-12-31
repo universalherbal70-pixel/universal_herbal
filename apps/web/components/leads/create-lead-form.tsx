@@ -1,5 +1,6 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,9 +12,8 @@ import { AddressFields, Field, readAddress } from "@/components/ui/address-field
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
-import { leadSourceLabels } from "@/lib/lead-sources";
 
-const industries = ["Healthcare", "Pharmaceuticals", "Wellness", "Retail", "Wholesale", "Manufacturing", "Distribution", "Other"];
+
 const schemaFields: Record<string, string> = { name: "fullName", city: "address-city" };
 const invalidControlStyle = "[&_[aria-invalid=true]]:border-clay [&_[aria-invalid=true]]:bg-clay/5";
 
@@ -166,26 +166,26 @@ export function CreateLeadForm({ initial, onSaved }: { initial?: Lead; onSaved?:
               {initial && user && <option value={user.id}>{user.name}</option>}
               {initial?.ownerId && initial.ownerId !== user?.id && !state.insights.team.some(({ id }) => id === initial.ownerId) &&
                 <option value={initial.ownerId}>{initial.ownerName ?? "Current owner"}</option>}
-              {user?.role === "admin" ? state.insights.team.filter(({ id }) => id !== user.id).map(({ id, name }) => (
+              {user && hasAdminAccess(user.role) ? state.insights.team.filter(({ id }) => id !== user.id).map(({ id, name }) => (
                 <option key={id} value={id}>{name}</option>
               )) : null}
             </select>
           </Field>
           <Field label="Company *" error={errors.company}><input name="company" defaultValue={initial?.company} className="input" autoComplete="organization" required /></Field>
-          <Field label="Salutation" error={errors.salutation}><select name="salutation" defaultValue={initial?.details?.salutation} className="select"><option value="">None</option>{["Mr.", "Ms.", "Mrs.", "Dr.", "Prof."].map((label) => <option key={label}>{label}</option>)}</select></Field>
+          <Field label="Salutation" error={errors.salutation}><ApiSelect name="salutation" defaultValue={initial?.details?.salutation} className="select"><option value="">None</option><ApiOptions group="salutation" /></ApiSelect></Field>
           <Field label="Full name *" error={errors.fullName}><input name="fullName" defaultValue={initial?.name} className="input" maxLength={200} autoComplete="name" required /></Field>
           <Field label="Title" error={errors.title}><input name="title" defaultValue={initial?.details?.title} className="input" maxLength={120} /></Field>
           <Field label="Email" error={errors.email}><input name="email" defaultValue={initial?.email} className="input" type="email" autoComplete="email" /></Field>
           <Field label="Phone" error={errors.phone}><input name="phone" defaultValue={initial?.phone} className="input" type="tel" minLength={8} maxLength={40} /></Field>
           <Field label="Mobile" error={errors.mobile}><input name="mobile" defaultValue={initial?.details?.mobile} className="input" type="tel" maxLength={40} /></Field>
           <Field label="Website" error={errors.website}><input name="website" defaultValue={initial?.details?.website} className="input" type="url" placeholder="https://example.com" /></Field>
-          <Field label="Lead source" error={errors.source}><select name="source" className="select" defaultValue={initial?.source ?? "unknown"}>
-            {Object.entries(leadSourceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></Field>
-          <Field label="Lead status" error={errors.stage}><select name="stage" className="select" defaultValue={selectedStage}>
-            {leadStatuses.map(({ id: value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select></Field>
-          <Field label="Industry" error={errors.industry}><select name="industry" defaultValue={initial?.details?.industry} className="select"><option value="">None</option>{initial?.details?.industry && !industries.includes(initial.details.industry) && <option>{initial.details.industry}</option>}{industries.map((label) => <option key={label}>{label}</option>)}</select></Field>
+          <Field label="Lead source" error={errors.source}><ApiSelect name="source" className="select" defaultValue={initial?.source ?? "unknown"}>
+            <ApiOptions group="leadSourceLabels" />
+          </ApiSelect></Field>
+          <Field label="Lead status" error={errors.stage}><ApiSelect name="stage" className="select" defaultValue={selectedStage}>
+            <ApiOptions group="leadStatuses" />
+          </ApiSelect></Field>
+          <Field label="Industry" error={errors.industry}><ApiSelect name="industry" defaultValue={initial?.details?.industry} className="select"><option value="">None</option><ApiOptions group="industry" current={initial?.details?.industry} /></ApiSelect></Field>
           {initial && <>
             <Field label="Estimated value" error={errors.value}><input className="input" type="number" name="value" min={0} defaultValue={initial.value} required /></Field>
             <Field label="Win probability (%)" error={errors.probability}><input className="input" type="number" name="probability" min={0} max={100} defaultValue={initial.probability ?? ""} /></Field>

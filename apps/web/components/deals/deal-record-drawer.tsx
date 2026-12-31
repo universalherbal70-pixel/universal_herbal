@@ -1,6 +1,7 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiOptions } from "@/components/ui/api-options";
+import { useEffect, useId, type ReactNode, useRef, useState, type FormEvent } from "react";
 import { Info, Search, X } from "lucide-react";
 import { customerTypeLabels, type BusinessAccount, type Customer, type Lead } from "@herbal/types";
 import { ContactFields, contactChanges, readContact } from "@/components/customers/contact-fields";
@@ -45,13 +46,16 @@ type DrawerProps = ({
   company?: never;
   companyContacts?: never;
   onChange?: never;
-}) & { dealId?: string; editing?: Customer; editAccount?: BusinessAccount };
+}) & { companyActions?: (company: BusinessAccount) => ReactNode; onContactCreated?: (customer: Customer) => void; dealId?: string; editing?: Customer; editAccount?: BusinessAccount };
 
-export function DealRecordDrawer({ kind, record, directory, company, linked = new Set<string>(), onCompany, onChange, close, companyContacts, customerId, dealId, editing, editAccount }: DrawerProps) {
+export function DealRecordDrawer({ companyActions, onContactCreated, kind, record, directory, company, linked = new Set<string>(), onCompany, onChange, close, companyContacts, customerId, dealId, editing, editAccount }: DrawerProps) {
   const { state, user, addCustomer, updateCustomer, reloadWorkspace } = useCrm();
   const { toast } = useToast();
   const isEditing = Boolean(editing || editAccount);
   const standalone = !companyContacts && !record && !customerId;
+  const titleId = useId();
+  const createId = useId();
+  const linkId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -79,22 +83,11 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
   const companies = directory ?? accounts ?? [];
   const label = contact ? "Contact" : "Company";
   const plural = contact ? "Contacts" : "Companies";
-  const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
-  const name = normalize(record?.details?.deal?.contactName);
-  const named = contact && name ? state.customers.filter(row => normalize(row.name) === name) : [];
-  const associated = named.filter(row => linked.has(row.id));
-  const companyName = normalize(record?.company);
-  const candidates = associated.length ? associated : named.filter(row =>
-    company && row.contactDetails?.linkedCompanyIds?.length
-      ? row.contactDetails.linkedCompanyIds.includes(company.id)
-      : !companyName || normalize(row.company) === companyName);
-  const byEmail = candidates.filter(row => record?.email && normalize(row.email) === normalize(record.email));
-  const existingContacts = companyContacts ?? (candidates.length === 1 ? candidates : byEmail.length === 1 ? byEmail : []);
+  const linkedIds = companyContacts ? new Set(companyContacts.map(row => row.id)) : linked;
   const [pendingRecord, setPendingRecord] = useState("");
-  const targets = companyContacts ? [] : contact
-    ? existingContacts.filter(row => !record?.details?.linkedContactIds?.includes(row.id)).map(row => row.id)
-    : [];
-  const records = contact ? existingContacts : (directory ?? []).filter(row => linked.has(row.id));
+  const [selected, setSelected] = useState<string[]>([]);
+  const records = contact ? state.customers : (directory ?? []);
+  const targets = selected.filter(id => !linkedIds.has(id) && records.some(row => row.id === id));
   const term = query.trim().toLowerCase();
   const rows = records.filter(row => (!owner || row.ownerId === owner) &&
     (!since || (row.createdAt && Date.parse(row.createdAt) >= Date.parse(since + "T00:00:00"))) &&
@@ -102,7 +95,9 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
       .some(value => value && value.toLowerCase().includes(term)) ||
       (/^[+\d ()-]+$/.test(term) && /\d/.test(term) && row.phone?.replace(/\D/g, "").includes(term.replace(/\D/g, "")))))
     .sort((a,b) => order === "name" ? a.name.localeCompare(b.name) : (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-  const start = page * limit;
+  const lastPage = Math.max(0, Math.ceil(rows.length / limit) - 1);
+  if (page > lastPage) setPage(lastPage);
+  const start = Math.min(page, lastPage) * limit;
 
   useEffect(() => {
     const panel = dialog.current!;
@@ -119,6 +114,7 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     if (busy || !user) return;
     const data = new FormData(event.currentTarget);
     const read = (key: string) => String(data.get(key) ?? "").trim();
@@ -150,15 +146,18 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
           }
           const saved = await addCustomer(readContact(read, company, companies));
           created = saved.id;
+          onContactCreated?.(saved);
         } else {
-          const saved = await createBusinessAccount(readCompany(read));
+          const { linkedDeal, ...saved } = await createBusinessAccount(readCompany(read), record?.id ?? dealId, customerId);
           created = saved.id;
           onCompany(saved);
+          if (record && linkedDeal) onChange(linkedDeal);
         }
       }
-      for (const id of created ? [created] : targets) {
+      for (const id of create ? (contact ? [created] : []) : targets) {
         if (record) onChange(await associateDeal(record.id, "deal", kind, id));
         else if (dealId) await associateDeal(dealId, "deal", kind, id);
+        else if (companyContacts && company) await updateCustomer(id, { linkCompanyId: company.id });
         else if (customerId) await updateCustomer(customerId, { linkCompanyId: id });
       }
       if (created) toast({ title: label + " created successfully", tone: "success" });
@@ -169,22 +168,22 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
         requestAnimationFrame(() => form.current?.querySelector<HTMLInputElement>("input[name]")?.focus());
       } else close();
     } catch (cause) {
-      if (created) {
+      if (created && contact) {
         setPendingRecord(created);
         setError(label + " created. Linking failed. Retry linking without creating a duplicate.");
       } else setError(cause instanceof Error ? cause.message : "Could not save changes.");
     } finally {
       setBusy(false);
-      if (!editing) void reloadWorkspace();
+      if (!editing && !onContactCreated) void reloadWorkspace();
     }
   }
 
 
-  return <dialog ref={dialog} aria-labelledby="record-title" onCancel={event => { event.preventDefault(); if (!busy) close(); }}
+  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) close(); }}
     className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-[750px] bg-white p-0 text-neutral-800 shadow-2xl backdrop:bg-black/20">
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-neutral-300 px-6 py-6 sm:px-12">
-        <h2 id="record-title" className="text-2xl font-semibold">{isEditing ? "Edit" : create ? "Create" : "Add existing"} {label}</h2>
+        <h2 id={titleId} className="text-2xl font-semibold">{isEditing ? "Edit" : create ? "Create" : "Add existing"} {label}</h2>
         <button type="button" disabled={busy} aria-label="Close" onClick={close}><X strokeWidth={1.4} /></button>
       </header>
       {!standalone && <div className="mx-6 grid grid-cols-2 border-b border-neutral-300 sm:mx-12">
@@ -195,16 +194,16 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
         </button>)}
       </div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-12">
-        <form id="drawer-create" ref={form} hidden={!create} onSubmit={save} onInput={event => {
+        <form id={createId} ref={form} hidden={!create} onSubmit={save} onInput={event => {
           const data = new FormData(event.currentTarget);
           if (!isEditing) setStarted((contact ? ["email","firstName","lastName","name"] : ["website","name"]).some(key => String(data.get(key) ?? "").trim()));
         }}>
           <fieldset disabled={busy || !!pendingRecord} className="space-y-5">
-            {contact ? <ContactFields editing={editing} company={company} initialCompany={record?.company} directory={companies} started={started} />
+            {contact ? <ContactFields editing={editing} company={company} initialCompany={record?.company} started={started} />
               : <CompanyFields account={editAccount} started={started} />}
           </fieldset>
         </form>
-        <form id="drawer-link" hidden={create} onSubmit={save}>
+        <form id={linkId} hidden={create} onSubmit={save}>
           <fieldset disabled={busy} className="space-y-5">
             <div className="relative">
               <input type="search" ref={search} aria-label={"Search " + plural} placeholder={"Search " + plural}
@@ -224,18 +223,25 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
             <div className="flex flex-wrap justify-between gap-2 font-semibold">
               <span>{rows.length} {rows.length === 1 ? label : plural}</span>
               <select aria-label="Sort records" value={order} onChange={event => { setOrder(event.target.value); setPage(0); }}>
-                <option value="recent">Default (Recently added)</option><option value="name">Name A–Z</option>
+                <ApiOptions group="dealSort" />
               </select>
             </div>
             {!contact && !directory ? <p>{directory === null ? "Could not load companies." : "Loading companies..."}</p> :
-              !rows.length && <p>{companyContacts?.length === 0 ? "No contacts are linked to this company." : contact && !existingContacts.length ? "No unique contact matches the contact name on this deal." : "No matching records."}</p>}
-            {rows.slice(start,start+limit).map(row => contact && "status" in row ?
-              <div key={row.id} className="relative rounded-lg py-2">
-                <label className="flex items-start gap-3 pr-10 text-lg text-neutral-600">
-                  <input type="checkbox" checked disabled className="mt-1 size-6 shrink-0" />
-                  <span className="min-w-0 break-words">{row.name} {row.email && "(" + row.email + ")"}</span>
-                </label>
-                <details>
+              !rows.length && <p>No matching records.</p>}
+            {rows.slice(start,start+limit).map(row => (
+              <div key={row.id} className="relative">
+                <div className={"flex flex-wrap items-start gap-2" + (contact ? " pr-10" : "")}>
+                  <label className="flex min-w-0 flex-1 basis-56 items-start gap-3 break-words">
+                    <input type="checkbox" className="mt-1 size-5 shrink-0" disabled={linkedIds.has(row.id)}
+                      checked={linkedIds.has(row.id) || selected.includes(row.id)}
+                      onChange={() => setSelected(ids => ids.includes(row.id) ? ids.filter(id => id !== row.id) : [...ids, row.id])} />
+                    <span className="min-w-0">{row.name} {row.email && "(" + row.email + ")"}
+                      <small className="block text-neutral-500">{[row.phone,linkedIds.has(row.id) && "Already linked"].filter(Boolean).join(" · ")}</small>
+                    </span>
+                  </label>
+                  {!("status" in row) && linkedIds.has(row.id) && companyActions?.(row)}
+                </div>
+                {contact && "status" in row && <details>
                   <summary aria-label="Contact details" className="absolute top-2 right-1 cursor-pointer list-none"><Info className="size-5" /></summary>
               <dl className="mt-5 grid gap-4 sm:grid-cols-2">
                 {Object.entries({
@@ -251,13 +257,9 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
                   <dd className="mt-1 break-words whitespace-pre-wrap">{value}</dd>
                 </div>)}
               </dl>
-                </details>
-              </div> : <label key={row.id} className="flex items-start gap-3 break-words">
-              <input type="checkbox" className="mt-1 size-5 shrink-0" checked disabled />
-              <span className="min-w-0">{row.name} {row.email && "(" + row.email + ")"}
-                <small className="block text-neutral-500">{[row.phone,linked.has(row.id) && "Already linked"].filter(Boolean).join(" · ")}</small>
-              </span>
-            </label>)}
+                </details>}
+              </div>
+            ))}
             <div className="flex gap-4 text-sm font-semibold">
               <select aria-label="Items per page" value={limit} onChange={event => { setLimit(Number(event.target.value)); setPage(0); }}>
                 {[10,25,50].map(n => <option key={n} value={n}>{n} items</option>)}
@@ -271,10 +273,10 @@ export function DealRecordDrawer({ kind, record, directory, company, linked = ne
       <footer className="mx-6 border-t border-neutral-200 py-5 sm:mx-12">
         {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          {isEditing ? <button className={submit} form="drawer-create" disabled={busy}>{busy ? "Saving..." : "Save changes"}</button> : create && pendingRecord ? <button className={submit} form="drawer-create" disabled={busy}>Retry linking</button> : create ? <>
-            <button className={submit} form="drawer-create" disabled={busy || !started}>Create</button>
-            <button className={submit} form="drawer-create" value="another" disabled={busy || !started}>Create and add another</button>
-          </> : targets.length > 0 && <button className={submit} form="drawer-link" disabled={busy || !targets.length || (contact && !rows.length)}>Save{targets.length ? " (" + targets.length + ")" : ""}</button>}
+          {isEditing ? <button className={submit} form={createId} disabled={busy}>{busy ? "Saving..." : "Save changes"}</button> : create && pendingRecord ? <button className={submit} form={createId} disabled={busy}>Retry linking</button> : create ? <>
+            <button className={submit} form={createId} disabled={busy || !started}>Create</button>
+            <button className={submit} form={createId} value="another" disabled={busy || !started}>Create and add another</button>
+          </> : targets.length > 0 && <button className={submit} form={linkId} disabled={busy || !targets.length}>Save{targets.length ? " (" + targets.length + ")" : ""}</button>}
           <button className={button} type="button" disabled={busy} onClick={close}>{!targets.length && !create ? "Done" : "Cancel"}</button>
         </div>
       </footer>

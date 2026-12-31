@@ -1,12 +1,12 @@
 "use client";
-
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useState, type FormEvent } from "react";
 import type { BusinessAccount, SalesActivityKind } from "@herbal/types";
 import { Modal } from "@/components/ui/modal";
 import { RecordFields, type RecordChoice, type RecordOptions } from "@/components/documents/document-fields";
 import { listBusinessAccounts, logSalesActivity } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { callOutcomes } from "@/lib/sales-activity";
+
 
 export function LogActivityModal({ onClose, onSaved, full = false, company, contact, deal, initialKind }: {
   full?: boolean;
@@ -66,13 +66,11 @@ export function LogActivityModal({ onClose, onSaved, full = false, company, cont
     <Modal open title="Log Activity" onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <label className="block"><span className="label">Activity</span>
-          <select name="kind" defaultValue={initialKind} className="select">
-            {callOutcomes.map(({ key, label }) => <option key={key} value={key}>Call · {label}</option>)}
-            <option value="email">Email sent</option>
-            <option value="meeting">Meeting held</option>
-            <option value="task">Task completed</option>
+          <ApiSelect name="kind" defaultValue={initialKind} className="select">
+            <ApiOptions group="activityCall" />
+            <ApiOptions group="activityKind" />
             {full && <option value="note">Note</option>}
-          </select>
+          </ApiSelect>
         </label>
         <label className="block"><span className="label">Title</span><input name="title" className="input" required maxLength={140} autoFocus /></label>
         <label className="block"><span className="label">Notes</span><textarea name="detail" className="textarea" maxLength={1000} /></label>

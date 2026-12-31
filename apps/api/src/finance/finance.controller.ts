@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Param, Patch, Post, StreamableFile, UploadedFile, UseInterceptors, ValidationPipe } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { SessionUser } from "@herbal/types";
@@ -7,7 +8,7 @@ import { CreateFinanceDraftDto, FinanceDraftDto, GoodsReceiptDetailsDto, GoodsRe
 import { FinanceService } from "./finance.service";
 
 function requireAdmin(user: SessionUser) {
-  if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+  if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator access is required.");
 }
 
 @Controller("finance")
@@ -16,7 +17,7 @@ export class FinanceController {
 
   @Get()
   overview(@CurrentUser() user: SessionUser) {
-    return this.finance.overview(user.role === "admin");
+    return this.finance.overview(hasAdminAccess(user.role));
   }
 
   @Post("purchase-orders/:id/approve")

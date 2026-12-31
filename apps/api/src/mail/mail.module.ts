@@ -12,6 +12,6 @@ import { MailService } from "./mail.service";
 @Module({
   controllers: [MailController, BulkMailController, MailTrackingController, MailSignaturesController],
   providers: [MailService, BulkMailService, MailTrackingService, MailSignaturesService, MailTransport],
-  exports: [BulkMailService],
+  exports: [BulkMailService, MailService],
 })
 export class MailModule {}

@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { ApiOptions } from "@/components/ui/api-options";
 import { EditableContent, type EditableLog } from "./edit-activity";
 import { MeetingCard } from "./meeting-card";
 import { CallCard } from "./call-card";
@@ -144,20 +145,25 @@ function Timeline({ events, groupTasks, now, compact = false, collapsed = false,
   );
 }
 
-function CompanySummary({ scope, now }: { scope: RecordScope; now?: string }) {
-  const account = scope.account!;
+function RecordSummary({ scope, now }: { scope: RecordScope; now?: string }) {
+  const { account, contact } = scope;
   const deals = scope.deals ?? [];
   const wins = deals.filter(row => row.stage === "won").sort((a,b) =>
     (b.actualCloseAt ?? b.createdAt).localeCompare(a.actualCloseAt ?? a.createdAt)).slice(0, 5);
   const risks = deals.filter(row => row.stage === "lost" ||
     (row.stage !== "won" && now && day.format(new Date(row.expectedCloseAt)) !== day.format(new Date(now)) && Date.parse(row.expectedCloseAt) < Date.parse(now)));
-  const location = [account.billingAddress?.city ?? account.site, account.billingAddress?.state, account.billingAddress?.country].filter(Boolean).join(", ");
+  const location = account && [account.billingAddress?.city ?? account.site, account.billingAddress?.state, account.billingAddress?.country].filter(Boolean).join(", ");
   return (
     <div className="space-y-5 text-sm leading-relaxed">
       <section>
         <h2 className="mb-1 text-base font-semibold">About</h2>
-        <p className="text-muted">{account.name}{account.industry && ` operates in ${account.industry}`}{location && ` · ${location}`}</p>
-        <p className="text-muted">{[account.employees != null && `${account.employees} employees`, account.ownerName && `Owner: ${account.ownerName}`, account.website].filter(Boolean).join(" · ")}</p>
+        {account ? <>
+          <p className="text-muted">{account.name}{account.industry && ` operates in ${account.industry}`}{location && ` · ${location}`}</p>
+          <p className="text-muted">{[account.employees != null && `${account.employees} employees`, account.ownerName && `Owner: ${account.ownerName}`, account.website].filter(Boolean).join(" · ")}</p>
+        </> : contact && <>
+          <p className="text-muted">{[contact.name, contact.company].filter(Boolean).join(" \u00b7 ")}</p>
+          <p className="text-muted">{[contact.ownerName && "Owner: " + contact.ownerName, contact.email, contact.phone, contact.website].filter(Boolean).join(" \u00b7 ")}</p>
+        </>}
       </section>
       {[{ title: "Recent Wins", rows: wins, empty: "No won deals recorded." }, { title: "Risks", rows: risks, empty: "No lost or overdue deals." }].map(group => (
         <section key={group.title}>
@@ -172,7 +178,8 @@ function CompanySummary({ scope, now }: { scope: RecordScope; now?: string }) {
   );
 }
 
-export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners, error, onRefresh, onLog, onEditTask }: TaskActions & {
+export function CompanyTimeline({ reveal, scope, availableDrafts = [], rows, now, owners, error, onRefresh, onLog, onEditTask }: TaskActions & {
+  reveal?: React.RefObject<((tab: string) => void) | null>;
   availableDrafts?: MailMessage[];
   scope: RecordScope; rows: TimelineRow[]; now?: string; owners: Map<string, string>;
   error: string; onRefresh: () => void; onLog: (kind?: SalesActivityKind) => void;
@@ -192,7 +199,7 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
   const orderWorkspace = Boolean(sample || salesOrder);
   const showFilesTab = !orderWorkspace && !workspace;
   const [includeRelated, setIncludeRelated] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(workspace);
   const [activityType, setActivityType] = useState("");
   const [tab, setTab] = useState(sample || workspace ? "All activities" : "Timeline");
   const [fileCount, setFileCount] = useState<number>();
@@ -222,8 +229,12 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
     setSearch("");
     setOwner("");
     setPeriod("");
-    setCollapsed(label === "Notes");
-  }, [sample]);
+    setCollapsed(workspace || label === "Notes");
+  }, [sample, workspace]);
+  useImperativeHandle(reveal, () => (label: string) => {
+    selectTab(label);
+    requestAnimationFrame(() => navigation.current?.scrollIntoView({ block: "nearest" }));
+  }, [selectTab]);
   useImperativeHandle(scope.activityTabs, () => ({
     open(label) {
       selectTab(label);
@@ -299,7 +310,17 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
     }
     return Date.parse(activityDate(b)) - Date.parse(activityDate(a)) || b.id.localeCompare(a.id);
   });
-  const refresh = () => { setDraft(undefined); setDialog(undefined); onRefresh(); };
+  const recordOverview = recordWorkspace && !isDeal;
+  const previousNotes = noteTab && !Object.values(activityFilters).some(Boolean)
+    ? (scope.relationshipNotes ?? "").split("\n\n").filter(text => text.trim() && text.toLowerCase().includes(query))
+    : [];
+  const recentOnly = recordOverview && tab === "All activities" && !query && !activityType && !owner && !period;
+  const refresh = () => {
+    if (recordOverview) selectTab(dialog === "meeting" ? "Meetings" : "Emails");
+    setDraft(undefined);
+    setDialog(undefined);
+    onRefresh();
+  };
   return (
     <section className={workspace ? "deal-feed min-w-0" : "card min-w-0 overflow-hidden"} aria-label={`${record.name} details`}>
       {workspace && !orderWorkspace && <div role="group" aria-label="Record sections" className="mb-3 flex overflow-hidden rounded-t-lg border border-line bg-surface">
@@ -315,21 +336,24 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
             onClick={() => selectTab(label)}
             className={cn("flex items-center gap-1.5 border-b-2 px-3 py-4 text-sm font-medium hover:text-blue-800",
               tab === label ? (sample || workspace ? "border-orange-600 text-ink" : "border-blue-800 text-blue-900") : "border-transparent text-muted")}>
-            {label}{label === "Tasks" && onEditTask && now && ` (${directTasks.length})`}
+            {recordOverview && label === "All activities" ? "Recent" : label}{label === "Tasks" && onEditTask && now && ` (${directTasks.length})`}
             {!workspace && counts[label] != null && (deal && !isDeal ? <span className="rounded-full bg-paper-deep px-2 py-0.5 text-xs text-ink-soft">{counts[label]}</span> : ` (${counts[label]})`)}
           </button>
         ))}
+        {recordOverview && <Link href="/activity/all" className="ml-auto inline-flex min-h-11 items-center px-3 py-3 text-sm font-semibold text-forest hover:underline">
+          All activities
+        </Link>}
       </nav>}
       <div key={tab} className={cn("min-w-0 space-y-4 [overflow-wrap:anywhere]", workspace ? "px-2 py-4" : "p-4 sm:p-5")}>
-        {tab === "Catch-up" ? account ? <CompanySummary scope={scope} now={now} /> : (
+        {tab === "Catch-up" ? account ? <RecordSummary scope={scope} now={now} /> : (
           <div className="space-y-5 text-sm">
-            <section>
+            {contact ? <RecordSummary scope={scope} now={now} /> : <section>
               <h2 className="text-base font-semibold">{record.name}</h2>
               {deal?.email && <p className="text-muted">{deal.email}</p>}
-            </section>
+            </section>}
             <section>
               <h3 className="mb-2 font-semibold">Recent activities</h3>
-              {error ? <p role="alert" className="text-clay">{error}</p> : !now ? <p>Loading activities?</p> :
+              {error ? <p role="alert" className="text-clay">{error}</p> : !now ? <p>Loading activities...</p> :
                 !rows.length ? <p className="text-muted">No activities yet.</p> :
                 <ul className="divide-y divide-line">
                   {[...rows].sort((a,b) => Date.parse(b.createdAt ?? b.date) - Date.parse(a.createdAt ?? a.date)).slice(0,5).map(row => (
@@ -347,7 +371,7 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
               <h3 className="font-semibold">Associated deals ({deals.length})</h3>
               {!deals.length && <p className="text-muted">No associated deals.</p>}
               {deals.map(item => <Link key={item.id} href={item.href} className="block rounded-xl border border-line p-4 hover:bg-paper">
-                <strong>{item.name}</strong><p className="text-muted">{dealStageLabel(item.stage)} ? {currency(item.value)}</p>
+                <strong>{item.name}</strong><p className="text-muted">{dealStageLabel(item.stage)} &middot; {currency(item.value)}</p>
               </Link>)}
             </section>}
             {isDeal && <details open className="rounded-xl border border-line p-4">
@@ -362,8 +386,8 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
               <details className="rounded-xl border border-line p-4">
                 <summary className="cursor-pointer font-semibold">Quotes ({quotes.length})</summary>
                 {quotes.map(quote => <Link key={quote.id} href={quotesPath + "/" + quote.id} className="block py-3 hover:underline">
-                  <strong>{quote.number} ? {quote.title}</strong>
-                  <p className="text-muted">{quote.status} ? {quoteMoney(quoteTotals(quote.lines).total, quote.currency)}</p>
+                  <strong>{quote.number} &middot; {quote.title}</strong>
+                  <p className="text-muted">{quote.status} &middot; {quoteMoney(quoteTotals(quote.lines).total, quote.currency)}</p>
                 </Link>)}
                 <Link href={quotesPath + "/new?dealId=" + encodeURIComponent(record.id)} className={actionStyle}>Create quote</Link>
               </details>
@@ -392,14 +416,14 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
               : <div className="flex flex-wrap gap-3 text-sm font-semibold">
                 {tab === "All activities" && <select aria-label="Activity" className="max-w-full bg-transparent" value={activityType} onChange={e => setActivityType(e.target.value)}>
                   <option value="">Activity</option>
-                  {Object.entries(types).map(([name, value]) => <option key={value} value={value}>{name}</option>)}
+                  <ApiOptions group="timelineType" />
                   {orderWorkspace ? <option value="created">{sample ? "Sample events" : "Order events"}</option> : <>
                     {isDeal && <option value="created">Created</option>}<option value="deal">{isDeal ? "Quotes" : "Deals"}</option>
                   </>}
                   {!orderWorkspace && !isDeal && <option value="won">Won deals</option>}
                 </select>}
                 <select aria-label="Activity date" className="max-w-full bg-transparent" value={period} onChange={e => setPeriod(e.target.value)}>
-                  <option value="">Activity date</option><option value="today">Today</option><option value="past">Past</option><option value="future">Upcoming</option>
+                  <option value="">Activity date</option><ApiOptions group="activityDate" />
                 </select>
                 <select aria-label="Activity assigned to" className="max-w-full bg-transparent" value={owner} onChange={e => setOwner(e.target.value)}>
                   <option value="">Activity assigned to</option><option value="unassigned">Unassigned</option>
@@ -423,7 +447,7 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
                 {[...owners].map(([id,name]) => <option key={id} value={id}>{name}</option>)}
               </select>
               <select className="select w-auto" aria-label="Activity date" value={period} onChange={e => setPeriod(e.target.value)}>
-                <option value="">All dates</option><option value="today">Today</option><option value="future">Upcoming</option><option value="past">Past</option>
+                <option value="">All dates</option><ApiOptions group="meetingDate" />
               </select>
             </div>}
             </>}
@@ -436,8 +460,12 @@ export function CompanyTimeline({ scope, availableDrafts = [], rows, now, owners
               </button>)}
             </details>}
             {error && <p role="alert" className="text-sm text-clay">{error} <button className="underline" onClick={onRefresh}>Retry</button></p>}
-            {!visible.length && !error && <p className="text-sm text-muted">{now ? meetingTab ? "No matching meetings." : callTab ? "No matching calls." : noteTab ? "No matching notes." : emailTab ? "No matching emails." : "No matching activities." : "Loading activities..."}</p>}
-            <Timeline groupTasks={taskTab} now={now} events={visible} compact={workspace} collapsed={collapsed} scrollAfterTwo={filteredTab} groupByCreation={tab === "All activities"} />
+            {previousNotes.length > 0 && <details open className="rounded-xl border border-line bg-surface p-4 text-sm">
+              <summary className="cursor-pointer font-semibold">Relationship notes ({previousNotes.length})</summary>
+              {previousNotes.map((text, index) => <p key={index} className="mt-3 whitespace-pre-wrap border-t border-line pt-3">{text}</p>)}
+            </details>}
+            {!visible.length && !previousNotes.length && !error && <p className="text-sm text-muted">{now ? meetingTab ? "No matching meetings." : callTab ? "No matching calls." : noteTab ? "No matching notes." : emailTab ? "No matching emails." : "No matching activities." : "Loading activities..."}</p>}
+            <Timeline groupTasks={taskTab} now={now} events={recentOnly ? visible.slice(0, 5) : visible} compact={workspace} collapsed={collapsed} scrollAfterTwo={filteredTab} groupByCreation={tab === "All activities"} />
           </>}
       </div>
       {dialog === "email" && <ComposeMail draft={draft} companyId={orderWorkspace ? undefined : account?.id} recipient={deal?.email ?? contact?.email ?? (scope.emails.size === 1 ? scope.emails.values().next().value : undefined)} onClose={() => { setDraft(undefined); setDialog(undefined); }} onSaved={refresh} />}

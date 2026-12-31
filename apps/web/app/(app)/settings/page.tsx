@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import { managedRoleLabels } from "@/lib/managed-roles";
 
 import { Suspense, useEffect, useState } from "react";
@@ -129,7 +131,7 @@ function SettingsContent() {
     reloadWorkspace,
     user,
   } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const availableTabs = isAdmin ? adminTabs : personalTabs;
   const tab = availableTabs.find((item) => item.id === requestedTab)?.id ?? "profile";
   const query = settingsSearch.trim().toLowerCase();
@@ -516,9 +518,7 @@ function SettingsContent() {
                   </Field>
                   <Field label="Currency">
                     <select value={form.currency} onChange={(event) => set("currency", event.target.value)} className="select">
-                      <option value="INR">Indian rupee (₹)</option>
-                      <option value="USD">US dollar ($)</option>
-                      <option value="AED">UAE dirham (د.إ)</option>
+                      <ApiOptions group="currency" />
                     </select>
                   </Field>
                   <Field label="Warehouse">
@@ -637,8 +637,8 @@ function SettingsContent() {
               <div className="space-y-4 p-5">
                 <SectionHeading icon={<ShieldCheck className="size-4" />} title="Workspace roles" description="Permissions are assigned by account role." />
                 <dl className="space-y-3 text-sm">
-                  <div><dt className="font-semibold">Admin</dt><dd className="text-muted">Manage workspace accounts and company settings.</dd></div>
-                  <div><dt className="font-semibold">Sales Executive</dt><dd className="text-muted">Create leads and deals, move stages, update notes and add or import new products.</dd></div>
+                  <div><dt className="font-semibold">Admin</dt><dd className="text-muted">Full workspace access, including finance, team management and company settings.</dd></div>
+                  <div><dt className="font-semibold">Sales Executive</dt><dd className="text-muted">Full workspace access, including finance, team management and company settings.</dd></div>
                   <div><dt className="font-semibold">All other roles</dt><dd className="text-muted">View the shared dashboard and workspace records.</dd></div>
                 </dl>
               </div>

@@ -1,71 +1,74 @@
 "use client";
-
-import { leadStages } from "@herbal/types";
+import { useOptions } from "@/components/ui/api-options";
 import { getSalesActivity } from "@/lib/api";
 import { activityTimestamp } from "@/lib/sales-activity";
 import { useEffect, useState } from "react";
-
 import type { QuickFilters } from "@/components/ui/directory-tabs";
 
 type Rule = NonNullable<QuickFilters["stage"]>;
 
 type Option = [string, string];
 
-export const leadStatusOptions: Option[] = [["new", "Lead In"], ...leadStages.filter(({ id }) => id !== "new" && id !== "contacted").map(({ id, label }): [string, string] => [id, label]), ["lost", "Lost"], ["none", "No linked lead"]];
+export function useLeadStatusOptions(): Option[] {
+  return useOptions("linkedStage").map(({ value, label }) => [value, label]);
+}
+
+type ActivityDates = Record<"company" | "contact" | "lead" | "deal", Map<string, string>>;
+
+export function keepLatest(dates: Map<string, string>, id: string, when?: string) {
+  if (!when) return;
+  const previous = dates.get(id);
+  const time = Date.parse(when);
+  if (time <= Date.now() && (!previous || time > Date.parse(previous))) dates.set(id, when);
+}
 
 export function useDirectoryActivity(kind: "contact" | "company", userId?: string) {
-  const [activity, setActivity] = useState<Map<string, string>>();
+  const [dates, setDates] = useState<ActivityDates>();
   const [activityError, setActivityError] = useState(false);
   useEffect(() => {
     if (!userId) return;
     let current = true;
     getSalesActivity(true).then(({ entries }) => {
-      const latest = new Map<string, string>();
+      const latest: ActivityDates = { company: new Map(), contact: new Map(), lead: new Map(), deal: new Map() };
       for (const entry of entries) {
-        if ((entry.link?.kind ?? entry.recordKind) !== kind) continue;
+        const recordKind = entry.link?.kind ?? entry.recordKind;
         const id = entry.link?.id ?? entry.recordId;
-        const when = activityTimestamp(entry);
-        if (id && Date.parse(when) <= Date.now() && (!latest.has(id) || Date.parse(when) > Date.parse(latest.get(id)!))) latest.set(id, when);
+        if (recordKind && id) keepLatest(latest[recordKind], id, activityTimestamp(entry));
       }
-      if (current) setActivity(latest);
+      if (current) setDates(latest);
     }).catch(() => { if (current) setActivityError(true); });
     return () => { current = false; };
   }, [kind, userId]);
-  return { activity, activityError };
+  return { activity: dates?.[kind], dates, activityError };
 }
 
 export function matchesValues(rule: Rule | undefined, values: string[]) {
   return !rule?.values?.length || values.some(value => rule.values?.includes(value)) !== !!rule.exclude;
 }
 
-const periods: [string, string, number, number][] = [
-  ["Today", "All of today", 0, 1],
-  ["Yesterday", "The previous calendar day", -1, 0],
-  ["Tomorrow", "The next calendar day", 1, 2],
-  ["This week", "Monday through Sunday", 0, 7],
-  ["Last week", "The previous Monday through Sunday", -7, 0],
-  ["Last 7 days", "Today and the previous 6 days", -6, 1],
-  ["Last 30 days", "Today and the previous 29 days", -29, 1],
-  ["This month", "The current calendar month", 0, 1],
-  ["Last month", "The previous calendar month", -1, 0],
-  ["This year", "The current calendar year", 0, 1],
-  ["Last year", "The previous calendar year", -1, 0],
-];
+function dateBounds(preset: string, now: Date) {
+  const year = now.getFullYear(), month = now.getMonth(), day = now.getDate();
+  const days = (start: number, length: number) =>
+    [new Date(year, month, day + start), new Date(year, month, day + start + length)];
+  if (preset === "Today") return days(0, 1);
+  if (preset === "Yesterday") return days(-1, 1);
+  if (preset === "Tomorrow") return days(1, 1);
+  const rolling = /^Last ([1-9]\d*) days$/.exec(preset);
+  if (rolling) return days(1 - Number(rolling[1]), Number(rolling[1]));
+  const calendar = /^(This|Last) (week|month|year)$/.exec(preset);
+  if (!calendar) return;
+  const offset = calendar[1] === "Last" ? -1 : 0;
+  if (calendar[2] === "week") return days(7 * offset - (now.getDay() + 6) % 7, 7);
+  if (calendar[2] === "month") return [new Date(year, month + offset, 1), new Date(year, month + offset + 1, 1)];
+  return [new Date(year + offset, 0, 1), new Date(year + offset + 1, 0, 1)];
+}
 
 export function matchesDate(rule: Rule | undefined, value?: string, now = new Date()) {
   if (rule?.preset) {
-    const period = periods.find(([name]) => name === rule.preset);
-    if (!period || !value) return false;
-    const [name, , start, end] = period;
-    const boundary = (offset: number) => {
-      const year = now.getFullYear(), month = now.getMonth();
-      if (name.endsWith("year")) return new Date(year + offset, 0, 1);
-      if (name.endsWith("month")) return new Date(year, month + offset, 1);
-      const weekday = name.endsWith("week") ? (now.getDay() + 6) % 7 : 0;
-      return new Date(year, month, now.getDate() - weekday + offset);
-    };
+    const bounds = dateBounds(rule.preset, now);
+    if (!bounds || !value) return false;
     const date = new Date(value);
-    return (date >= boundary(start) && date < boundary(end)) !== !!rule.exclude;
+    return (date >= bounds[0] && date < bounds[1]) !== !!rule.exclude;
   }
   if (!rule?.from && !rule?.to) return true;
   if (!value) return false;
@@ -80,6 +83,7 @@ export const directorySelect = "select w-auto min-w-0 max-w-full truncate py-2 t
 export function CompanyFilter({ label, options, presets, single, rule = {}, change }: {
   label: string; options?: Option[]; presets?: boolean; single?: boolean; rule?: Rule; change: (value: Rule) => void;
 }) {
+  const dates = useOptions("directoryDate");
   const custom = presets && (rule.from !== undefined || rule.to !== undefined);
   const selected = rule.values ?? [];
   const saved = !!rule.exclude || selected.length > 1;
@@ -97,10 +101,7 @@ export function CompanyFilter({ label, options, presets, single, rule = {}, chan
       {!single && <option value="">{placeholder}</option>}
       {saved && <option value="__saved" disabled>{label} ({rule.exclude ? "excluding " : ""}{rule.preset ?? selected.length})</option>}
       {options?.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      {presets && <>
-        {periods.map(([name]) => <option key={name} value={name}>{name}</option>)}
-        <option value="__range">Custom date range</option>
-      </>}
+      {presets && dates.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
     </select>
     {custom && <>
       <input aria-label={label + " from"} type="date" className="input w-auto max-w-full text-xs" value={rule.from ?? ""}

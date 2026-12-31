@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Copy } from "lucide-react";
@@ -169,10 +170,9 @@ function InvoiceForm({ order }: { order?: import("@herbal/types").Order }) {
                   <input className="input mt-1" type="number" min={0} max={2_147_483_647} step="0.01" name="exciseDuty" />
                 </label>
                 <label className="block text-xs font-semibold">Status
-                  <select className="select mt-1" name="status" defaultValue="created">
-                    <option value="created">Created</option><option value="draft">Draft</option>
-                    <option value="sent">Sent</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option>
-                  </select>
+                  <ApiSelect className="select mt-1" name="status" defaultValue="created">
+                    <ApiOptions group="invoiceStatus" />
+                  </ApiSelect>
                 </label>
               </div>
             </div>

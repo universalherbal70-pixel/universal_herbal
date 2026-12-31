@@ -1,4 +1,5 @@
 ﻿"use client";
+import { hasAdminAccess } from "@herbal/types";
 
 import { managedRoleLabels } from "@/lib/managed-roles";
 
@@ -13,7 +14,7 @@ const roleLabel = { admin: "Admin", ...managedRoleLabels };
 
 export function TeamRoles({ onChanged }: { onChanged?: () => Promise<void> }) {
   const { user } = useCrm();
-  const canManage = user?.role === "admin" && !!onChanged;
+  const canManage = hasAdminAccess(user?.role) && !!onChanged;
   const [action, setAction] = useState<{ account: User; kind: "rename" | "delete" }>();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
@@ -66,7 +67,7 @@ export function TeamRoles({ onChanged }: { onChanged?: () => Promise<void> }) {
         <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 flex-1 break-words"><p className="text-sm font-semibold">{account.name}</p><p className="text-xs text-muted">{account.email}</p></div>
           <span className="chip bg-mint text-forest">{roleLabel[account.role] ?? account.role}</span>
-          {canManage && account.role !== "admin" && (
+          {canManage && account.id !== user?.id && account.role !== "admin" && (
             <div className="flex items-center gap-1">
               <button type="button" title="Edit name" aria-label={`Edit name for ${account.name}`}
                 className="rounded-lg p-2 text-forest hover:bg-mint"

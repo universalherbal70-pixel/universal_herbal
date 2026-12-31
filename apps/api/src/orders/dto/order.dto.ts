@@ -67,7 +67,18 @@ export class OrderQuoteDto {
 export class CreateOrderDto extends OrderQuoteDto {
   @IsString()
   @MinLength(1)
-  quoteId!: string;
+  @IsOptional()
+  quoteId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  companyId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  name?: string;
 
   @IsString()
   @MinLength(1)
@@ -94,6 +105,13 @@ export class CreateOrderDto extends OrderQuoteDto {
 }
 
 export class UpdateOrderDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => OrderItemDto)
+  addItems?: OrderItemDto[];
+
   @IsOptional()
   @IsIn(ORDER_STATUSES)
   status?: OrderStatus;

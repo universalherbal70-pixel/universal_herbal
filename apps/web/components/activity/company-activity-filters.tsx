@@ -189,7 +189,7 @@ export function CompanyActivityFilters({ meetings, onLogMeeting, calls, phone, n
       </> : calls ? <>
         <button type="button" className={pill + " ml-auto bg-surface"} onClick={onCreate}><PhoneCall className="size-4" />Log a call</button>
         {number ? <a className={pill + " bg-surface"} href={"tel:" + number}><Phone className="size-4" />Make a phone call</a>
-          : <button type="button" disabled title="No company phone number saved" className={pill + " opacity-60"}><Phone className="size-4" />Make a phone call</button>}
+          : <button type="button" disabled title="No phone number saved" className={pill + " opacity-60"}><Phone className="size-4" />Make a phone call</button>}
       </> : <button type="button" className={pill + (emails ? " bg-surface" : " ml-auto bg-surface")} onClick={onCreate}>{emails ? <><Mail className="size-4" />Create an email</> : notes ? <><SquarePen className="size-4" />Create a note</> : <><ListChecks className="size-4" />Create a task</>}</button>}
     </div>
     {open && <div className="flex flex-wrap items-center gap-x-2">

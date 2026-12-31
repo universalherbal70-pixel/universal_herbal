@@ -21,8 +21,10 @@ export class AccountsController {
   }
 
   @Post()
-  create(@Body() dto: CreateBusinessAccountDto, @CurrentUser() user: SessionUser) {
-    return this.accounts.create(dto, user.id);
+  create(@Body() dto: CreateBusinessAccountDto, @CurrentUser() user: SessionUser,
+    @Query("existingDealId") existingDealId?: string,
+    @Query("customerId") customerId?: string) {
+    return this.accounts.create(dto, user.id, existingDealId, customerId);
   }
 
   @Patch(":id")

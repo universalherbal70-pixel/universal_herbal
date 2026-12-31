@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Logger, Param, Patch, Post, Query } from "@nestjs/common";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { SessionUser, TransporterAnswer, TransporterInbox, TransporterReceipt } from "@herbal/types";
@@ -151,7 +152,7 @@ export class TransporterSync {
       if (recipients.length) await tx.notification.createMany({ data: recipients.map(user => ({
         userId: user.id, type: "transporter-receipt", title: "New transporter receipt",
         body: [reference, supplier, carrier, vehicle, receivedDate && "Received date " + receivedDate, reported].filter(Boolean).join(" | ").slice(0, 250),
-        href: (user.role === "admin" ? "/finance" : "") + "/transporter-receipts?receipt=" + encodeURIComponent(id),
+        href: (hasAdminAccess(user.role) ? "/finance" : "") + "/transporter-receipts?receipt=" + encodeURIComponent(id),
       })) });
     });
   }
@@ -163,7 +164,7 @@ export class TransporterReceiptsController {
 
   @Post("connect")
   connect(@CurrentUser() actor: SessionUser, @Body("deployment") deployment: unknown, @Body("key") key: unknown) {
-    if (actor.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+    if (!hasAdminAccess(actor.role)) throw new ForbiddenException("Administrator access is required.");
     return this.importer.connect(deployment, key);
   }
 

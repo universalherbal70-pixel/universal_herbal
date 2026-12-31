@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { WarehouseArrivals } from "@/components/inventory/warehouse-arrivals";
 import { batchLink, qualityLink } from "@/lib/purchase-links";
@@ -29,14 +31,7 @@ const needsAttention = (batch: BatchEntry) => batch.expiryStatus !== "current" |
 const expiryLabels: Record<BatchEntry["expiryStatus"], string> = {
   "no-date": "No expiry date", expired: "Expired", "due-soon": "Due within 30 days", current: "Current",
 };
-const alertOptions = [
-  ["attention", "Needs attention"],
-  ["all", "All batches"],
-  ["expired", "Expired"],
-  ["due-soon", "Expiring within 30 days"],
-  ["retest", "Retest due"],
-  ["no-date", "No expiry date"],
-] as const;
+
 const date = (value?: string | null) => value ? formatDate(`${value}T00:00:00`) : "—";
 const keyFor = ({ productId, batchNumber }: BatchIdentity) => JSON.stringify([productId, batchNumber]);
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not complete the batch request.";
@@ -57,7 +52,7 @@ export function BatchExpiryWorkspace({ section, initialSearch = "", productFilte
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const deletionPending = useRef(false);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const products = state.products.filter(({ status }) => status !== "archived");
 
   useEffect(() => {
@@ -187,7 +182,7 @@ export function BatchExpiryWorkspace({ section, initialSearch = "", productFilte
           </select>
           {alerts && <select aria-label="Expiry and retest status" className="select w-auto max-w-full py-2 text-[11.5px]"
             value={alert} onChange={(event) => setAlert(event.target.value)}>
-            {alertOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <ApiOptions group="batchAlert" />
           </select>}
           {(search || scope || (alerts && alert !== "attention")) && <button type="button" className="btn-ghost text-xs" onClick={() => {
             setSearch(""); setScope(""); setAlert("attention");

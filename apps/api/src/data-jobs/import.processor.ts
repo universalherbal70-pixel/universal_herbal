@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { isURL } from "class-validator";
 import { chemicalProductCategories, chemicalProductForms, isChemicalCategory, isProductCategory, legacyProductForms, type ProductForm } from "@herbal/types";
 import { Injectable, Logger } from "@nestjs/common";
@@ -99,7 +100,7 @@ export class ImportProcessor {
     }
 
     const actor = resource === "products" ? await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } }) : null;
-    const createOnly = resource === "products" && (job.data.createOnly || actor?.role !== "admin");
+    const createOnly = resource === "products" && (job.data.createOnly || !hasAdminAccess(actor?.role));
     const errors: Array<{ row: number; message: string }> = [];
     let created = 0;
     let updated = 0;

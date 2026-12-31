@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
@@ -151,7 +152,7 @@ export function Sidebar({ panel, onPanelChange, mobileOpen, onCloseMobile }: Sid
   const { state, user } = useCrm();
   const hasHydrated = useHasHydrated();
   const account = hasHydrated ? user : null;
-  const isAdmin = account?.role === "admin";
+  const isAdmin = hasAdminAccess(account?.role);
   const dashboard = isAdmin ? "/admin" : "/dashboard";
   const onFinanceRoute = pathname === "/finance" || pathname.startsWith("/finance/");
   const onMarketingRoute = pathname === "/marketing" || pathname.startsWith("/marketing/")

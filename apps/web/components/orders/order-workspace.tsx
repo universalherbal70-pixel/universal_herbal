@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { AddRelatedOrder } from "./new-order-modal";
 import { OrderRelatedRecords } from "./order-related-records";
 import type { Order, SampleRequest, SalesActivityKind } from "@herbal/types";
 import { useCrm } from "@/lib/crm-store";
@@ -76,7 +77,8 @@ export function OrderWorkspace({ sample, sampleProducts, salesOrder, header, ove
             {row => <Link className={recordLink} href={"/deals/" + row.id}>{row.name}</Link>}
           </CompanyRecords>
           <RelatedPayments orders={orders} />
-          <CompanyRecords kind="orders" sampleCustomerId={request.customerId} rows={orders} fields={row => [row.number, row.status]}>
+          <CompanyRecords kind="orders" sampleCustomerId={request.customerId} rows={orders}
+            addAction={<AddRelatedOrder companyId={sample?.companyId ?? undefined} orders={orders} customerIds={[request.customerId]} />} fields={row => [row.number, row.status]}>
             {row => <Link className={recordLink} href={"/orders/" + row.id}>{row.number}</Link>}
           </CompanyRecords>
         </> : <p className="card p-4 text-sm">{catalogueError || "Loading records..."}</p>}

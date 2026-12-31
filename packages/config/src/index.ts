@@ -270,7 +270,6 @@ export const navigation: NavSection[] = [
       { label: "Accounts", href: "/accounts", icon: "building" },
       { label: "Deals", href: "/deals", icon: "briefcase", badge: "deals" },
       { label: "Sample Request", href: "/samples", icon: "flask-conical" },
-      { label: "Sample Product", href: "/samples/products", icon: "flask-conical" },
       { label: "Quotations", href: "/inventory/quotes", icon: "file-text" },
       { label: "Sales Orders", href: "/orders", icon: "flask-conical", badge: "orders" },
       { label: "Forecast", href: "/forecasts", icon: "trending-up" },

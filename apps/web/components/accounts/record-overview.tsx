@@ -51,7 +51,7 @@ export function RecordOverview({ children, timeline, relatedRecords, onDocuments
 }) {
   const [sidebar, setSidebar] = useState(true);
   if (!deal) return (
-    <div className="deal-workspace">
+    <div className={cn("deal-workspace", !sample && !salesOrder && "record-details")}>
       <div className={cn("company-overview grid min-w-0 grid-cols-1 items-start gap-4", sidebar
         ? "lg:grid-cols-[minmax(14rem,1fr)_minmax(0,2.25fr)_minmax(14rem,1.1fr)]"
         : "lg:grid-cols-[minmax(14rem,1fr)_minmax(0,3.35fr)]")}>

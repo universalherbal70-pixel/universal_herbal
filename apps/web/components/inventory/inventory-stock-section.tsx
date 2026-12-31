@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { inventoryStockSections } from "@herbal/config";
@@ -54,7 +55,7 @@ export function InventoryStockSection({ section, sectionTabs, viewFilter }: { se
   </div>;
   return <div className="space-y-5">
     <PageHeader eyebrow="Inventory" title={title} titleAs="h2" actions={
-      section === "stock-in" && user?.role === "admin"
+      section === "stock-in" && hasAdminAccess(user?.role)
         ? <button type="button" disabled={!productIds.size} className="btn-primary" onClick={() => setReceiving(true)}>Receive stock</button>
         : section === "stock-out"
           ? <Link href="/orders" className="btn-secondary">View sales orders</Link>
@@ -91,7 +92,7 @@ function MovementTable({ type, toolbar, filters: { search, warehouse } }: {
   type?: InventoryMovement["type"]; toolbar: ReactNode; filters: StockFilters;
 }) {
   const { state: { products, movements }, user } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const scope = JSON.stringify([search, warehouse]);
   const [position, setPosition] = useState({ scope, page: 1 });
   const page = scope === position.scope ? position.page : 1;
@@ -153,7 +154,7 @@ function StockTable({ section, toolbar, filters: { search, warehouse } }: { sect
   const active = new Map(products.filter(({ status }) => status !== "archived").map((product) => [product.id, product]));
   const reserved = section === "reserved-stock";
   const low = section === "low-stock-alerts";
-  const canEditStock = user?.role === "admin";
+  const canEditStock = hasAdminAccess(user?.role);
   const rows = (result?.items ?? []).filter((item) => active.has(item.productId)
     && (!reserved || item.reserved > 0) && (!low || item.health !== "healthy"));
   const term = search.toLowerCase();
@@ -185,7 +186,7 @@ function StockTable({ section, toolbar, filters: { search, warehouse } }: { sect
 
 function QuarantineTable({ toolbar, search }: { toolbar: ReactNode; search: string }) {
   const { user } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const [result, setResult] = useState<{ returns?: ProductReturn[]; error?: string }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

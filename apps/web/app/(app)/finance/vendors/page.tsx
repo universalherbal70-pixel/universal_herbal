@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, Search } from "lucide-react";
 import type { Vendor } from "@herbal/types";
@@ -37,7 +38,7 @@ export default function VendorsPage() {
       .some((value) => value?.toLowerCase().includes(term)),
   );
   const pagination = usePagination(filtered, term);
-  const canAdd = user?.role === "admin";
+  const canAdd = hasAdminAccess(user?.role);
 
   return (
     <div className="space-y-5">

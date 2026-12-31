@@ -1,30 +1,19 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { companyWebsite } from "./company-website";
+import { ApiSelect, ApiOptions, useOptions } from "@/components/ui/api-options";
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { customerTypes, customerTypeLabels, type BusinessAccount, type BusinessAccountInput, type CustomerType } from "@herbal/types";
+import { type BusinessAccount, type BusinessAccountInput, type CustomerType } from "@herbal/types";
 import { copyAddressFields, readAddress } from "@/components/ui/address-fields";
 import { useToast } from "@/components/ui/toast";
 import { useCrm } from "@/lib/crm-store";
-
-export const ownershipTypes = ["Private", "Public", "Partnership", "Sole proprietorship", "Nonprofit", "Government", "Other"];
-export const industries = ["Healthcare", "Pharmaceuticals", "Wellness", "Retail", "Wholesale", "Manufacturing", "Distribution", "Other"];
 
 export function readCompany(read: (key: string) => string): BusinessAccountInput {
   const optional = (key: string) => read(key) || undefined;
   const name = read("name");
   if (!name) throw new Error("Enter the company name.");
-  const domain = read("website");
-  let website: string | undefined;
-  if (domain) {
-    try {
-      const url = new URL(domain.includes("://") ? domain : "https://" + domain);
-      if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password) throw new Error();
-      website = url.href;
-    } catch {
-      throw new Error("Enter a valid company domain, such as example.com.");
-    }
-  }
+  const website = companyWebsite(read("website"));
   function address(prefix: string) {
     const values = readAddress(read, prefix);
     return Object.values(values).some(Boolean) ? values : undefined;
@@ -68,6 +57,8 @@ export function companyChanges(account: BusinessAccount, original: FormData, dat
 }
 
 export function CompanyFields({ started, account }: { started: boolean; account?: BusinessAccount }) {
+  const industries = useOptions("industry").map(item => item.value);
+  const ownershipTypes = useOptions("ownership").map(item => item.value);
   const { user, state } = useCrm();
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
@@ -83,10 +74,10 @@ export function CompanyFields({ started, account }: { started: boolean; account?
   function select(name: "industry" | "ownership", label: string, choices: string[]) {
     const current = account?.[name];
     return <label className="block font-semibold">{label}
-      <select className={control} name={name} defaultValue={current ?? ""}><option value="">None</option>
+      <ApiSelect className={control} name={name} defaultValue={current ?? ""}><option value="">None</option>
         {current && !choices.includes(current) && <option>{current}</option>}
         {choices.map(value => <option key={value}>{value}</option>)}
-      </select>
+      </ApiSelect>
     </label>;
   }
   function address(prefix: string) {
@@ -94,20 +85,21 @@ export function CompanyFields({ started, account }: { started: boolean; account?
   }
   const fields = [
     <label key="owner" className="block font-semibold">Company owner
+      {!hasAdminAccess(user?.role) ? <input className={control} readOnly value={account?.ownerName ?? user?.name ?? ""} /> :
       <select className={control} name="ownerId" defaultValue={account?.ownerId ?? ""}>
         <option value="">{account ? "Unassigned" : user?.name ?? "Current user"}</option>
         {account && user && <option value={user.id}>{user.name}</option>}
         {account?.ownerId && account.ownerId !== user?.id && !state.insights.team.some(row => row.id === account.ownerId) &&
           <option value={account.ownerId}>{account.ownerName ?? "Current owner"}</option>}
-        {user?.role === "admin" && state.insights.team.filter(row => row.id !== user.id).map(row =>
+        {user && hasAdminAccess(user.role) && state.insights.team.filter(row => row.id !== user.id).map(row =>
           <option key={row.id} value={row.id}>{row.name}</option>)}
-      </select>
+      </select>}
     </label>,
     select("industry","Industry",industries),
     <label key="type" className="block font-semibold">Type
-      <select className={control} name="type" defaultValue={account?.type ?? ""}><option value="">None</option>
-        {customerTypes.map(type => <option key={type} value={type}>{customerTypeLabels[type]}</option>)}
-      </select>
+      <ApiSelect className={control} name="type" defaultValue={account?.type ?? ""}><option value="">None</option>
+        <ApiOptions group="customerTypes" />
+      </ApiSelect>
     </label>,
     address("billing"), input("email","Email",254,"email"), input("phone","Phone number",40,"tel"),
     input("site","Account site",160), input("number","Account number",80), select("ownership","Ownership",ownershipTypes),
@@ -134,15 +126,19 @@ export function CompanyFields({ started, account }: { started: boolean; account?
           setHidden(event.target.checked ? hidden.filter(value => value !== label) : [...hidden,label])} />{label}
       </label>)}
     </fieldset>}
-    {input("website","Company domain name",2048)}
     {input("name","Company name",160)}
+    <label className="block font-semibold">Website (optional)
+      <input className={control} name="website" inputMode="url" autoComplete="url" maxLength={2048}
+        placeholder="https://example.com" defaultValue={account?.website} />
+      <span className="mt-1 block text-xs font-normal text-muted">You can also enter example.com.</span>
+    </label>
     <div className="relative min-h-40 pt-1">
       <fieldset disabled={!started} className="space-y-4 disabled:opacity-20">
         {options.map((label,index) => <fieldset key={label} hidden={hidden.includes(label)} disabled={hidden.includes(label)}
           aria-label={label} className="min-w-0 space-y-4">{fields[index]}</fieldset>)}
       </fieldset>
       {!started && <p className="pointer-events-none absolute inset-x-0 top-16 mx-auto max-w-sm text-center text-lg font-medium text-neutral-600">
-        Start by entering a domain name, a company name, or both.</p>}
+        Enter the company name to get started.</p>}
     </div>
   </div>;
 }

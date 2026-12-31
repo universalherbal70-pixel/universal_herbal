@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { RecordList } from "@/components/ui/record-list";
 import Link from "next/link";
 import { CompanyContactAdd } from "@/components/accounts/company-contacts";
@@ -30,7 +31,7 @@ export function RecordSamples({ contacts, companyId, deal, company, sample }: {
   company?: import("@herbal/types").BusinessAccount;
   contacts: Customer[];
   companyId?: string;
-  deal?: { id: string; companyName?: string; contactId?: string };
+  deal?: { companyName?: string; contactId?: string; linkRecord: () => void };
 }) {
   const { state, user, error: catalogueError } = useCrm();
   const [requests, setRequests] = useState<SampleRequest[]>();
@@ -71,16 +72,16 @@ export function RecordSamples({ contacts, companyId, deal, company, sample }: {
   const scoped = sample ? requests.filter(row => row.customerId === sample.customerId && (row.companyId ?? null) === (sample.companyId ?? null))
     : deal ? requests.filter(row => contactIds.has(row.customerId)) : requests;
   const rows = groupRequests(scoped, contacts, companyId);
-  const canAdd = user?.role === "admin";
+  const canAdd = hasAdminAccess(user?.role);
   return <>
     <CompanyRecords kind="samples" rows={rows}
       fields={({ items }) => [items[0].contactPerson, ...items.flatMap(row =>
         [row.productName, row.productSku, sampleNumber(row.number), sampleWorkflow(row).label])]}
-      addAction={!canAdd || (deal && !companyId) ? null : !contacts.length && companyId ?
-        company ? <CompanyContactAdd company={company} contacts={contacts} /> : <Link className="text-sm font-semibold text-forest" href={{ pathname: "/customers/new", query: { companyId, dealId: deal?.id } }}>Add contact</Link> :
-        <button type="button" aria-label="Add sample request" className="inline-flex items-center gap-1 text-sm font-semibold text-forest"
-          disabled={loading} onClick={open}><Plus size={16} />{loading ? "Loading..." : "Add"}</button>}
-      emptyText={deal && !companyId ? "Link a company to this deal before requesting samples." :
+      addAction={!canAdd ? null : company && !contacts.length && companyId ?
+        <CompanyContactAdd company={company} contacts={contacts} /> :
+        <button type="button" aria-label="Add sample request" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-forest hover:underline"
+          disabled={loading} onClick={open}><Plus className="size-4" />{loading ? "Loading..." : "Add"}</button>}
+      emptyText={deal && !contacts.length ? "Add a contact in the sample request form to get started." :
         contacts.length ? "No sample requests yet." : "Add a contact before requesting samples."}>
       {({ items }) => <>
         <p className="font-semibold">{items[0].contactPerson} &middot; {sampleDate(items[0].requestedOn)}</p>
@@ -95,7 +96,7 @@ export function RecordSamples({ contacts, companyId, deal, company, sample }: {
       </>}
     </CompanyRecords>
     {failed && <p role="alert">Could not load employees. Try Add again.</p>}
-    {assignees && <SampleProductAddModal allowAnother companyId={companyId ?? company?.id ?? sample?.companyId ?? undefined} customers={contacts} products={state.products}
+    {assignees && <SampleProductAddModal onAddContact={deal?.linkRecord} allowAnother companyId={companyId ?? company?.id ?? sample?.companyId ?? undefined} customers={contacts} products={state.products}
       defaultCustomerId={sample?.customerId ?? deal?.contactId} defaultContact={sample?.contactPerson} companyName={deal?.companyName ?? company?.name ?? sample?.customerName}
       related={rows.map(({ id, items }) => ({
         id,

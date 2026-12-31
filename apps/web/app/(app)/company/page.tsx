@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import type { CompanyDirectoryEntry } from "@herbal/types";
@@ -85,7 +86,7 @@ export default function CompanyPage() {
                     <Building2 aria-hidden="true" className="size-4 shrink-0 text-emerald" />
                     <span className="break-words">{name}</span>
                   </h2>
-                  {user?.role === "admin" && (
+                  {hasAdminAccess(user?.role) && (
                     <div className="flex shrink-0 gap-1">
                       <button type="button" className="icon-btn size-8" aria-label={`Edit ${name}`} title="Edit company" onClick={() => openAction("edit", name)}>
                         <Pencil aria-hidden="true" className="size-3.5" />

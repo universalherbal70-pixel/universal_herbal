@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, type SampleRequest } from "@prisma/client";
 import { sampleProgressStatus, sampleTrialStatuses, type SessionUser } from "@herbal/types";
@@ -17,12 +18,20 @@ export class SampleRequestsController {
   }
 
   @Get("assignees")
-  assignees() {
-    return this.prisma.user.findMany({
-      where: { role: { in: sampleRoles } },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    });
+  async assignees() {
+    const [people, excluded] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { role: { in: sampleRoles } },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
+      this.prisma.workspaceOption.findMany({
+        where: { group: "sampleAssigneeExclusions" }, select: { value: true },
+      }),
+    ]);
+    // Keep historical assignees available in reports and existing requests.
+    const hidden = new Set(excluded.map(row => row.value));
+    return people.map(person => ({ ...person, availableForNew: !hidden.has(person.id) }));
   }
 
   @Get(":id")
@@ -44,7 +53,7 @@ export class SampleRequestsController {
 
   @Post(":id/products")
   async addProducts(@Param("id") id: string, @Body() { items }: CreateSampleGroupDto, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException("Only admins can add sample products.");
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException("Only admins can add sample products.");
     const sample = await this.findOne(id);
     if (new Set(items.map(item => item.productId)).size !== items.length ||
         new Set(items.map(item => item.requestId)).size !== items.length) {
@@ -170,7 +179,7 @@ export class SampleRequestsController {
 
   @Patch(":id/description")
   async description(@Param("id") id: string, @Body() input: EditSampleDescriptionDto, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException("Only admins can edit sample descriptions.");
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException("Only admins can edit sample descriptions.");
     const note = (value?: string | null) => value === undefined ? undefined : value?.trim() || null;
     const [updated] = await this.prisma.sampleRequest.updateManyAndReturn({
       where: { id },
@@ -239,7 +248,7 @@ export class SampleRequestsController {
 
   @Delete(":id")
   async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException("Only admins can delete sample requests.");
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException("Only admins can delete sample requests.");
     const { count } = await this.prisma.sampleRequest.deleteMany({ where: { id } });
     if (!count) throw new NotFoundException("Sample request not found.");
     return { id };

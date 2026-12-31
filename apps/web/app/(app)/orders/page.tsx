@@ -1,5 +1,7 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { useRecordSearch } from "@/lib/use-record-search";
+import { ApiOptions, useOptions } from "@/components/ui/api-options";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -7,15 +9,16 @@ import {
   Download,
   FlaskConical,
   IndianRupee,
+  Columns3,
+  Table2,
   Plus,
   Truck,
   Wallet,
 } from "lucide-react";
 import type { Order } from "@herbal/types";
-import { currency, formatDate, orderStatusLabels } from "@herbal/shared";
+import { currency, formatDate } from "@herbal/shared";
 import { orderStatuses } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
-
 import { quotesPath, useQuotes } from "@/components/quotes/quotes";
 import { OverviewCards } from "@/components/ui/overview-cards";
 import { PageHeader } from "@/components/ui/page-header";
@@ -26,6 +29,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewOrderModal } from "@/components/orders/new-order-modal";
+import { OrderPipeline } from "@/components/orders/order-pipeline";
 import { AdminOrderActions } from "@/components/orders/admin-order-actions";
 import { CourierDrawer } from "@/components/orders/courier-drawer";
 import { useToast } from "@/components/ui/toast";
@@ -35,14 +39,17 @@ import {
   salesOrdersHref, type SalesOrderTab,
 } from "@/lib/orders";
 
-const salesOrderTabs: { id: SalesOrderTab; label: string }[] = [
-  { id: "all", label: "All" },
-  ...orderStatuses.map((id) => ({ id, label: orderStatusLabels[id] })),
-];
-
 function OrdersPageContent() {
+  const stages = useOptions("orderStatus");
+  const salesOrderTabs = useMemo<{ id: SalesOrderTab; label: string }[]>(() => [
+    { id: "all", label: "All" },
+    ...stages.flatMap(({ value, label }) => {
+      const id = orderStatuses.find(status => status === value);
+      return id ? [{ id, label }] : [];
+    }),
+  ], [stages]);
   const { state, user, hydrated, setOrderDraft } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -57,6 +64,8 @@ function OrdersPageContent() {
   const search = searchFilter.tab === status ? searchFilter.value : "";
   const setSearch = (value: string) => setSearchFilter({ tab: status, value });
   const [payment, setPayment] = useState("all");
+  const [pipeline, setPipeline] = useState(false);
+  const [sort, setSort] = useState("newest");
   const [catalogue, setCatalogue] = useState("all");
   const { data: quotations } = useQuotes();
   const quoteNumbers = useMemo(() => new Map(quotations?.rows.map(quote => [quote.id, quote.number])), [quotations]);
@@ -90,21 +99,23 @@ function OrdersPageContent() {
 
   const baseOrders = useMemo(
     () => {
-      const linked = state.orders.filter(order => order.quoteId && order.status !== "cancelled");
+      const linked = state.orders.filter(order => (order.quoteId || order.name) && (pipeline || order.status !== "cancelled"));
       return overviewLimit ? latestOrders(linked, overviewLimit) : linked;
     },
-    [state.orders, overviewLimit],
+    [state.orders, overviewLimit, pipeline],
   );
 
+  const results = useRecordSearch("orders", baseOrders, overviewLimit ? "" : search, overviewLimit ? {} : { status, paymentStatus: payment });
   const orders = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return baseOrders
+    return results
+      .filter(order => (order.quoteId || order.name) && (pipeline || order.status !== "cancelled"))
       .map((order) => ({ ...order, customer: customers.get(order.customerId), catalogue: orderCatalogue(order, products) }))
       .filter((order) => {
         if (catalogue !== "all" && catalogue !== order.catalogue) return false;
         const matchesSearch =
           !term ||
-          `${order.number} ${quoteNumbers.get(order.quoteId ?? "") ?? ""} ${order.customerName} ${order.customer?.company ?? ""} ${order.customer?.email ?? ""} ${order.customer?.phone ?? ""} ${order.city} ${order.courierPartner ?? ""} ${order.items
+          `${order.number} ${order.name ?? ""} ${quoteNumbers.get(order.quoteId ?? "") ?? ""} ${order.customerName} ${order.customer?.company ?? ""} ${order.customer?.email ?? ""} ${order.customer?.phone ?? ""} ${order.city} ${order.courierPartner ?? ""} ${order.items
             .map((item) => {
               const product = products.get(item.productId);
               return [item.name, item.sku, product?.chemicalName, orderChemicalIdentifiers(product)].filter(Boolean).join(" ");
@@ -116,16 +127,17 @@ function OrdersPageContent() {
         const matchesPayment = payment === "all" || order.paymentStatus === payment;
         return matchesSearch && matchesStatus && matchesPayment;
       })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [baseOrders, search, status, payment, catalogue, products, customers, quoteNumbers]);
-  const pagination = usePagination(orders, JSON.stringify([search, status, payment, catalogue, overviewLimit]));
+      .sort((a, b) => sort === "amount" ? b.total - a.total : sort === "oldest"
+        ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt));
+  }, [results, pipeline, search, status, payment, catalogue, products, customers, quoteNumbers, sort]);
+  const pagination = usePagination(orders, JSON.stringify([search, status, payment, catalogue, overviewLimit, sort]));
 
   const stats = useMemo(() => {
     const revenue = baseOrders
       .filter((order) => order.status !== "cancelled")
       .reduce((sum, order) => sum + order.total, 0);
     const awaiting = baseOrders.filter((order) =>
-      ["pending", "partial", "overdue"].includes(order.paymentStatus),
+      order.status !== "cancelled" && ["pending", "partial", "overdue"].includes(order.paymentStatus),
     );
     const awaitingValue = awaiting.reduce((sum, order) => sum + order.total, 0);
     const inTransit = baseOrders.filter((order) => order.status === "shipped").length;
@@ -138,7 +150,16 @@ function OrdersPageContent() {
     };
   }, [baseOrders]);
 
+  function followPipelineMove(stage: Order["status"]) {
+    if (status === "all") return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", stage);
+    setSearchFilter({ tab: stage, value: search });
+    window.history.replaceState(null, "", "/orders?" + params);
+  }
+
   function openDispatched() {
+    if (pipeline) return followPipelineMove("shipped");
     setSearchFilter({ tab: "shipped", value: "" });
     window.history.pushState(null, "", salesOrdersHref("shipped"));
   }
@@ -179,7 +200,7 @@ function OrdersPageContent() {
       <PageHeader
         eyebrow="Inventory / Orders"
         title="Sales Orders"
-        description="Track orders created from quotations through packing, shipping and delivery."
+        description="Track sales orders through packing, shipping and delivery."
         actions={
           <>
             <button type="button" onClick={exportCsv} className="btn-secondary hidden sm:inline-flex">
@@ -220,7 +241,7 @@ function OrdersPageContent() {
           >
             <select aria-label="Order catalogue" value={catalogue} onChange={(event) => setCatalogue(event.target.value)} className="select w-auto py-2 text-[11.5px]">
               <option value="all">All catalogue types</option>
-              {Object.entries(orderCatalogues).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              <ApiOptions group="orderCatalogues" />
             </select>
             <select
               aria-label="Payment status"
@@ -229,12 +250,21 @@ function OrdersPageContent() {
               className="select w-auto py-2 text-[11.5px]"
             >
               <option value="all">All payments</option>
-              <option value="paid">Paid</option>
-              <option value="pending">Pending</option>
-              <option value="partial">Partial</option>
-              <option value="overdue">Overdue</option>
-              <option value="refunded">Refunded</option>
+              <ApiOptions group="paymentStatus" />
             </select>
+            <select aria-label="Sort orders" className="select w-auto py-2 text-xs" value={sort} onChange={e => setSort(e.target.value)}>
+              <ApiOptions group="orderSort" />
+            </select>
+            <div role="group" aria-label="Order view" className="flex rounded-full border border-line bg-white p-1 text-xs font-semibold">
+              <button type="button" aria-pressed={pipeline} onClick={() => setPipeline(true)}
+                className="flex items-center gap-2 rounded-full px-3 py-2 aria-pressed:bg-forest aria-pressed:text-white">
+                <Columns3 size={15} /> Order Pipeline
+              </button>
+              <button type="button" aria-pressed={!pipeline} onClick={() => setPipeline(false)}
+                className="flex items-center gap-2 rounded-full px-3 py-2 aria-pressed:bg-forest aria-pressed:text-white">
+                <Table2 size={15} /> Table
+              </button>
+            </div>
           </SearchFilters>
           <Tabs
             items={salesOrderTabs.map((tab) => ({
@@ -257,6 +287,8 @@ function OrdersPageContent() {
 
         {!hydrated ? (
           <p role="status" className="p-4 text-sm text-muted">Loading orders...</p>
+        ) : pipeline ? (
+          <OrderPipeline orders={orders} onShip={setCourierOrderId} onMoved={followPipelineMove} />
         ) : orders.length === 0 ? (
           <div className="p-4">
             <EmptyState
@@ -290,7 +322,7 @@ function OrdersPageContent() {
                     <tr key={order.id}>
                       <td className={isAdmin ? "whitespace-nowrap" : undefined}>
                         <Link href={`/orders/${order.id}`} className="font-bold text-ink hover:text-emerald">
-                          {order.number}
+                          {order.number}{order.name && " · " + order.name}
                         </Link>
                         {order.quoteId && quoteNumbers.has(order.quoteId) && <Link className="block text-xs text-forest hover:underline"
                           href={quotesPath + "/" + encodeURIComponent(order.quoteId)}>{quoteNumbers.get(order.quoteId)}</Link>}
@@ -335,7 +367,7 @@ function OrdersPageContent() {
                   <Link href={`/orders/${order.id}`} className="block">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[12.5px] font-bold text-ink">{order.number}</p>
+                      <p className="text-[12.5px] font-bold text-ink">{order.number}{order.name && " · " + order.name}</p>
                       {order.quoteId && <p className="text-xs text-muted">{quoteNumbers.get(order.quoteId)}</p>}
                       <div className="mt-1 flex items-center gap-1.5">
                         <Avatar initials={order.customerInitials} name={order.customerName} size="xs" />
@@ -361,7 +393,7 @@ function OrdersPageContent() {
             </div>
           </>
         )}
-        {hydrated && <Pagination
+        {hydrated && !pipeline && <Pagination
           label="Order pages"
           {...pagination}
         />}

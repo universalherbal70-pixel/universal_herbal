@@ -55,7 +55,7 @@ export class CustomersService {
     };
   }
 
-  async findAll(query: CustomerQuery) {
+  async findAll(query: CustomerQuery, includeCreator = false) {
     const { page, pageSize, skip, take } = pageParams(query);
     const sort = query.sort && SORTS.has(query.sort) ? query.sort : "createdAt";
     const direction = query.direction === "asc" ? "asc" : "desc";
@@ -75,7 +75,22 @@ export class CustomersService {
       this.prisma.customer.count({ where }),
     ]);
 
-    return paginate(rows.map(mapCustomer), total, page, pageSize);
+    const contacts = rows.map(mapCustomer);
+    if (includeCreator && contacts.length) {
+      const logs = await this.prisma.activity.findMany({
+        where: {
+          kind: "customer", title: "New customer added",
+          href: { in: contacts.map(contact => "/customers/" + contact.id) },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { href: true, actorUser: { select: { id: true, email: true } } },
+      });
+      const creators = new Map(logs.map(log => [log.href, log.actorUser]));
+      for (const contact of contacts) {
+        contact.createdBy = creators.get("/customers/" + contact.id) ?? undefined;
+      }
+    }
+    return paginate(contacts, total, page, pageSize);
   }
 
   async findOne(id: string): Promise<Customer> {
@@ -171,7 +186,7 @@ export class CustomersService {
   }
 
   async update(id: string, dto: UpdateCustomerDto): Promise<Customer> {
-    const { linkCompanyId, contactDetails, ...patch } = dto;
+    const { linkCompanyId, unlinkCompanyId, contactDetails, ...patch } = dto;
     const data = {
       ...patch,
       ...(dto.website === "" ? { website: null } : {}),
@@ -179,14 +194,14 @@ export class CustomersService {
       ...(dto.name ? { initials: initialsOf(dto.name) } : {}),
     };
     try {
-      if (linkCompanyId || contactDetails) {
+      if (linkCompanyId || unlinkCompanyId || contactDetails) {
         return await this.prisma.$transaction(async (tx) => {
           if (linkCompanyId) {
             const company = await tx.businessAccount.findUnique({ where: { id: linkCompanyId }, select: { id: true } });
             if (!company) throw new NotFoundException("Company not found");
           }
           const contact = await tx.customer.findUnique({
-            where: { id, status: { not: "archived" } }, select: { contactDetails: true },
+            where: { id, status: { not: "archived" } }, select: { company: true, contactDetails: true },
           });
           if (!contact) throw new NotFoundException("Customer not found");
           const details: Prisma.JsonObject = { ...((contact.contactDetails ?? {}) as Prisma.JsonObject) };
@@ -209,8 +224,17 @@ export class CustomersService {
             const ids = details.linkedCompanyIds;
             details.linkedCompanyIds = [...new Set([...(Array.isArray(ids) ? ids : []), linkCompanyId])];
           }
+          let clearCompany = false;
+          if (unlinkCompanyId) {
+            const company = await tx.businessAccount.findUnique({ where: { id: unlinkCompanyId }, select: { name: true } });
+            if (!company) throw new NotFoundException("Company not found");
+            const ids = details.linkedCompanyIds;
+            if (Array.isArray(ids)) details.linkedCompanyIds = ids.filter(value => value !== unlinkCompanyId);
+            // Older contacts can also be associated by their company name.
+            clearCompany = contact.company?.trim().toLowerCase() === company.name.trim().toLowerCase();
+          }
           return mapCustomer(await tx.customer.update({
-            where: { id }, include: customerOrderHistory, data: { ...data, contactDetails: details },
+            where: { id }, include: customerOrderHistory, data: { ...data, ...(clearCompany && { company: null }), contactDetails: details },
           }));
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
       }

@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarCheck, CirclePlay, Clock3, Pencil, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
@@ -95,9 +96,7 @@ export function CallsPage() {
           <SearchFilters search={search} onSearch={setSearch} label="Search calls" placeholder="Search contact, company or notes">
             <select aria-label="Call direction" className="select w-auto py-2 text-[11.5px]" value={direction} onChange={(event) => setDirection(event.target.value)}>
               <option value="">All directions</option>
-              <option value="inbound">Inbound</option>
-              <option value="outbound">Outbound</option>
-              <option value="unknown">Direction unavailable</option>
+              <ApiOptions group="callDirectionFilter" />
             </select>
             <select aria-label="Call owner" className="select w-auto max-w-full py-2 text-[11.5px]" value={owner} onChange={(event) => setOwner(event.target.value)}>
               <option value="">All owners</option>

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Banknote, FileText, FlaskConical, MapPin, Truck } from "lucide-react";
@@ -125,6 +126,7 @@ export function OrderDetail({ id }: { id: string }) {
         <Truck className="size-8 shrink-0 rounded-full bg-paper-deep p-2" />
         <div className="min-w-0">
           <p className="text-xs text-muted">{order.number}</p>
+          {order.name && <p className="font-semibold break-words">{order.name}</p>}
           <h1 className="text-lg font-semibold">{order.customerName}</h1>
         </div>
       </div>
@@ -132,7 +134,7 @@ export function OrderDetail({ id }: { id: string }) {
       <p className="font-semibold">{currency(order.total)} &middot; {itemCount} {itemCount === 1 ? "item" : "items"}</p>
       <p className="text-muted">{isCancelled ? "Order cancelled" : isDelivered ? "Order delivered" : "Expected " + formatDate(order.expectedAt)}</p>
       <div className="flex flex-wrap items-center gap-2">Status <StatusBadge kind="order" value={order.status} /></div>
-      {nextStep && (order.status === "packed" ? user?.role === "admin" ?
+      {nextStep && (order.status === "packed" ? hasAdminAccess(user?.role) ?
         <button type="button" className="btn-primary w-full" onClick={() => setCourierPanel({ id, open: true })}>
           {order.courierPartner ? "Review courier and ship" : "Assign courier and ship"}
         </button> : <p className="text-muted">Waiting for courier assignment.</p>
@@ -255,7 +257,7 @@ export function OrderDetail({ id }: { id: string }) {
           </section>
 
       </OrderWorkspace>
-      {user?.role === "admin" && order.status === "packed" &&
+      {hasAdminAccess(user?.role) && order.status === "packed" &&
         (courierPanel?.id === id ? courierPanel.open : !order.courierPartner) && (
           <CourierDrawer key={`courier-${id}`} order={order} onClose={() => setCourierPanel({ id, open: false })} />
         )}

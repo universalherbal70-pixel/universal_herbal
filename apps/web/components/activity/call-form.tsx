@@ -1,10 +1,10 @@
 "use client";
-
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useState, type FormEvent } from "react";
 import type { CallDirection, CallOutcome, SalesActivityEntry } from "@herbal/types";
 import { Modal } from "@/components/ui/modal";
 import { saveCall } from "@/lib/api";
-import { callDuration, callOutcome, callOutcomeLabels } from "@/lib/calls";
+import { callDuration, callOutcome } from "@/lib/calls";
 import { useCrm } from "@/lib/crm-store";
 import { activityTimestamp } from "@/lib/sales-activity";
 import { localDay } from "@/lib/tasks";
@@ -90,9 +90,9 @@ export function CallForm({ entry, account, initialContact, onSaved, onClose }: {
             <label className="grid min-w-0 gap-1 text-sm font-medium">Contact name<input className="input" maxLength={140} required value={contact} onChange={(event) => setContact(event.target.value)} /></label>
             <label className="grid min-w-0 gap-1 text-sm font-medium">Company<input className="input" maxLength={160} value={company} readOnly={!!account} onChange={(event) => setCompany(event.target.value)} /></label>
             <label className="grid gap-1 text-sm font-medium">Direction
-              <select name="direction" className="select" defaultValue={entry?.call?.direction ?? "outbound"}>
-                <option value="outbound">Outbound</option><option value="inbound">Inbound</option>
-              </select>
+              <ApiSelect name="direction" className="select" defaultValue={entry?.call?.direction ?? "outbound"}>
+                <ApiOptions group="callDirection" />
+              </ApiSelect>
             </label>
             <label className="grid gap-1 text-sm font-medium">Outcome
               <select className="select" value={outcome} onChange={(event) => {
@@ -100,7 +100,7 @@ export function CallForm({ entry, account, initialContact, onSaved, onClose }: {
                 setOutcome(value);
                 if (!entry && value === "scheduled" && new Date(when).getTime() <= Date.now()) setWhen(dateTimeField(new Date(Date.now() + 15 * 60000)));
               }}>
-                {Object.entries(callOutcomeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                <ApiOptions group="callOutcomeLabels" />
               </select>
             </label>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
@@ -91,7 +92,7 @@ function LoginForm() {
   const finishAuth = (role?: string) => {
     const params = new URLSearchParams(window.location.search);
     const target = postLoginTarget(params.get("next"), window.location.origin);
-    window.location.assign(role === "admin" && target === DEFAULT_REDIRECT ? "/admin" : target);
+    window.location.assign(hasAdminAccess(role) && target === DEFAULT_REDIRECT ? "/admin" : target);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {

@@ -76,7 +76,7 @@ export function AccountRequests({ compact = false, onApproved }: { compact?: boo
           <select required disabled={busy} name="role" aria-label={"Role for " + request.email} className="input max-w-48" defaultValue="">
             <option value="" disabled>Choose role</option>
             {Object.entries(managedRoleLabels).filter(([role]) => role !== "sales_finance").map(([role, label]) =>
-              <option key={role} value={role}>{label}</option>)}
+              <option key={role} value={role}>{role === "sales" ? label + " (full admin access)" : label}</option>)}
           </select>
           <button className="btn-primary" type="submit" disabled={busy}>Approve</button>
           <button className="btn-secondary text-clay" type="button" disabled={busy} onClick={() => void review(request)}>Decline</button>

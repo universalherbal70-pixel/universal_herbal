@@ -1,4 +1,5 @@
 "use client";
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -98,7 +99,7 @@ function Workspace({ section }: { section: Section }) {
     router = useRouter(),
     cache = useQueryClient();
   const { user } = useCrm(),
-    admin = user?.role === "admin";
+    admin = hasAdminAccess(user?.role);
   const { toast } = useToast();
   const id = params.get("campaign");
   const [editor, edit] = useState<Row | null | undefined>(params.get("new") === "1" ? null : undefined);

@@ -37,7 +37,7 @@ function AddressDetails({ title, address }: { title: string; address?: BusinessA
 
 export function AccountDetails({ id }: { id: string }) {
   const router = useRouter();
-  const { user, state, hydrated, error: workspaceError } = useCrm();
+  const { state, hydrated, error: workspaceError } = useCrm();
   const [documents, setDocuments] = useState(false);
   const activityTabs = useRef<{ open: (tab: "Notes" | "Emails") => void }>(null);
   const [quickKind, setQuickKind] = useState<SalesActivityKind>();
@@ -81,7 +81,7 @@ export function AccountDetails({ id }: { id: string }) {
   const matches = (row: { company?: string }) => !!uniqueName && row.company?.trim().toLowerCase() === uniqueName;
   const contacts = state.customers.filter((contact) => contact.contactDetails?.linkedCompanyIds?.includes(id) || (!contact.contactDetails?.linkedCompanyIds?.length && matches(contact)));
   const contactIds = new Set(contacts.map((contact) => contact.id));
-  const orders = state.orders.filter((order) => contactIds.has(order.customerId));
+  const orders = state.orders.filter((order) => order.companyId ? order.companyId === id : contactIds.has(order.customerId));
   const deals = state.deals.map(pipelineDeal).filter((row) =>
     row.details?.linkedCompanyIds?.length ? row.details.linkedCompanyIds.includes(id) :
       row.details?.linkedContactIds?.some(contactId => contactIds.has(contactId)) || matches(row));
@@ -108,7 +108,7 @@ export function AccountDetails({ id }: { id: string }) {
         <CompanyTickets orderIds={orders.map(order => order.id)} key={id} companyId={id} companyName={account.name} />
         <RecordSamples company={account} companyId={id} contacts={contacts} />
         <RelatedPayments orders={orders} />
-        <CompanyRecords companyId={id} kind="orders" rows={orders} addAction={<AddRelatedOrder orders={orders} customerIds={Array.from(contactIds)} />}
+        <CompanyRecords companyId={id} kind="orders" rows={orders} addAction={<AddRelatedOrder companyId={id} orders={orders} customerIds={Array.from(contactIds)} />}
           fields={(order) => [order.number, order.customerName, order.status]}>
           {(order) => (
             <>
@@ -154,18 +154,18 @@ export function AccountDetails({ id }: { id: string }) {
   return (
     <RecordOverview onDocuments={() => setDocuments(true)} timeline={<AllActivities company={company} />} relatedRecords={relatedRecords}>
         <section className="card">
-          <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-1 rounded-t-[15px] border-b border-line bg-mint px-3 py-2">
             <Link className="inline-flex items-center gap-1 text-sm font-semibold text-forest" href="/accounts">
               <ChevronLeft className="size-4" /> Companies
             </Link>
-            {user?.role === "admin" && <AccountActions compact account={account} onUpdated={saved => {
+            <AccountActions compact account={account} onUpdated={saved => {
               setAccount(saved);
               setDirectory(rows => rows?.map(row => row.id === saved.id ? saved : row) ?? rows);
-            }} onDeleted={() => router.push("/accounts")} />}
+            }} onDeleted={() => router.push("/accounts")} />
           </div>
           <div className="p-4">
-            <h1 className="flex items-start gap-2 text-lg font-bold leading-tight text-ink [overflow-wrap:anywhere]">
-              <Building2 className="size-8 shrink-0 rounded-full bg-paper-deep p-2 text-ink" />{account.name}
+            <h1 className="flex items-start gap-2 text-lg font-bold leading-tight text-forest [overflow-wrap:anywhere]">
+              <Building2 className="size-8 shrink-0 rounded-full bg-forest p-2 text-white" />{account.name}
             </h1>
             {account.website && <div className="mt-1 text-sm font-medium text-forest [overflow-wrap:anywhere]">
               {/^https?:\/\//i.test(account.website) ? (

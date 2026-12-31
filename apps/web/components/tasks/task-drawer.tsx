@@ -1,11 +1,12 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ClipboardList, X } from "lucide-react";
 import type { BusinessAccount, CrmTask, SessionUser, TaskLink, TaskPriority, TaskRecordKind, TaskStatus, TaskType } from "@herbal/types";
 import { listBusinessAccounts, saveTask } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { localDay, taskPriorities, taskRecordKinds, taskStatuses, taskTypes } from "@/lib/tasks";
+import { localDay, taskRecordKinds } from "@/lib/tasks";
 
 function localTime(date: Date) {
   return [date.getHours(), date.getMinutes()].map((value) => String(value).padStart(2, "0")).join(":");
@@ -33,7 +34,7 @@ export function TaskDrawer({ task, dealId, initialLink, user, onClose, onSaved }
   const [dueDate, setDueDate] = useState(task?.dueDate ?? (initialDue ? localDay(initialDue) : ""));
   const [dueTime, setDueTime] = useState(initialDue ? localTime(initialDue) : "");
   const team = new Map([[user.id, user.name]]);
-  if (user.role === "admin") {
+  if (hasAdminAccess(user.role)) {
     for (const person of state.insights.team) team.set(person.id, person.name);
     if (task?.assigneeId && !team.has(task.assigneeId)) team.set(task.assigneeId, task.assigneeName ?? "Current assignee");
   }
@@ -120,9 +121,9 @@ export function TaskDrawer({ task, dealId, initialLink, user, onClose, onSaved }
             <section aria-labelledby="task-assignment-heading" className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
               <h3 id="task-assignment-heading" className="text-sm font-semibold text-forest">Assignment and schedule</h3>
               <label className="grid gap-1 text-sm font-medium">Task Type
-                <select name="taskType" className="select" defaultValue={task?.taskType ?? "todo"}>
-                  {Object.entries(taskTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
+                <ApiSelect name="taskType" className="select" defaultValue={task?.taskType ?? "todo"}>
+                  <ApiOptions group="taskTypes" />
+                </ApiSelect>
               </label>
               <label className="grid gap-1 text-sm font-medium">Assignee
                 <select name="assignee" className="select" defaultValue={task?.assigneeId ?? user.id}>
@@ -136,14 +137,14 @@ export function TaskDrawer({ task, dealId, initialLink, user, onClose, onSaved }
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="grid gap-1 text-sm font-medium">Priority
-                  <select name="priority" className="select" defaultValue={task?.priority ?? "medium"}>
-                    {Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                  <ApiSelect name="priority" className="select" defaultValue={task?.priority ?? "medium"}>
+                    <ApiOptions group="taskPriorities" />
+                  </ApiSelect>
                 </label>
                 <label className="grid gap-1 text-sm font-medium">Status
-                  <select name="status" className="select" defaultValue={task?.status ?? "todo"}>
-                    {Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                  <ApiSelect name="status" className="select" defaultValue={task?.status ?? "todo"}>
+                    <ApiOptions group="taskStatuses" />
+                  </ApiSelect>
                 </label>
               </div>
             </section>
@@ -152,7 +153,7 @@ export function TaskDrawer({ task, dealId, initialLink, user, onClose, onSaved }
               <label className="grid gap-1 text-sm font-medium">Linked record type
                 <select className="select" value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setRecordId(""); }}>
                   <option value="">No linked record</option>
-                  {Object.entries(taskRecordKinds).filter(([key]) => key !== "lead" || task?.link?.kind === "lead").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  <ApiOptions group="recordKind" exclude={task?.link?.kind === "lead" ? undefined : "lead"} />
                 </select>
               </label>
               {kind && <label className="grid gap-1 text-sm font-medium">{taskRecordKinds[kind]}

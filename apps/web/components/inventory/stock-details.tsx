@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useState } from "react";
 import { formatDate } from "@herbal/shared";
 import type { InventoryMovement, Product, StockItem } from "@herbal/types";
@@ -22,7 +23,7 @@ export function StockDetails({ product, onClose }: { product: StockProduct; onCl
   const backToDetails = () => setAction(undefined);
   const movements = state.movements.filter((item) => item.productId === product.id).slice(0, 5);
 
-  if (user?.role === "admin") {
+  if (hasAdminAccess(user?.role)) {
     if (action === "receive") return <RestockModal open productId={product.id} productIds={new Set([product.id])} onClose={backToDetails} />;
     if (action === "adjust") return <StockAdjustmentDialog product={product} onClose={backToDetails} />;
     if (action === "product") return <AddProductModal open product={product} onClose={backToDetails} />;
@@ -43,7 +44,7 @@ export function StockDetails({ product, onClose }: { product: StockProduct; onCl
           <dd className="mt-1 text-sm font-semibold text-ink">{value}</dd>
         </div>)}
       </dl>
-      {user?.role === "admin" && <div className="flex flex-wrap gap-2">
+      {hasAdminAccess(user?.role) && <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" onClick={() => setAction("product")}>Edit product</button>
         <button type="button" className="btn-secondary" onClick={() => setAction("receive")}>Receive stock</button>
         <button type="button" className="btn-secondary" onClick={() => setAction("adjust")}>Adjust stock</button>
@@ -59,7 +60,7 @@ export function StockDetails({ product, onClose }: { product: StockProduct; onCl
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <time dateTime={item.createdAt} className="text-muted">{formatDate(item.createdAt)}</time>
-              {user?.role === "admin" && canEditMovement(item) && <>
+              {hasAdminAccess(user?.role) && canEditMovement(item) && <>
                 <button type="button" className="btn-ghost text-xs" onClick={() => setMovementAction({ item, action: "edit" })}>Edit reference</button>
                 <button type="button" className="btn-ghost text-xs text-clay" onClick={() => setMovementAction({ item, action: "void" })}>Void</button>
               </>}

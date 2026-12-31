@@ -234,6 +234,12 @@ export class CreateCustomerDto {
 
 export class UpdateCustomerDto {
   @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(128)
+  unlinkCompanyId?: string;
+
+  @IsOptional()
   @ValidateNested()
   @Type(() => CustomerContactDetailsDto)
   contactDetails?: CustomerContactDetailsDto;

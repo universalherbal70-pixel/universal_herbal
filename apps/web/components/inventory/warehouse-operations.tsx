@@ -1,7 +1,8 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { warehouseLocations, warehouseSections } from "@herbal/config";
+import { warehouseSections } from "@herbal/config";
 import { formatDate } from "@herbal/shared";
 import type { StockItem } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,7 +36,7 @@ export function WarehouseOperations({ section, sectionTabs }: { section: Warehou
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,7 +59,6 @@ export function WarehouseOperations({ section, sectionTabs }: { section: Warehou
 
   const archived = new Set(state.products.filter(({ status }) => status === "archived").map(({ id }) => id));
   const locations = new Map<string, { skus: number; onHand: number; reserved: number }>();
-  for (const name of warehouseLocations) locations.set(name, { skus: 0, onHand: 0, reserved: 0 });
   const currentStock = (stock ?? []).filter(({ productId }) => !archived.has(productId));
   const locationSettings = new Map(directory.filter(({ scope }) => scope === "location").map((entry) => [entry.name, entry]));
   const warehouseSettings = new Map(directory.filter(({ scope }) => scope === "warehouse").map((entry) => [entry.name, entry]));

@@ -1,28 +1,31 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { companyWebsite } from "./company-website";
+import { ApiSelect, ApiOptions, useOptions } from "@/components/ui/api-options";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Copy } from "lucide-react";
-import { customerTypeLabels, customerTypes, type BusinessAccount, type BusinessAccountInput, type CustomerType } from "@herbal/types";
+import { type BusinessAccount, type BusinessAccountInput, type CustomerType } from "@herbal/types";
 import { AddressFields, copyAddressFields, Field, readAddress } from "@/components/ui/address-fields";
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
-import { associateDeal, createBusinessAccount, updateBusinessAccount } from "@/lib/api";
+import { createBusinessAccount, updateBusinessAccount } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 
-import { industries, ownershipTypes } from "./company-fields";
 
 function OptionList({ name, options, defaultValue }: { name: string; options: string[]; defaultValue?: string }) {
   return (
-    <select name={name} className="select" defaultValue={defaultValue ?? ""}>
+    <ApiSelect name={name} className="select" defaultValue={defaultValue ?? ""}>
       <option value="">None</option>
       {options.map((option) => <option key={option}>{option}</option>)}
-    </select>
+    </ApiSelect>
   );
 }
 
 export function CreateAccountForm({ account, dealId }: { account?: BusinessAccount; dealId?: string }) {
+  const industries = useOptions("industry").map(item => item.value);
+  const ownershipTypes = useOptions("ownership").map(item => item.value);
   const { user, state, reloadWorkspace } = useCrm();
   const back = account ? `/accounts/${account.id}` : dealId ? `/deals/${encodeURIComponent(dealId)}` : "/accounts";
   const backLabel = account ? "Back to Account" : dealId ? "Back to deal" : "Back to Accounts";
@@ -50,9 +53,11 @@ export function CreateAccountForm({ account, dealId }: { account?: BusinessAccou
       setError("Enter the company name.");
       return;
     }
-    const website = optional("website");
-    if (website && !/^https?:\/\//i.test(website)) {
-      setError("Enter a website starting with https:// or http://.");
+    let website: string | undefined;
+    try {
+      website = companyWebsite(read("website"));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Enter a valid website.");
       return;
     }
     const input: BusinessAccountInput = {
@@ -60,7 +65,7 @@ export function CreateAccountForm({ account, dealId }: { account?: BusinessAccou
       ownerId: text("ownerId"),
       phone: text("phone"),
       site: text("site"),
-      website: text("website"),
+      website: website ?? (editing ? "" : undefined),
       email: text("email"),
       number: text("number"),
       type: (editing ? read("type") : optional("type")) as CustomerType | undefined,
@@ -75,17 +80,8 @@ export function CreateAccountForm({ account, dealId }: { account?: BusinessAccou
     try {
       const saved = account
         ? await updateBusinessAccount(account.id, input)
-        : await createBusinessAccount(input);
-      if (!account && dealId) {
-        try {
-          await associateDeal(dealId, "deal", "company", saved.id);
-          void reloadWorkspace();
-        } catch {
-          toast({ title: "Company created, but linking to the deal failed", description: saved.name, tone: "error" });
-          router.replace(back);
-          return;
-        }
-      }
+        : await createBusinessAccount(input, dealId);
+      if (!account) void reloadWorkspace();
       toast({ title: account ? "Account updated" : "Company created successfully", description: saved.name, tone: "success" });
       router.replace(back);
     } catch (caught) {
@@ -95,7 +91,7 @@ export function CreateAccountForm({ account, dealId }: { account?: BusinessAccou
     }
   }
 
-  const ownerOptions = user?.role === "admin" ? state.insights.team.filter(({ id }) => account || id !== user.id) : [];
+  const ownerOptions = user && hasAdminAccess(user.role) ? state.insights.team.filter(({ id }) => account || id !== user.id) : [];
   const missingOwner = Boolean(account?.ownerId && !ownerOptions.some(({ id }) => id === account.ownerId));
 
   return (
@@ -121,13 +117,13 @@ export function CreateAccountForm({ account, dealId }: { account?: BusinessAccou
           <Field label="Company name *"><input name="name" className="input" maxLength={160} required autoFocus defaultValue={account?.name} /></Field>
           <Field label="Phone"><input name="phone" type="tel" className="input" maxLength={40} defaultValue={account?.phone} /></Field>
           <Field label="Account site"><input name="site" className="input" maxLength={160} defaultValue={account?.site} /></Field>
-          <Field label="Website"><input name="website" type="url" className="input" placeholder="https://example.com" defaultValue={account?.website} /></Field>
+          <Field label="Website (optional)"><input name="website" inputMode="url" autoComplete="url" maxLength={2048} className="input" placeholder="https://example.com" defaultValue={account?.website} /></Field>
           <Field label="Account number"><input name="number" className="input" maxLength={80} defaultValue={account?.number} /></Field>
           <Field label="Account type">
-            <select name="type" className="select" defaultValue={account?.type ?? ""}>
+            <ApiSelect name="type" className="select" defaultValue={account?.type ?? ""}>
               <option value="">None</option>
-              {customerTypes.map((type) => <option key={type} value={type}>{customerTypeLabels[type]}</option>)}
-            </select>
+              <ApiOptions group="customerTypes" />
+            </ApiSelect>
           </Field>
           <Field label="Ownership"><OptionList name="ownership" options={ownershipTypes} defaultValue={account?.ownership} /></Field>
           <Field label="Industry"><OptionList name="industry" options={industries} defaultValue={account?.industry} /></Field>

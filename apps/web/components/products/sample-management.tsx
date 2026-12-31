@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -73,8 +74,8 @@ export function SampleManagement() {
     && [sampleNumber(item.number), item.customerName, item.contactPerson, item.productName, item.productSku, item.assigneeName, item.application, item.batchNumber, item.courierPartner, item.trackingNumber, item.feedback]
       .some((value) => value?.toLowerCase().includes(term)));
   const viewTitle = views.find(({ id }) => id === view)?.title ?? "Request details";
-  const isAdmin = user?.role === "admin";
-  const showActions = isAdmin || (user?.role === "sales" && (view === "all" || view === "delivered"));
+  const isAdmin = hasAdminAccess(user?.role);
+  const showActions = isAdmin;
   const headers = showActions ? [...columns, "Actions"] : columns;
   const customers = new Map(state.customers.map(customer => [customer.id, customer]));
   const pagination = usePagination(matching, JSON.stringify([view, term, assignee, productId]));

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
@@ -19,7 +20,7 @@ const items = [
 export function MobileNav() {
   const pathname = usePathname();
   const { user } = useCrm();
-  const isAdmin = useHasHydrated() && user?.role === "admin";
+  const isAdmin = useHasHydrated() && hasAdminAccess(user?.role);
 
   return (
     <nav className="app-mobile-nav fixed inset-x-3 bottom-3 z-50" aria-label="Primary">

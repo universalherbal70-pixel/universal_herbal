@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { IsIn, IsISO8601, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 import { qualityRecordKinds, qualityRecordStatuses, type QualityRecordInput, type QualityRecordKind, type SessionUser } from "@herbal/types";
@@ -48,7 +49,7 @@ class QualityRecordDto implements QualityRecordInput {
 }
 
 function requireAdmin(user: SessionUser) {
-  if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+  if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator access is required.");
 }
 
 const purchaseSource = {

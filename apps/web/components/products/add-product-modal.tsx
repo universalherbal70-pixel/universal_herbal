@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiSelect, ApiOptions, useOptions } from "@/components/ui/api-options";
 import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { chemicalProductForms, isChemicalCategory, type Product, type ProductCategory, type ProductForm } from "@herbal/types";
@@ -28,7 +29,9 @@ const editableProductSchema = productSchema.omit({ stock: true }).partial();
 export function AddProductModal({ open, onClose, onCreated, product }: AddProductModalProps) {
   const { state, addProduct, updateProduct } = useCrm();
   const { toast } = useToast();
+  const directory = useOptions("warehouse");
   const warehouses = [...new Set<string>([
+    ...directory.map(row => row.value),
     ...state.products.map((item) => item.warehouse).filter(Boolean),
     ...(product?.warehouse ? [product.warehouse] : []),
   ])];
@@ -182,10 +185,10 @@ export function AddProductModal({ open, onClose, onCreated, product }: AddProduc
             </select>
           </Field>
           <Field label="Form" error={errors.form}>
-            <select key={String(chemical)} name="form" className="select" defaultValue={product && (!chemical || chemicalProductForms.some((form) => form === product.form)) ? product.form : "powder"}>
+            <ApiSelect key={String(chemical)} name="form" className="select" defaultValue={product && (!chemical || chemicalProductForms.some((form) => form === product.form)) ? product.form : "powder"}>
               {!chemical && product && !(chemicalProductForms as readonly string[]).includes(product.form) && <option value={product.form}>{product.form} (legacy)</option>}
-              {chemicalProductForms.map((form) => <option key={form} value={form} className="capitalize">{form}</option>)}
-            </select>
+              <ApiOptions group="chemicalForms" className="capitalize" />
+            </ApiSelect>
           </Field>
           <Field label="Selling price (₹)" error={errors.price}>
             <input name="price" type="number" min={0} className="input" placeholder="Price" defaultValue={product?.price} />

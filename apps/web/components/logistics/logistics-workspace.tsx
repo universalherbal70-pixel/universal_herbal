@@ -1,4 +1,5 @@
 ﻿"use client";
+import { hasAdminAccess } from "@herbal/types";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -68,7 +69,7 @@ function LogisticsDashboard({ section, initialSearch, onSectionChange }: {
   const [purchaseError, setPurchaseError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const admin = user?.role === "admin";
+  const admin = hasAdminAccess(user?.role);
   const inbound = section === "purchase-inbound";
   const jobWork = section === "job-work-dispatch";
   async function saveJob(task: () => Promise<JobWorkDispatch>) {

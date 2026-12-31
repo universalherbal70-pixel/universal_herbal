@@ -3,11 +3,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { Customer, Product, SampleRequest } from "@herbal/types";
 import { SampleRequestDrawer } from "./sample-request-drawer";
-import { Modal } from "@/components/ui/modal";
 import { createSampleRequest, updateSampleRequest } from "@/lib/api";
 import { sampleErrorText as errorText, sampleNumber, type ProductCustomer } from "@/lib/sample-requests";
 
-type Assignee = { id: string; name: string };
+type Assignee = { id: string; name: string; availableForNew?: boolean };
 
 export function SampleRequestForm({ item, customers, products, assignees, companyName, defaultAssignee, defaultCustomerId, productCustomers, catalogueError, onClose, onSaved, allowAnother }: {
   allowAnother?: boolean;
@@ -23,6 +22,7 @@ export function SampleRequestForm({ item, customers, products, assignees, compan
   onClose: () => void;
   onSaved: (request: SampleRequest, another?: boolean) => void;
 }) {
+  const choices = item ? assignees : assignees.filter(person => person.availableForNew !== false);
   const [customerId, setCustomer] = useState(item?.customerId ?? defaultCustomerId ?? "");
   const [contact, setContact] = useState(item?.contactPerson ?? customers.find((customer) => customer.id === defaultCustomerId)?.name ?? "");
   const [autoCustomer, setAutoCustomer] = useState(false);
@@ -87,8 +87,8 @@ export function SampleRequestForm({ item, customers, products, assignees, compan
   const fields = <>
       {!item && !customers.length && <p className="text-sm text-muted">{catalogueError || "Add a customer before creating a sample request."}</p>}
       {!item && !productChoices.length && <p className="text-sm text-muted">{catalogueError || "Add a product before creating a sample request."}</p>}
-      {!item && <h3 className="text-lg font-semibold">Associate sample request with</h3>}
-      <fieldset className={item ? "grid gap-3 sm:grid-cols-2" : "grid gap-4"} disabled={busy}>
+      <h3 className="text-lg font-semibold">Associate sample request with</h3>
+      <fieldset className="grid gap-4" disabled={busy}>
         <label className="grid gap-1 text-xs font-semibold">
           <span>{companyName ? "Company contact" : "Contact"}
             {autoCustomer && <span className="ml-2 font-normal text-muted">Auto-selected from this product&apos;s last sample</span>}
@@ -108,7 +108,7 @@ export function SampleRequestForm({ item, customers, products, assignees, compan
         <label className="grid gap-1 text-xs font-semibold">Contact Person
           <input className="input" required maxLength={160} value={contact} onChange={(event) => setContact(event.target.value)} />
         </label>
-        {!item && <h3 className="border-t border-line pt-5 text-lg font-semibold">Sample details</h3>}
+        <h3 className="border-t border-line pt-5 text-lg font-semibold">Sample details</h3>
         <label className="grid gap-1 text-xs font-semibold">Product
           <select className="select min-w-0" required value={productId} onChange={(event) => {
             const id = event.target.value;
@@ -139,10 +139,10 @@ export function SampleRequestForm({ item, customers, products, assignees, compan
           <input className="input" name="requestedOn" type="date" required defaultValue={item?.requestedOn ?? today} />
         </label>
         <label className="grid gap-1 text-xs font-semibold">Assigned Employee
-          <select className="select" name="assigneeId" required defaultValue={item?.assigneeId ?? defaultAssignee}>
+          <select className="select" name="assigneeId" required defaultValue={item?.assigneeId ?? choices.find(person => person.id === defaultAssignee)?.id ?? ""}>
             <option value="">Select employee</option>
             {item && !assignees.some(({ id }) => id === item.assigneeId) && <option value={item.assigneeId}>{item.assigneeName}</option>}
-            {assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
+            {choices.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
           </select>
         </label>
         <label className="grid gap-1 text-xs font-semibold">Batch Number
@@ -160,27 +160,15 @@ export function SampleRequestForm({ item, customers, products, assignees, compan
         <label className="grid gap-1 text-xs font-semibold">Follow-up Date
           <input className="input" name="followUpOn" type="date" defaultValue={item?.followUpOn ?? ""} />
         </label>
-        <label className={item ? "grid gap-1 text-xs font-semibold sm:col-span-2" : "grid gap-1"}>Customer Feedback
+        <label className="grid gap-1">Customer Feedback
           <textarea className="input" name="feedback" rows={3} maxLength={4000} defaultValue={item?.feedback ?? ""} />
         </label>
       </fieldset>
   </>;
-  if (!item) return <SampleRequestDrawer onSubmit={submit} busy={busy} error={error} onClose={onClose}
-    allowAnother={allowAnother} disabled={!customers.length || !productChoices.length || !customerId || !productId || !contact.trim()}>
+  return <SampleRequestDrawer editNumber={item ? sampleNumber(item.number) : undefined} onSubmit={submit} busy={busy} error={error} onClose={onClose}
+    allowAnother={!item && allowAnother}
+    disabled={(!item && (!customers.length || !productChoices.length)) || !customerId || !productId || !contact.trim()}>
     {(companyName || selectedCustomer?.company) && <p className="text-sm text-muted">{companyName || selectedCustomer?.company}</p>}
     {fields}
   </SampleRequestDrawer>;
-  return <Modal open size="lg" title={sampleNumber(item.number)}
-    description={item.customerName + " | " + item.productName} onClose={() => { if (!active.current) onClose(); }}>
-    <form className="space-y-4" onSubmit={submit}>
-      {fields}
-      {error && <p role="alert" className="text-sm text-clay">{error}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Saving..." : "Save changes"}
-        </button>
-      </div>
-    </form>
-  </Modal>;
 }

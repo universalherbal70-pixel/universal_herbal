@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { redirect } from "next/navigation";
 import { AccountRequests } from "@/components/settings/account-requests";
 import { WorkspaceDashboard } from "@/components/dashboard/workspace-dashboard";
@@ -16,7 +17,7 @@ export default function AdminPage() {
   }
 
   if (!user) return null;
-  if (user.role !== "admin") redirect("/dashboard");
+  if (!hasAdminAccess(user.role)) redirect("/dashboard");
 
   return <><AccountRequests compact /><WorkspaceDashboard /></>;
 }

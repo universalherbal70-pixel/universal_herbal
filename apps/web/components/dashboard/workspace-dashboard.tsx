@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
@@ -46,7 +47,7 @@ export function WorkspaceDashboard() {
   const { state, user } = useCrm();
   const reduced = useReducedMotion();
   const [period, setPeriod] = useState("7d");
-  const showDealPerformance = user?.role === "admin" || user?.role === "sales";
+  const showDealPerformance = hasAdminAccess(user?.role);
 
   const {
     kpis,
@@ -383,7 +384,7 @@ export function WorkspaceDashboard() {
       <div className={cn("grid w-full items-stretch gap-3.5", showDealPerformance && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
         <ConversionFunnel />
         {showDealPerformance ? (
-          <TopSalesReps reps={salesReps} personal={user?.role === "sales"} />
+          <TopSalesReps reps={salesReps} personal={false} />
         ) : null}
       </div>
 

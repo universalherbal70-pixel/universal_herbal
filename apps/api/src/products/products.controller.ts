@@ -1,4 +1,3 @@
-import { SalesCrmWrite } from "../common/sales-crm-write";
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { IsString, Matches, MaxLength } from "class-validator";
@@ -28,11 +27,10 @@ export class ProductsController {
     return this.products.findOne(id);
   }
 
-  @SalesCrmWrite()
   @Post()
   async create(@Body() dto: CreateProductDto, @CurrentUser() user: SessionUser) {
-    if (user.role !== "sales") await this.users.requireAdmin(user.id);
-    return this.products.create(user.role === "sales" ? { ...dto, sku: dto.sku.trim().toUpperCase() } : dto);
+    await this.users.requireAdmin(user.id);
+    return this.products.create(dto);
   }
 
   @Get("categories/settings")

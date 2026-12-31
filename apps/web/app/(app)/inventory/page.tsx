@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,9 +16,9 @@ import {
 } from "lucide-react";
 import { isChemicalCategory, type StockHealth, type StockItem } from "@herbal/types";
 import { currency, formatDate } from "@herbal/shared";
-import { inventoryStockSections, warehouseLocations } from "@herbal/config";
+import { inventoryStockSections } from "@herbal/config";
 import { useCrm } from "@/lib/crm-store";
-import { listStockLevels } from "@/lib/api";
+import { listStockLevels, listWarehouseDirectory, type WarehouseDirectoryEntry } from "@/lib/api";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
@@ -101,14 +102,14 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
   viewFilter: ReactNode;
 }) {
   const { state, user, hydrated } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const [filter, setFilter] = useState<"all" | "attention" | StockHealth>(initialFilter);
   const [search, setSearch] = useState(initialSearch);
   const [warehouse, setWarehouse] = useState(initialWarehouse);
   const [catalogue, setCatalogue] = useState("all");
   const [restockOpen, setRestockOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string>();
-  const [stock, setStock] = useState<{ userId: string; items: StockItem[] }>();
+  const [stock, setStock] = useState<{ userId: string; items: StockItem[]; directory: WarehouseDirectoryEntry[] }>();
   const [stockError, setStockError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const userId = user?.id;
@@ -117,10 +118,10 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
   useEffect(() => {
     if (!hydrated || !userId) return;
     const controller = new AbortController();
-    void listStockLevels(controller.signal).then(
-      ({ items }) => {
+    void Promise.all([listStockLevels(controller.signal), listWarehouseDirectory(controller.signal)]).then(
+      ([{ items }, directory]) => {
         if (controller.signal.aborted) return;
-        setStock({ userId, items });
+        setStock({ userId, items, directory });
         setStockError("");
       },
       (error: unknown) => {
@@ -152,7 +153,8 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
   }, [products, stockItems]);
 
   const assignedLocations = new Set(rows.map((row) => warehouseLocation(row.warehouse)).filter(Boolean));
-  const warehouses = [...new Set([...warehouseLocations, ...assignedLocations, ...(initialWarehouse === "all" ? [] : [initialWarehouse])])];
+  const directory = new Map(stock?.directory.filter(row => row.scope === "warehouse" && !row.archived).map(row => [row.name, row.label]));
+  const warehouses = [...new Set([...directory.keys(), ...assignedLocations, ...(initialWarehouse === "all" ? [] : [initialWarehouse])])];
   const scopedRows = useMemo(
     () => rows.filter((row) =>
       (warehouse === "all" || warehouseLocation(row.warehouse) === warehouse) &&
@@ -271,7 +273,7 @@ function InventoryContent({ initialFilter, initialSearch, initialWarehouse, sect
             </select>
             <select aria-label="Warehouse" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className="select w-auto max-w-full py-2 text-[11.5px]">
               <option value="all">All warehouses</option>
-              {warehouses.map((item) => <option key={item} value={item}>{item}</option>)}
+              {warehouses.map((item) => <option key={item} value={item}>{directory.get(item) ?? item}</option>)}
             </select>
           </SearchFilters>
           {sectionTabs}

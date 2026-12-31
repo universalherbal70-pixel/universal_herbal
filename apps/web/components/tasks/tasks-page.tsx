@@ -1,5 +1,6 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CircleAlert, ClipboardCheck, Columns3, List, Plus, X } from "lucide-react";
 import type { CrmTask, TaskStatus } from "@herbal/types";
@@ -13,7 +14,7 @@ import { SummaryCards } from "@/components/ui/summary-cards";
 import { useToast } from "@/components/ui/toast";
 import { changeTaskStatus, listTasks } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { compareTasks, taskInView, taskMatchesDate, taskPriorities, taskStatuses, taskSummary, type TaskView } from "@/lib/tasks";
+import { compareTasks, taskInView, taskMatchesDate, taskStatuses, taskSummary, type TaskView } from "@/lib/tasks";
 import { TaskCalendar } from "./task-calendar";
 import { TaskRow, type TaskRowActions } from "./task-row";
 import { TaskDrawer } from "./task-drawer";
@@ -79,7 +80,7 @@ export function TasksPage() {
     };
   }, []);
 
-  const team = new Map((user?.role === "admin" ? state.insights.team : []).map(({ id, name }) => [id, name]));
+  const team = new Map((hasAdminAccess(user?.role) ? state.insights.team : []).map(({ id, name }) => [id, name]));
   if (user) team.set(user.id, user.name);
   for (const task of tasks ?? []) if (task.assigneeId && task.assigneeName) team.set(task.assigneeId, task.assigneeName);
 
@@ -158,17 +159,15 @@ export function TasksPage() {
             <select aria-label="Assignee" className="select w-auto py-2 text-[11.5px]" value={assignee} onChange={(event) => setAssignee(event.target.value)}>
               <option value="">All assignees</option>
               {[...team].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              {user?.role === "admin" && <option value="unassigned">Unassigned</option>}
+              {hasAdminAccess(user?.role) && <option value="unassigned">Unassigned</option>}
             </select>
             <select aria-label="Priority" className="select w-auto py-2 text-[11.5px]" value={priority} onChange={(event) => setPriority(event.target.value)}>
               <option value="">All priorities</option>
-              {Object.entries(taskPriorities).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              <ApiOptions group="taskPriorities" />
             </select>
             <select aria-label="Due date" className="select w-auto py-2 text-[11.5px]" value={date} onChange={(event) => setDate(event.target.value)}>
               <option value="">All due dates</option>
-              <option value="today">Today</option>
-              <option value="week">Next 7 days</option>
-              <option value="undated">No due date</option>
+              <ApiOptions group="taskDue" />
             </select>
             {(search || assignee || priority || date || view !== "all") && <button type="button" className="btn-ghost text-[11px]" onClick={() => { setSearch(""); setAssignee(""); setPriority(""); setDate(""); setView("all"); }}><X aria-hidden="true" className="size-3" /> Clear</button>}
           </SearchFilters>

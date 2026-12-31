@@ -1,4 +1,3 @@
-import { SalesCrmWrite } from "../common/sales-crm-write";
 import {
   BadRequestException,
   Controller,
@@ -33,7 +32,6 @@ import { DataJobsService } from "./data-jobs.service";
 export class DataJobsController {
   constructor(private readonly jobs: DataJobsService, private readonly users: UsersService) {}
 
-  @SalesCrmWrite()
   @Post("imports")
   @UseInterceptors(
     FileInterceptor("file", {
@@ -53,10 +51,8 @@ export class DataJobsController {
     @Body() dto: CreateImportDto,
     @CurrentUser() user: SessionUser,
   ) {
-    if (dto.resource !== "products" || user.role !== "sales") {
-      await this.users.requireAdmin(user.id);
-    }
-    return this.jobs.createImport(user.id, dto, file, dto.resource === "products" && user.role === "sales");
+    await this.users.requireAdmin(user.id);
+    return this.jobs.createImport(user.id, dto, file);
   }
 
   @Get("imports")

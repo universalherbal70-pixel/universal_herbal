@@ -1,7 +1,6 @@
 "use client";
-
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useState, type FormEvent } from "react";
-import { meetingOutcomes } from "@/lib/meetings";
 import type { MeetingOutcome, SalesActivityEntry } from "@herbal/types";
 import { Modal } from "@/components/ui/modal";
 import { saveMeeting } from "@/lib/api";
@@ -69,10 +68,10 @@ export function MeetingForm({ record, entry, logging = false, onSaved, onClose }
             <textarea className="textarea" name="description" rows={2} maxLength={1000} defaultValue={entry?.detail} />
           </label>
           <label className="grid gap-1 text-sm font-medium">Meeting outcome
-            <select className="select" name="outcome" defaultValue={entry ? meeting?.outcome ?? "" : logging ? "completed" : "scheduled"}>
+            <ApiSelect className="select" name="outcome" defaultValue={entry ? meeting?.outcome ?? "" : logging ? "completed" : "scheduled"}>
               <option value="">Not recorded</option>
-              {Object.entries(meetingOutcomes).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+              <ApiOptions group="meetingOutcomes" />
+            </ApiSelect>
           </label>
           <label className="grid gap-1 text-sm font-medium">Start date and time<input className="input" name="startsAt" type="datetime-local" defaultValue={localDateTime(defaultStart)} required />
             <span className="text-xs font-normal text-muted">Uses your device time zone.</span>

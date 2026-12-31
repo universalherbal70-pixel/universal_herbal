@@ -1,9 +1,9 @@
 "use client";
-
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, Clock3, Send, UserRound } from "lucide-react";
-import { supportStatuses, type SupportCase, type SupportCaseDetail } from "@herbal/types";
+import { type SupportCase, type SupportCaseDetail } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
@@ -96,7 +96,7 @@ export function SupportCaseView({ id }: { id: string }) {
             <div><dt className="mb-1 text-xs text-muted"><label htmlFor="case-status">Status</label></dt><dd>
               <select id="case-status" className="select w-full" value={record.status} disabled={busy}
                 onChange={(event) => { const status = event.target.value as SupportCase["status"]; void mutate(() => updateSupportCase(id, { status })); }}>
-                {supportStatuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
+                <ApiOptions group="supportStatuses" />
               </select>
             </dd></div>
             {record.order && <div><dt className="text-xs text-muted">Sales order</dt><dd><Link className="font-semibold text-forest hover:underline" href={`/orders/${record.orderId}`}>{record.order.number}</Link></dd></div>}

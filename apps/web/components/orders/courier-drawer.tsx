@@ -1,5 +1,6 @@
 "use client";
 
+import { useOptions } from "@/components/ui/api-options";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Truck, X } from "lucide-react";
@@ -8,10 +9,7 @@ import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
 import { salesOrdersHref } from "@/lib/orders";
 
-const couriers = [
-  "Blue Dart", "Delhivery", "DHL", "DTDC", "Ecom Express", "FedEx",
-  "India Post", "Safexpress", "Shadowfax", "Xpressbees",
-];
+
 
 type CourierDrawerProps = { onClose: () => void } & (
   | { order: Order; onAssigned?: () => void; dispatchSample?: never }
@@ -22,6 +20,7 @@ type CourierDrawerProps = { onClose: () => void } & (
 );
 
 export function CourierDrawer(props: CourierDrawerProps) {
+  const couriers = useOptions("courier").map(row => row.value);
   const { order, onClose, onAssigned } = props;
   const { editOrder } = useCrm();
   const { toast } = useToast();
@@ -30,7 +29,8 @@ export function CourierDrawer(props: CourierDrawerProps) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState(() => order.courierPartner
+  const [choice, setSelected] = useState<string>();
+  const selected = choice ?? (order.courierPartner && couriers.length
     ? (couriers.includes(order.courierPartner) ? order.courierPartner : "other") : "");
 
   useEffect(() => {

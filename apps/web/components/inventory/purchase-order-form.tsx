@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { currency } from "@herbal/shared";
@@ -168,9 +169,9 @@ export function PurchaseOrderForm({ products, order, owner, embedded = false, wo
             <Field label="Excise duty (INR)"><input name="exciseDuty" type="number" min={0} max={2_147_483_647} step="0.01" className={input} defaultValue={details?.exciseDuty} /></Field>
             <Field label="Sales commission (INR)"><input name="salesCommission" type="number" min={0} max={2_147_483_647} step="0.01" className={input} defaultValue={details?.salesCommission} /></Field>
             {!workflow && <Field label="Status">
-              <select name="status" className="select rounded-lg" defaultValue={order?.status ?? "draft"}>
-                <option value="draft">Draft</option><option value="ordered">Ordered</option>
-              </select>
+              <ApiSelect name="status" className="select rounded-lg" defaultValue={order?.status ?? "draft"}>
+                <ApiOptions group="purchaseStatus" />
+              </ApiSelect>
             </Field>}
           </div>
         </section>

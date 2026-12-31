@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, ConflictException, Controller, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { IsBoolean, IsIn, Matches, MaxLength } from "class-validator";
@@ -35,7 +36,7 @@ export class AutomationController {
   @Get("runs")
   runs(@CurrentUser() user: SessionUser) {
     return this.prisma.automationRun.findMany({
-      where: user.role === "admin" ? {} : { actorId: user.id },
+      where: hasAdminAccess(user.role) ? {} : { actorId: user.id },
       orderBy: { createdAt: "desc" },
       select: { id: true, workflowName: true, leadId: true, status: true, detail: true, createdAt: true },
       take: 100,

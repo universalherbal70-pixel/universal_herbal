@@ -1,4 +1,3 @@
-import { SalesCrmWrite } from "../common/sales-crm-write";
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { Type } from "class-transformer";
@@ -90,7 +89,6 @@ export class DealsController {
     return this.leads.findOne(id, true);
   }
 
-  @SalesCrmWrite()
   @Post()
   async create(@Body() dto: CreateDealDto, @CurrentUser() user: SessionUser) {
     if (!dto.stage || !dealStageIds.includes(dto.stage)) throw new BadRequestException("Choose a deal stage.");
@@ -102,7 +100,6 @@ export class DealsController {
     return this.leads.create(dto, user.id, ownerId, true, { contactId: dto.contactId, companyId: dto.companyId, lineItems: dto.lineItems });
   }
 
-  @SalesCrmWrite()
   @Patch(":id")
   async edit(@Param("id") id: string, @Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
     if (dto.ownerId) {
@@ -116,13 +113,11 @@ export class DealsController {
     }, true, user);
   }
 
-  @SalesCrmWrite()
   @Patch(":id/stage")
   async move(@Param("id") id: string, @Body() dto: MoveDealDto, @CurrentUser() user: SessionUser) {
     return this.leads.update(id, { stage: dto.stage }, true, user);
   }
 
-  @SalesCrmWrite()
   @Post(":id/associations")
   async associate(@Param("id") id: string, @Body() dto: DealAssociationDto, @CurrentUser() user: SessionUser) {
     if (dto.source === "lead") await this.users.requireAdmin(user.id);
@@ -134,7 +129,6 @@ export class DealsController {
     return this.leads.update(id, dto, true);
   }
 
-  @SalesCrmWrite()
   @Post(":id/notes")
   addNote(@Param("id") id: string, @Body() dto: AddDealNoteDto) {
     return this.leads.addDealNote(id, dto.note.trim());

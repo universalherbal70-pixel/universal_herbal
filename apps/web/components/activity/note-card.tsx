@@ -46,10 +46,11 @@ export function NoteCard({ row, collapsed }: { row: NoteRow; collapsed: boolean 
     setError("");
     setPreview(false);
   }
-  return <article className="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4 text-sm text-ink [overflow-wrap:anywhere]">
+  return <article style={expanded ? undefined : { borderColor: "transparent", boxShadow: "none" }}
+    className="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4 text-sm text-ink [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <button type="button" aria-expanded={expanded} disabled={busy}
-        className="flex min-w-32 flex-1 items-center gap-2 text-left"
+        className="flex min-w-32 flex-1 items-center gap-2 rounded-md border-0 text-left focus:outline-none focus-visible:bg-mint focus-visible:text-forest focus-visible:underline"
         onClick={() => expanded ? setExpanded(false) : openEditor()}>
         {expanded ? <ChevronDown className="size-4 shrink-0"/> : <ChevronRight className="size-4 shrink-0"/>}
         <span className="truncate"><strong>Note</strong> by {row.ownerName}</span>

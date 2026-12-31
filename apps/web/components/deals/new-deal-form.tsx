@@ -1,16 +1,18 @@
 "use client";
-
+import { currency } from "@herbal/shared";
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { RelatedTabs, type RelatedRow } from "@/components/ui/modal";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Search, Trash2, X } from "lucide-react";
 import type { BusinessAccount, DealDetails, Lead } from "@herbal/types";
 import { Field } from "@/components/ui/address-fields";
 import { useToast } from "@/components/ui/toast";
-import { createDeal, listBusinessAccounts } from "@/lib/api";
+import { associateDeal, createDeal, listBusinessAccounts } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { dealStages, dealTypeLabels } from "@/lib/deals";
+import { dealStageLabel, pipelineDeal, dealStages } from "@/lib/deals";
 
 type Choice = { id: string; name: string; detail?: string };
 
@@ -167,28 +169,29 @@ export function NewDealForm({ drawer }: { drawer?: DealDrawer }) {
     setSaving(false);
   }
 
+  const contactPicker = fixedContact && drawer?.related;
   const form = <form key={revision} onSubmit={submit} className={drawer ? "flex h-full min-h-0 flex-col" : "card mx-auto max-w-2xl"}>
-    <header className="flex items-center justify-between border-b border-line px-6 py-4">
+    {!contactPicker && <header className="flex items-center justify-between border-b border-line px-6 py-4">
       <h1 className="text-xl font-bold">Create Deal</h1>
       {drawer ? <button type="button" aria-label="Close" className="icon-btn" disabled={saving} onClick={drawer.close}><X size={18} /></button>
         : <Link href={back} aria-label="Close" className="icon-btn"><X size={18} /></Link>}
-    </header>
+    </header>}
     <div className={drawer ? "min-h-0 flex-1 overflow-y-auto overscroll-contain sm:px-5" : undefined}>
     <fieldset disabled={saving || !hydrated || !user} className="grid min-w-0 gap-4 p-6">
       <Field label="Deal name *"><input name="name" className="input" required minLength={2} maxLength={240} autoFocus /></Field>
       <Field label="Pipeline *"><select required className="select" name="pipeline"><option>Sales Pipeline</option></select></Field>
-      <Field label="Deal stage *"><select required className="select" name="stage" defaultValue={stage.id}>
-        {dealStages.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
-      </select></Field>
+      <Field label="Deal stage *"><ApiSelect required className="select" name="stage" defaultValue={stage.id}>
+        <ApiOptions group="dealStage" />
+      </ApiSelect></Field>
       <Field label="Amount"><input type="number" min={0} max={2147483647} className="input" name="amount" /></Field>
       <Field label="Close date"><input type="date" className="input" name="close" defaultValue={monthEnd()} /></Field>
       <Field label="Deal owner"><select className="select" name="ownerId" defaultValue={user?.id}>
         <option value={user?.id}>{user?.name}</option>
-        {user?.role === "admin" && state.insights.team.filter(row => row.id !== user.id).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        {user && hasAdminAccess(user.role) && state.insights.team.filter(row => row.id !== user.id).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select></Field>
-      <Field label="Deal type"><select className="select" name="type"><option value="" />
-        {Object.entries(dealTypeLabels).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
-      </select></Field>
+      <Field label="Deal type"><ApiSelect className="select" name="type"><option value="" />
+        <ApiOptions group="dealTypeLabels" />
+      </ApiSelect></Field>
       <Field label="Priority"><select className="select" name="priority"><option value="" /><option>Low</option><option>Medium</option><option>High</option></select></Field>
       <h2 className="mt-2 border-t border-line pt-5 text-base font-bold">Associate Deal with</h2>
       {(!fixedCompany || contactOptions.length > 0) && <Association label="Contact"
@@ -250,14 +253,111 @@ export function NewDealForm({ drawer }: { drawer?: DealDrawer }) {
     </footer>
   </form>;
   if (!drawer) return form;
-  return <dialog ref={dialog} aria-label="Create Deal"
+  return <dialog ref={dialog} aria-label={contactPicker && existing ? "Add existing Deal" : "Create Deal"}
     className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-[47rem] overflow-hidden border-l border-line bg-surface p-0 text-ink shadow-lift backdrop:bg-black/10"
     onCancel={event => { event.preventDefault(); if (!lock.current) drawer.close(); }}
     onClick={event => { if (event.target === event.currentTarget && !lock.current) drawer.close(); }}>
     <div className="flex h-full flex-col">
-      {drawer.related && <RelatedTabs rows={drawer.related} existing={existing} setExisting={setExisting} busy={saving} />}
-      {existing && <button type="button" className="btn-secondary m-5 self-start" onClick={drawer.close}>Done</button>}
+      {contactPicker && <>
+        <header className="flex items-center justify-between border-b border-line px-6 py-6 sm:px-12">
+          <h2 className="text-2xl font-semibold">{existing ? "Add existing" : "Create"} Deal</h2>
+          <button type="button" aria-label="Close" disabled={saving} onClick={drawer.close}><X size={20} /></button>
+        </header>
+        <div className="mx-6 grid grid-cols-2 border-b border-line sm:mx-12">
+          {[false,true].map(tab => <button key={String(tab)} type="button" aria-pressed={existing === tab} disabled={saving}
+            onClick={() => setExisting(tab)} className={"border-b-4 py-5 " + (existing === tab ? "border-orange-600 font-semibold" : "border-transparent text-muted")}>
+            {tab ? "Add existing" : "Create new"}
+          </button>)}
+        </div>
+        {existing && <ExistingDeals related={contactPicker} saving={saving}
+          save={async ids => {
+            if (lock.current) return;
+            lock.current = true;
+            setSaving(true);
+            try {
+              for (const id of ids) await associateDeal(id, "deal", "contact", fixedContact.id);
+              await reloadWorkspace();
+              drawer.close();
+            } catch (cause) {
+              toast({ title: cause instanceof Error ? cause.message : "Could not link deals", tone: "error" });
+              void reloadWorkspace();
+            } finally {
+              lock.current = false;
+              setSaving(false);
+            }
+          }} close={drawer.close} />}
+      </>}
+      {!contactPicker && drawer.related && <RelatedTabs rows={drawer.related} existing={existing} setExisting={setExisting} busy={saving} />}
+      {!contactPicker && existing && <button type="button" className="btn-secondary m-5 self-start" onClick={drawer.close}>Done</button>}
       <div className="min-h-0 flex-1" hidden={existing}>{form}</div>
     </div>
   </dialog>;
+}
+
+function ExistingDeals({ related, saving, save, close }: {
+  related: RelatedRow[]; saving: boolean; save: (ids: string[]) => Promise<void>; close: () => void;
+}) {
+  const { state } = useCrm();
+  const [query, setQuery] = useState("");
+  const [owner, setOwner] = useState("");
+  const [since, setSince] = useState("");
+  const [order, setOrder] = useState("recent");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [limit, setLimit] = useState(10);
+  const [page, setPage] = useState(0);
+  const linked = new Set(related.map(row => row.id));
+  const deals = state.deals.map(pipelineDeal);
+  const targets = deals.filter(row => selected.includes(row.id) && !linked.has(row.id));
+  const term = query.trim().toLowerCase();
+  const rows = deals.filter(row => (!owner || row.ownerId === owner) &&
+    (!since || Date.parse(row.createdAt) >= Date.parse(since + "T00:00:00")) &&
+    [row.name, row.company, dealStageLabel(row.stage), row.ownerName].some(value => value?.toLowerCase().includes(term)))
+    .sort((a,b) => order === "name" ? a.name.localeCompare(b.name) : b.createdAt.localeCompare(a.createdAt));
+  const start = page * limit;
+  return <>
+    <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-12">
+      <fieldset disabled={saving} className="space-y-5">
+        <div className="relative">
+          <input autoFocus type="search" aria-label="Search Deals" placeholder="Search Deals" value={query}
+            onChange={event => { setQuery(event.target.value); setPage(0); }} className="h-12 w-full rounded-full border border-neutral-400 px-5 pr-12" />
+          <Search className="pointer-events-none absolute top-3.5 right-5 size-5 text-neutral-500" />
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
+          <select aria-label="Deal owner" value={owner} onChange={event => { setOwner(event.target.value); setPage(0); }}>
+            <option value="">Deal owner</option>
+            {Array.from(new Map(deals.map(row => [row.ownerId,row.ownerName || row.ownerId])), ([id,name]) =>
+              <option key={id} value={id}>{name}</option>)}
+          </select>
+          <label>Create date <input type="date" value={since} onChange={event => { setSince(event.target.value); setPage(0); }} /></label>
+          {(owner || query || since) && <button type="button" onClick={() => { setQuery(""); setOwner(""); setSince(""); setPage(0); }}>Clear filters</button>}
+        </div>
+        <div className="flex flex-wrap justify-between gap-2 font-semibold">
+          <span>{rows.length} {rows.length === 1 ? "Deal" : "Deals"}</span>
+          <select aria-label="Sort records" value={order} onChange={event => { setOrder(event.target.value); setPage(0); }}><ApiOptions group="dealSort" /></select>
+        </div>
+        {!rows.length && <p>No matching deals.</p>}
+        {rows.slice(start,start+limit).map(row => <label key={row.id} className="flex items-start gap-3">
+          <input type="checkbox" className="mt-1 size-5 shrink-0" disabled={linked.has(row.id)}
+            checked={linked.has(row.id) || selected.includes(row.id)}
+            onChange={() => setSelected(ids => ids.includes(row.id) ? ids.filter(id => id !== row.id) : [...ids,row.id])} />
+          <span className="min-w-0 break-words">{row.name}
+            <small className="block text-muted">{[row.company,dealStageLabel(row.stage),currency(row.value),linked.has(row.id) && "Already linked"].filter(Boolean).join(" · ")}</small>
+          </span>
+        </label>)}
+        <div className="flex gap-4 text-sm font-semibold">
+          <select aria-label="Items per page" value={limit} onChange={event => { setLimit(Number(event.target.value)); setPage(0); }}>
+            {[10,25,50].map(n => <option key={n} value={n}>{n} items</option>)}
+          </select>
+          {page > 0 && <button type="button" onClick={() => setPage(page-1)}>Previous</button>}
+          {start+limit < rows.length && <button type="button" onClick={() => setPage(page+1)}>Next</button>}
+        </div>
+      </fieldset>
+    </div>
+    <footer className="mx-6 flex gap-3 border-t border-line py-5 sm:mx-12">
+      {!!targets.length && <button type="button" className="btn-primary rounded-full" disabled={saving} onClick={() => void save(targets.map(row => row.recordId))}>
+        {saving ? "Saving..." : "Save (" + targets.length + ")"}
+      </button>}
+      <button type="button" className="rounded-full border border-line px-6 py-3 font-semibold" disabled={saving} onClick={close}>{targets.length ? "Cancel" : "Done"}</button>
+    </footer>
+  </>;
 }

@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { managedRoles } from "./managed-roles";
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { User } from "@herbal/types";
@@ -23,7 +24,7 @@ export class UsersService {
 
   async isAdmin(userId: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    return user?.role === "admin";
+    return hasAdminAccess(user?.role);
   }
 
   async requireAdmin(userId: string): Promise<void> {
@@ -60,7 +61,12 @@ export class UsersService {
 
   async visibleTeam(userId: string): Promise<User[]> {
     const ownProfile = await this.findOne(userId);
-    return ownProfile.role === "admin" ? [ownProfile, ...await this.listSalesAccounts()] : [ownProfile];
+    if (!hasAdminAccess(ownProfile.role)) return [ownProfile];
+    const team = await this.prisma.user.findMany({
+      where: { id: { not: userId }, role: { in: ["admin", ...managedRoles] } },
+      orderBy: { name: "asc" },
+    });
+    return [ownProfile, ...team.map(mapUser)];
   }
 
   async findOne(id: string, managedOnly = false): Promise<User> {
@@ -105,6 +111,7 @@ export class UsersService {
   }
 
   async deleteManaged(id: string, adminId: string) {
+    if (id === adminId) throw new ForbiddenException("You cannot delete your own account.");
     return this.prisma.$transaction(async tx => {
       // Lock the account so new linked work cannot be added during the transfer.
       const [account] = await tx.$queryRaw<{ role: string }[]>`
@@ -114,7 +121,7 @@ export class UsersService {
         throw new NotFoundException("Workspace account not found.");
       }
       const admin = await tx.user.findUnique({ where: { id: adminId }, select: { role: true } });
-      if (admin?.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+      if (!hasAdminAccess(admin?.role)) throw new ForbiddenException("Administrator access is required.");
 
       await tx.mailCampaign.updateMany({ where: { ownerId: id }, data: { ownerId: adminId } });
       await tx.mailSignature.updateMany({

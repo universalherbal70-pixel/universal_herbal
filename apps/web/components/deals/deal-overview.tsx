@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState, type ReactNode } from "react";
 import { dealStageLabel } from "@/lib/deals";
 import Link from "next/link";
@@ -125,6 +126,7 @@ export function DealRelatedRecords({ record, source, onChange, directory, onComp
     }
   }
   const ticketOrderIds = state.orders.filter(order => ticketContacts.has(order.customerId)).map(order => order.id);
+
   const linked = adding === "contact" ? contactIds : companyIds;
   const records = adding === "contact" ? state.customers : directory ?? [];
   const options = records.filter(row => !linked.has(row.id));
@@ -137,7 +139,7 @@ export function DealRelatedRecords({ record, source, onChange, directory, onComp
   );
 
   function addButton(kind: Kind) {
-    if (source === "lead" && user?.role !== "admin") return null;
+    if (source === "lead" && !hasAdminAccess(user?.role)) return null;
     return (
       <button type="button" aria-label={`Add ${kind}`} className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
         onClick={() => { setError(""); setSearch(""); setSelected([]); setAdding(kind); }}>
@@ -179,7 +181,8 @@ export function DealRelatedRecords({ record, source, onChange, directory, onComp
         contactName={record.details?.deal?.contactName} /> :
         primary && <CompanyTickets label="Tickets" key={primary.id} companyId={primary.id} companyName={primary.name} />}
       {adding && isDeal && <DealRecordDrawer kind={adding} record={record} directory={directory}
-        company={primary ?? (companies.length === 1 ? companies[0] : undefined)} linked={linked}
+        company={primary ?? (companies.length === 1 ? companies[0] : undefined)}
+        linked={adding === "company" ? new Set(record.details?.linkedCompanyIds) : new Set(record.details?.linkedContactIds)}
         onCompany={onCompany} onChange={onChange} close={() => setAdding(undefined)} />}
       {adding && !isDeal && <Modal open title={`Add ${adding}`} size="sm" onClose={() => { if (!saving) setAdding(undefined); }}>
         <form className="space-y-4" onSubmit={async (event) => {

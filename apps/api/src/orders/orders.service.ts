@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Order, OrderStatus, QuoteLine } from "@herbal/types";
 import type { Prisma } from "@prisma/client";
@@ -22,6 +23,8 @@ const SORTS = new Set(["createdAt", "total", "expectedAt", "number"]);
 const hasPaymentHistory = (status: string | undefined) =>
   status === "paid" || status === "partial" || status === "refunded";
 
+const salesOrderFilter: Prisma.OrderWhereInput = { OR: [{ quoteId: { not: null } }, { name: { not: null } }] };
+
 const withRelations = {
   customer: true,
   items: true,
@@ -33,7 +36,7 @@ export class OrdersService {
 
   private where(query: OrderQuery): Prisma.OrderWhereInput {
     return {
-      quoteId: { not: null },
+      AND: salesOrderFilter,
       ...(query.status ? { status: query.status } : {}),
       ...(query.paymentStatus ? { paymentStatus: query.paymentStatus } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
@@ -49,6 +52,7 @@ export class OrdersService {
       ...(query.search
         ? {
             OR: [
+              { name: { contains: query.search, mode: "insensitive" } },
               { number: { contains: query.search, mode: "insensitive" } },
               { city: { contains: query.search, mode: "insensitive" } },
               { customer: { name: { contains: query.search, mode: "insensitive" } } },
@@ -81,14 +85,14 @@ export class OrdersService {
 
   async summary() {
     const [groups, revenue, pending] = await Promise.all([
-      this.prisma.order.groupBy({ where: { quoteId: { not: null } }, by: ["status"], _count: { _all: true }, _sum: { total: true } }),
+      this.prisma.order.groupBy({ where: { AND: salesOrderFilter }, by: ["status"], _count: { _all: true }, _sum: { total: true } }),
       this.prisma.order.aggregate({
-        where: { quoteId: { not: null }, status: { not: "cancelled" } },
+        where: { AND: salesOrderFilter, status: { not: "cancelled" } },
         _sum: { total: true },
         _avg: { total: true },
       }),
       this.prisma.order.aggregate({
-        where: { quoteId: { not: null }, paymentStatus: { in: ["pending", "overdue", "partial"] } },
+        where: { AND: salesOrderFilter, paymentStatus: { in: ["pending", "overdue", "partial"] } },
         _sum: { total: true },
         _count: { _all: true },
       }),
@@ -128,8 +132,31 @@ export class OrdersService {
     throw new BadRequestException("Could not allocate an order number — try again");
   }
 
-  private async priceOrder(dto: OrderQuoteDto) {
-    const products = await this.prisma.product.findMany({
+  private async reserveStock(tx: Prisma.TransactionClient, lines: { product: { id: string; name: string; warehouse: string }; quantity: number }[], number: string) {
+    for (const line of lines) {
+      const stock = await tx.product.updateMany({
+        where: { id: line.product.id, status: { not: "archived" }, stock: { gte: line.quantity } },
+        data: {
+          stock: { decrement: line.quantity },
+          soldThisMonth: { increment: line.quantity },
+        },
+      });
+      if (!stock.count) throw new BadRequestException(`${line.product.name} is unavailable in the requested quantity`);
+      await tx.inventoryMovement.create({
+        data: {
+          productId: line.product.id,
+          type: "out",
+          quantity: line.quantity,
+          reference: number,
+          warehouse: line.product.warehouse,
+          createdBy: "API",
+        },
+      });
+    }
+  }
+
+  private async priceOrder(dto: OrderQuoteDto, db: Prisma.TransactionClient = this.prisma) {
+    const products = await db.product.findMany({
       where: { id: { in: dto.items.map((item) => item.productId) } },
     });
 
@@ -156,14 +183,12 @@ export class OrdersService {
     return { subtotal, tax, shipping, discount, total };
   }
 
-  async create(dto: CreateOrderDto, userId: string): Promise<Order> {
-    if (!dto.quoteId || (dto.status && dto.status !== "pending")) {
-      throw new BadRequestException("New sales orders must start pending from a quotation.");
-    }
+  private async priceQuotation(dto: CreateOrderDto, userId: string) {
+    if (!dto.quoteId) throw new BadRequestException("Missing quotation.");
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     const quote = await this.prisma.quote.findFirst({
       where: { id: dto.quoteId, isSample: false, status: { not: "Rejected" },
-        ...(user.role === "admin" ? {} : { ownerId: userId }) },
+        ...(hasAdminAccess(user.role) ? {} : { ownerId: userId }) },
       include: { salesOrder: { select: { id: true } } },
     });
     if (!quote || !quote.customerId || quote.customerId !== dto.customerId || quote.currency !== "INR") {
@@ -177,7 +202,6 @@ export class OrdersService {
           !Number.isFinite(Number(line.unitPrice)) || Number(line.unitPrice) < 0)) {
       throw new BadRequestException("Products and quantities must match the quotation.");
     }
-    const customer = await this.prisma.customer.findUniqueOrThrow({ where: { id: quote.customerId } });
     const { lines } = await this.priceOrder(dto);
     let gross = 0, rebate = 0, taxes = 0;
     for (const line of quoted) {
@@ -195,6 +219,29 @@ export class OrdersService {
     if (!Number.isSafeInteger(total) || total < 0 || total > 2147483647 || tax < 0 || subtotal > 2147483647) {
       throw new BadRequestException("Check the quotation amounts before placing this order.");
     }
+    return { lines, subtotal, tax, shipping, discount, total, quoted, quoteId: quote.id };
+  }
+
+  async create(dto: CreateOrderDto, userId: string): Promise<Order> {
+    if (dto.status && dto.status !== "pending") throw new BadRequestException("New orders must start pending.");
+    const customer = await this.prisma.customer.findUniqueOrThrow({ where: { id: dto.customerId } });
+    if (!dto.quoteId) {
+      if (!dto.name?.trim() || !dto.companyId) throw new BadRequestException("Enter an order name and select a company.");
+      const company = await this.prisma.businessAccount.findUnique({ where: { id: dto.companyId }, select: { name: true } });
+      const ids = (customer.contactDetails as { linkedCompanyIds?: string[] } | null)?.linkedCompanyIds;
+      const linked = company && (ids?.length ? ids.includes(dto.companyId) :
+        customer.company?.trim().toLowerCase() === company.name.trim().toLowerCase() &&
+        await this.prisma.businessAccount.count({ where: { name: { equals: company.name, mode: "insensitive" } } }) === 1);
+      if (!linked) throw new BadRequestException("Choose a contact linked to this company.");
+      if (dto.discount || dto.shipping != null) throw new BadRequestException("Direct orders use catalogue pricing.");
+      if (new Set(dto.items.map(item => item.productId)).size !== dto.items.length)
+        throw new BadRequestException("Combine quantities for repeated products.");
+    }
+    const { lines, subtotal, tax, shipping, discount, total, quoted, quoteId } = dto.quoteId
+      ? await this.priceQuotation(dto, userId)
+      : { ...await this.priceOrder(dto), quoted: undefined, quoteId: undefined };
+    if (!Number.isSafeInteger(total) || total < 0 || total > 2147483647)
+      throw new BadRequestException("Order total is outside the supported range.");
     const number = await this.nextNumber();
     const now = new Date();
     const expectedAt = dto.expectedAt
@@ -202,18 +249,22 @@ export class OrdersService {
       : new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
     const order = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM quotes WHERE id = ${quote.id} AND "customerId" = ${customer.id}
-          AND status <> 'Rejected' AND currency = 'INR' AND lines = ${JSON.stringify(quoted)}::jsonb FOR UPDATE
-      `;
-      if (!locked.length || await tx.order.findUnique({ where: { quoteId: quote.id } })) {
-        throw new ConflictException("Quotation changed or already ordered. Refresh and try again.");
+      if (quoteId) {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM quotes WHERE id = ${quoteId} AND "customerId" = ${customer.id}
+            AND status <> 'Rejected' AND currency = 'INR' AND lines = ${JSON.stringify(quoted)}::jsonb FOR UPDATE
+        `;
+        if (!locked.length || await tx.order.findUnique({ where: { quoteId } })) {
+          throw new ConflictException("Quotation changed or already ordered. Refresh and try again.");
+        }
       }
       const created = await tx.order.create({
         data: {
           number,
           customerId: customer.id,
-          quoteId: quote.id,
+          quoteId,
+          companyId: quoteId ? undefined : dto.companyId,
+          name: dto.name?.trim(),
           status: "pending",
           paymentStatus: "pending",
           paymentMethod: dto.paymentMethod,
@@ -233,7 +284,7 @@ export class OrdersService {
               name: line.product.name,
               sku: line.product.sku,
               quantity: line.quantity,
-              unitPrice: Math.round(Number(quoted[index].unitPrice)),
+              unitPrice: quoted ? Math.round(Number(quoted[index].unitPrice)) : line.product.price,
               accent: line.product.accent,
             })),
           },
@@ -250,26 +301,7 @@ export class OrdersService {
         include: withRelations,
       });
 
-      for (const line of lines) {
-        const stock = await tx.product.updateMany({
-          where: { id: line.product.id, status: { not: "archived" }, stock: { gte: line.quantity } },
-          data: {
-            stock: { decrement: line.quantity },
-            soldThisMonth: { increment: line.quantity },
-          },
-        });
-        if (!stock.count) throw new BadRequestException(`${line.product.name} is unavailable in the requested quantity`);
-        await tx.inventoryMovement.create({
-          data: {
-            productId: line.product.id,
-            type: "out",
-            quantity: line.quantity,
-            reference: number,
-            warehouse: line.product.warehouse,
-            createdBy: "API",
-          },
-        });
-      }
+      await this.reserveStock(tx, lines, number);
 
       await tx.activity.create({
         data: {
@@ -288,7 +320,59 @@ export class OrdersService {
     return mapOrder(order);
   }
 
+  private async appendItems(id: string, items: OrderQuoteDto["items"]): Promise<Order> {
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR UPDATE`;
+      const order = await tx.order.findUnique({ where: { id }, include: { items: true, payment: true } });
+      if (!order) throw new NotFoundException("Order not found");
+      if (order.quoteId || !["pending", "confirmed"].includes(order.status) ||
+          !order.payment || ![order.paymentStatus, order.payment.status].every(status => ["pending", "overdue"].includes(status))) {
+        throw new BadRequestException("Only unpaid direct orders awaiting packing can accept new items.");
+      }
+      const ids = new Set(order.items.map(item => item.productId));
+      for (const item of items) {
+        if (ids.has(item.productId)) throw new ConflictException("This product is already on the order.");
+        ids.add(item.productId);
+      }
+      const { lines, subtotal: added } = await this.priceOrder({ items }, tx);
+      const subtotal = order.subtotal + added;
+      const tax = Math.round(subtotal * TAX_RATE);
+      const shipping = subtotal >= FREE_SHIPPING ? 0 : STANDARD_SHIPPING;
+      const total = subtotal + tax + shipping - order.discount;
+      if (!Number.isSafeInteger(total) || total < 0 || total > 2147483647)
+        throw new BadRequestException("Order total is outside the supported range.");
+      await this.reserveStock(tx, lines, order.number);
+      const payment = await tx.payment.updateMany({
+        where: { orderId: id, status: order.payment.status, amount: order.payment.amount },
+        data: { amount: total },
+      });
+      if (!payment.count) throw new ConflictException("Payment changed. Refresh the order.");
+      const saved = await tx.order.update({
+        where: { id },
+        data: {
+          subtotal, tax, shipping, total,
+          items: { create: lines.map(({ product, quantity }) => ({
+            productId: product.id, name: product.name, sku: product.sku, accent: product.accent,
+            quantity, unitPrice: product.price,
+          })) },
+        },
+        include: withRelations,
+      });
+      await tx.activity.create({ data: {
+        kind: "order", title: "Line items added to " + order.number,
+        detail: lines.map(({ product, quantity }) => product.sku + " x " + quantity).join(", "),
+        actor: "API", href: "/orders/" + id,
+      } });
+      return mapOrder(saved);
+    });
+  }
+
   async update(id: string, dto: UpdateOrderDto): Promise<Order> {
+    if (dto.addItems) {
+      if (Object.entries(dto).some(([key, value]) => key !== "addItems" && value !== undefined))
+        throw new BadRequestException("Save new items separately from other order changes.");
+      return this.appendItems(id, dto.addItems);
+    }
     const order = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({
         where: { id },
@@ -340,7 +424,7 @@ export class OrdersService {
       const total = existing.subtotal + existing.tax + existing.shipping - discount;
 
       const updated = await tx.order.update({
-        where: { id, status: existing.status },
+        where: { id, status: existing.status, updatedAt: existing.updatedAt },
         data: {
           status: nextStatus,
           courierPartner,

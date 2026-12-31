@@ -1,5 +1,8 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { useRecordSearch } from "@/lib/use-record-search";
+import { ApiOptions } from "@/components/ui/api-options";
 import { Suspense, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -88,8 +91,8 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
       return { ...current, items };
     });
   };
-  const isAdmin = user?.role === "admin";
-  const canAddSamples = isAdmin || user?.role === "sales";
+  const isAdmin = hasAdminAccess(user?.role);
+  const canAddSamples = isAdmin;
   const { toast } = useToast();
   const [search, setSearch] = useState(initialSearch);
   const [selectedCategory, setCategory] = useState(initialCategory);
@@ -143,9 +146,10 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
     return { top, share, label };
   }, [state.insights.categories]);
 
+  const results = useRecordSearch("products", catalogueProducts, search, { category });
   const products = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return catalogueProducts
+    return results
       .filter((product) => {
         const matchesSearch =
           !term ||
@@ -153,7 +157,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
             .toLowerCase()
             .includes(term);
         const matchesCategory = category === "all" || product.category === category;
-        return matchesSearch && matchesCategory;
+        return product.status !== "archived" && matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
         if (sort === "price") return b.price - a.price;
@@ -161,7 +165,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
         if (sort === "name") return a.name.localeCompare(b.name);
         return b.soldThisMonth - a.soldThisMonth;
       });
-  }, [catalogueProducts, search, category, sort]);
+  }, [results, search, category, sort]);
   const pagination = usePagination(products, JSON.stringify([category, search.trim().toLowerCase(), sort]));
 
   const selectedLive = selected ? state.products.find((product) => product.id === selected.id) : null;
@@ -323,10 +327,7 @@ function ProductsContent({ initialSearch, initialAdd, initialCategory, orderMode
               className="select w-auto max-w-full py-2 text-[11.5px]"
               aria-label="Sort products"
             >
-              <option value="bestselling">Bestselling</option>
-              <option value="price">Highest price</option>
-              <option value="stock">Lowest stock</option>
-              <option value="name">Name A–Z</option>
+              <ApiOptions group="productRanking" />
             </select>
             {search && <button type="button" className="btn-secondary" onClick={() => setSearch("")}>Clear search</button>}
           </SearchFilters>

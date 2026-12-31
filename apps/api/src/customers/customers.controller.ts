@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
@@ -10,8 +11,8 @@ export class CustomersController {
   constructor(private readonly customers: CustomersService, private readonly users: UsersService) {}
 
   @Get()
-  findAll(@Query() query: CustomerQuery) {
-    return this.customers.findAll(query);
+  findAll(@Query() query: CustomerQuery, @CurrentUser() user: SessionUser) {
+    return this.customers.findAll(query, hasAdminAccess(user.role));
   }
 
   @Get("companies")

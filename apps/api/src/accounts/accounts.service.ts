@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { mapLead } from "../common/mappers";
 import { Prisma } from "@prisma/client";
 import type { BusinessAccount, BusinessAddress, CustomerType } from "@herbal/types";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
@@ -40,11 +41,21 @@ function mapAccount(row: Prisma.BusinessAccountGetPayload<{ include: typeof incl
 export class AccountsService {
   constructor(private readonly prisma: PrismaService, private readonly users: UsersService) {}
 
-  async list(query: PageQuery) {
+  async list(query: PageQuery & { type?: string; ownerId?: string }) {
+    const term = query.search?.trim();
+    const match = { contains: term, mode: "insensitive" } as const;
+    const where: Prisma.BusinessAccountWhereInput = {
+      ...(query.type && { type: query.type === "uncategorized" ? null : query.type }),
+      ...(query.ownerId && { ownerId: query.ownerId === "unassigned" ? null : query.ownerId }),
+      ...(term && { OR: [
+        { name: match }, { email: match }, { phone: match }, { website: match },
+        { number: match }, { owner: { name: match } },
+      ] }),
+    };
     const { page, pageSize, skip, take } = pageParams(query);
     const [accounts, total] = await this.prisma.$transaction([
-      this.prisma.businessAccount.findMany({ include, skip, take, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
-      this.prisma.businessAccount.count(),
+      this.prisma.businessAccount.findMany({ where, include, skip, take, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
+      this.prisma.businessAccount.count({ where }),
     ]);
     return paginate(accounts.map(mapAccount), total, page, pageSize);
   }
@@ -55,7 +66,7 @@ export class AccountsService {
     return mapAccount(account);
   }
 
-  async create(dto: CreateBusinessAccountDto, userId: string) {
+  async create(dto: CreateBusinessAccountDto, userId: string, existingDealId?: string, customerId?: string) {
     const ownerId = dto.ownerId || userId;
     if (ownerId !== userId) {
       await this.users.requireAdmin(userId);
@@ -63,18 +74,60 @@ export class AccountsService {
     }
     const { billingAddress, shippingAddress, ...fields } = dto;
     try {
-      const account = await this.prisma.businessAccount.create({
-        include,
-        data: {
-          ...fields,
-          name: dto.name.trim(),
-          ownerId,
-          parentId: dto.parentId || undefined,
-          billingAddress: billingAddress ? { ...billingAddress } : undefined,
-          shippingAddress: shippingAddress ? { ...shippingAddress } : undefined,
-        },
-      });
-      return mapAccount(account);
+      return await this.prisma.$transaction(async tx => {
+        const account = await tx.businessAccount.create({
+          include,
+          data: {
+            ...fields,
+            name: dto.name.trim(),
+            ownerId,
+            parentId: dto.parentId || undefined,
+            billingAddress: billingAddress ? { ...billingAddress } : undefined,
+            shippingAddress: shippingAddress ? { ...shippingAddress } : undefined,
+          },
+        });
+        const link = (value: Prisma.JsonValue) => {
+          const details = (value ?? {}) as Prisma.JsonObject;
+          const ids = details.linkedCompanyIds;
+          return { ...details, linkedCompanyIds: [...(Array.isArray(ids) ? ids : []), account.id] };
+        };
+        if (customerId) {
+          const contact = await tx.customer.findUnique({
+            where: { id: customerId, status: { not: "archived" } }, select: { contactDetails: true },
+          });
+          if (!contact) throw new NotFoundException("Contact unavailable. Refresh the contact before creating a company.");
+          await tx.customer.update({
+            where: { id: customerId }, data: { contactDetails: link(contact.contactDetails) },
+          });
+        }
+        if (existingDealId) {
+          const deal = await tx.deal.findUnique({ where: { id: existingDealId }, select: { details: true } });
+          if (!deal) throw new NotFoundException("Deal unavailable. Refresh the deal before creating a company.");
+          const updated = await tx.deal.update({
+            where: { id: existingDealId }, data: { details: link(deal.details) },
+            include: { owner: { select: { name: true } } },
+          });
+          return { ...mapAccount(account), linkedDeal: mapLead(updated) };
+        } else {
+          await tx.deal.create({
+            data: {
+              name: account.name,
+              company: account.name,
+              ownerId,
+              stage: "new",
+              source: "unknown",
+              email: account.email ?? "",
+              phone: account.phone ?? "",
+              city: billingAddress?.city ?? "",
+              initials: account.name.split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(),
+              expectedCloseAt: new Date(account.createdAt.getTime() + 30 * 86400000),
+              probability: 20,
+              details: { linkedCompanyIds: [account.id] },
+            },
+          });
+        }
+        return mapAccount(account);
+      }, { isolationLevel: "Serializable" });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
         throw new BadRequestException("The selected owner or parent account is unavailable.");
@@ -150,8 +203,27 @@ export class AccountsService {
   }
 
   async remove(id: string) {
-    const result = await this.prisma.businessAccount.deleteMany({ where: { id } });
-    if (!result.count) throw new NotFoundException("Account not found");
-    return { id, deleted: true };
+    return this.prisma.$transaction(async tx => {
+      const account = await tx.businessAccount.findUnique({ where: { id }, select: { name: true } });
+      if (!account) throw new NotFoundException("Account not found");
+      const contacts = await tx.customer.findMany({
+        where: { contactDetails: { path: ["linkedCompanyIds"], array_contains: [id] } },
+        select: { id: true, company: true, contactDetails: true },
+      });
+      for (const contact of contacts) {
+        const details = contact.contactDetails as Prisma.JsonObject;
+        const ids = details.linkedCompanyIds;
+        if (!Array.isArray(ids)) continue;
+        await tx.customer.update({
+          where: { id: contact.id },
+          data: {
+            company: contact.company?.trim().toLowerCase() === account.name.trim().toLowerCase() ? null : undefined,
+            contactDetails: { ...details, linkedCompanyIds: ids.filter(value => value !== id) },
+          },
+        });
+      }
+      await tx.businessAccount.delete({ where: { id } });
+      return { id, deleted: true };
+    }, { isolationLevel: "Serializable" });
   }
 }

@@ -1,10 +1,11 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Plus } from "lucide-react";
-import { automationLeadSources, type AutomationWorkflow, type AutomationWorkflowInput, type User } from "@herbal/types";
+import { type AutomationWorkflow, type AutomationWorkflowInput, type User } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
@@ -27,7 +28,7 @@ export function WorkflowWorkspace({ mode }: { mode: Mode }) {
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const [editing, setEditing] = useState<AutomationWorkflow>();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const builder = mode === "workflow-builder";
   const pagination = usePagination(data?.workflows ?? [], mode);
 
@@ -121,9 +122,10 @@ function WorkflowForm({ workflow, assignees, onSaved, onCancel }: {
         <input className="input" name="name" maxLength={160} defaultValue={workflow?.name} required />
       </label>
       <label className="grid gap-1 text-xs font-semibold">Lead source
-        <select className="select" name="source" defaultValue={workflow?.source ?? "any"}>
-          {automationLeadSources.map((source) => <option key={source} value={source}>{sourceLabel(source)}</option>)}
-        </select>
+        <ApiSelect className="select" name="source" defaultValue={workflow?.source ?? "any"}>
+          <option value="any">Any lead source</option>
+          <ApiOptions group="leadSourceLabels" />
+        </ApiSelect>
       </label>
       <label className="grid gap-1 text-xs font-semibold">Assign to
         <select className="select" name="assigneeId" defaultValue={workflow?.assigneeId ?? ""} required>

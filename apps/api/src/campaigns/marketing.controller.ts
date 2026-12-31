@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import {
   BadRequestException,
   Body,
@@ -36,7 +37,7 @@ import {
 import { MarketingRuntime } from "./marketing-runtime";
 
 const account = (user: SessionUser) => {
-  if (user.role !== "admin" && user.role !== "sales") throw new ForbiddenException("Administrator or sales access required.");
+  if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator or sales access required.");
   return user.name + " (" + user.id + ")";
 };
 const transitions: Record<string, Record<string, string>> = {
@@ -221,7 +222,7 @@ export class MarketingController {
           address: true,
           state: true,
           updatedAt: true,
-          evidence: user.role === "admin",
+          evidence: hasAdminAccess(user.role),
         },
       }),
     ]);

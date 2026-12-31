@@ -1,13 +1,13 @@
 "use client";
-
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { supportChannels, supportPriorities, supportStatuses, type SupportCase } from "@herbal/types";
+import { type SupportCase } from "@herbal/types";
 import { RelatedTabs, type RelatedRow } from "@/components/ui/modal";
 import { createSupportCase, listBusinessAccounts, listSupportAssignees, listTicketOrders } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { useToast } from "@/components/ui/toast";
-import { caseNumber, priorityLabels, statusLabels } from "./support-ui";
+import { caseNumber } from "./support-ui";
 
 const control = "mt-1.5 block min-h-[52px] w-full rounded-lg border border-neutral-600 bg-white px-4 py-2.5 font-normal focus:border-blue-600 focus:outline-1 focus:outline-blue-600";
 const action = "rounded-full border border-neutral-300 px-6 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50";
@@ -120,20 +120,20 @@ export function TicketDrawer({ orderIds, orderId, companyId, customer, related, 
         <fieldset disabled={busy} className="min-w-0 space-y-3.5 font-semibold [&_label]:block">
           <label>Ticket name *<input ref={subject} className={control} name="subject" required maxLength={200} /></label>
           <label>Pipeline *<select className={control} required><option>Support Pipeline</option></select></label>
-          <label>Ticket status *<select className={control} name="status" required defaultValue="open">
-            {supportStatuses.map(status => <option key={status} value={status}>{status === "open" ? "New" : statusLabels[status]}</option>)}
-          </select></label>
+          <label>Ticket status *<ApiSelect className={control} name="status" required defaultValue="open">
+            <ApiOptions group="supportStatuses" labels={{ open: "New" }} />
+          </ApiSelect></label>
           <label>Ticket description *<textarea className={control} rows={1} name="body" required maxLength={10000} /></label>
-          <label>Source<select name="channel" className={control}>
-            {supportChannels.map(value => <option key={value}>{value}</option>)}
-          </select></label>
+          <label>Source<ApiSelect name="channel" className={control}>
+            <ApiOptions group="supportChannels" />
+          </ApiSelect></label>
           <label>Ticket owner<select key={owner?.id ?? "unassigned"} name="assigneeId" defaultValue={owner?.id ?? ""} className={control}>
             <option value="">Unassigned</option>
             {options?.owners.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select></label>
-          <label>Priority<select name="priority" className={control} defaultValue="medium">
-            {supportPriorities.map(value => <option key={value} value={value}>{priorityLabels[value]}</option>)}
-          </select></label>
+          <label>Priority<ApiSelect name="priority" className={control} defaultValue="medium">
+            <ApiOptions group="supportPriorities" />
+          </ApiSelect></label>
           <label>Create date<input readOnly className={control} value={new Date().toLocaleDateString(undefined, { dateStyle: "medium" })} /></label>
           <label>Category *<input name="category" className={control} defaultValue="General" required maxLength={100} /></label>
           <label>Paid and delivered sales order *<select name="orderId" className={control} required value={selected?.id ?? ""}

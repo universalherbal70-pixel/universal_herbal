@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CreateLeadForm } from "@/components/leads/create-lead-form";
 import { useToast } from "@/components/ui/toast";
@@ -22,7 +23,7 @@ export function LeadDetails({ id, dealView = false, pipelineView = false }: { id
   const { state, user, reloadWorkspace, deleteLead } = useCrm();
   const router = useRouter();
   const { toast } = useToast();
-  const canManage = !dealView && user?.role === "admin";
+  const canManage = !dealView && hasAdminAccess(user?.role);
   const editing = useSearchParams().get("edit") === "1";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);

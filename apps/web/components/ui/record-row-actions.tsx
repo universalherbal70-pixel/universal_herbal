@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
@@ -25,7 +26,7 @@ export function RecordRowActions({ title, fields = [], onEdit, onDelete, deleteL
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
-  if (user?.role !== "admin") return null;
+  if (!hasAdminAccess(user?.role)) return null;
 
   function open(next: "edit" | "delete") {
     setError("");

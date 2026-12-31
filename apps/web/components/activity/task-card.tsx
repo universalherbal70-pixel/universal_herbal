@@ -43,14 +43,15 @@ export function TaskCard({ task, now, collapsed, edit, remove, onSaved }: {
     } finally { setBusy(false); }
   }
 
-  return <article className="group/task min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4 text-sm text-ink [overflow-wrap:anywhere]">
+  return <article style={expanded ? undefined : { borderColor: "transparent", boxShadow: "none" }}
+    className="group/task min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4 text-sm text-ink [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <button type="button" aria-expanded={expanded} className="flex min-w-36 flex-1 items-center gap-2 text-left"
+      <button type="button" aria-expanded={expanded} className="flex min-w-36 flex-1 items-center gap-2 rounded-md border-0 text-left focus:outline-none focus-visible:bg-mint focus-visible:text-forest focus-visible:underline"
         onClick={() => setExpanded(!expanded)}>
         {expanded ? <ChevronDown className="size-4 shrink-0"/> : <ChevronRight className="size-4 shrink-0"/>}
         <span className="truncate" title={owner}><strong>Task</strong> {task.assigneeName ? "assigned to " + owner : "unassigned"}</span>
       </button>
-      {edit && <select aria-label="Task actions" value="" disabled={busy} className="cursor-pointer bg-transparent"
+      {expanded && edit && <select aria-label="Task actions" value="" disabled={busy} className="cursor-pointer bg-transparent"
         onChange={e => {
           if (e.target.value === "edit") edit();
           if (e.target.value === "delete") remove?.();
@@ -62,17 +63,18 @@ export function TaskCard({ task, now, collapsed, edit, remove, onSaved }: {
       <span className="text-muted">{deadline && "Due: "}<TaskDue task={task} now={now}/></span>
     </header>
     <div className="sm:ml-6">
-      <div className="mt-1 flex min-h-11 items-center gap-2 rounded-md border border-transparent px-1 group-hover/task:border-neutral-300 group-hover/task:bg-paper focus-within:bg-paper">
+      <div className={"mt-1 flex min-h-11 items-center gap-2 rounded-md px-1 group-hover/task:bg-paper focus-within:bg-paper " +
+        (expanded ? "border border-transparent group-hover/task:border-neutral-300" : "border-0")}>
         <button type="button" role="checkbox" aria-checked={done} aria-label={done ? "Reopen task" : "Complete task"}
           disabled={busy || !onSaved} onClick={() => void update(() => changeTaskStatus(task.id, done ? "todo" : "done"))}
           className={"grid size-7 shrink-0 place-items-center rounded-full border " + (done ? "border-forest bg-forest text-white" : "border-neutral-400 text-neutral-400 hover:text-forest")}>
           <Check size={16}/>
         </button>
         <h3 className={"min-w-0 flex-1 text-base font-medium " + (done ? "text-muted line-through" : "")}>{task.title}</h3>
-        <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100">
+        {expanded && <div className="flex shrink-0">
           {edit && <button type="button" disabled={busy} onClick={edit} title="Edit task" aria-label="Edit task" className="grid size-9 place-items-center text-blue-700"><Pencil size={16}/></button>}
           {remove && <button type="button" disabled={busy} onClick={remove} title="Delete task" aria-label="Delete task" className="grid size-9 place-items-center text-red-700"><Trash2 size={16}/></button>}
-        </div>
+        </div>}
       </div>
       {error && <p role="alert" className="mt-2 text-clay">{error}</p>}
       {expanded && <div className="mt-1 divide-y divide-line border-t border-line">

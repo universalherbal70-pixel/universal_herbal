@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { managedRoleLabels } from "@/lib/managed-roles";
 
 import { useState, type FormEvent } from "react";
@@ -7,7 +8,6 @@ import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { createManagedAccount } from "@/lib/api";
 
-const roleOptions = Object.entries(managedRoleLabels).filter(([role]) => role !== "sales_finance");
 type RoleSelection = Exclude<keyof typeof managedRoleLabels, "sales_finance">;
 
 export function SalesAccountModal({ onClose, onCreated }: {
@@ -56,10 +56,10 @@ export function SalesAccountModal({ onClose, onCreated }: {
         </label>
         <label className="block text-sm font-semibold">
           Role
-          <select className="input mt-1 block w-full" name="role" defaultValue="sales">
-            {roleOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <span className="mt-1 block text-xs font-normal text-muted">Sales Executives can create leads and deals, move stages, update notes and add or import new products. Other listed roles are view-only.</span>
+          <ApiSelect className="input mt-1 block w-full" name="role" defaultValue="sales">
+            <ApiOptions group="managedRole" />
+          </ApiSelect>
+          <span className="mt-1 block text-xs font-normal text-muted">Sales Executives have full administrator access, including finance and team management. Other listed roles are view-only.</span>
         </label>
         <label className="block text-sm font-semibold">
           Initial password

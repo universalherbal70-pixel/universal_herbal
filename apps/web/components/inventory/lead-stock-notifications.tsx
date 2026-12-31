@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
@@ -11,7 +12,7 @@ import { useCrm } from "@/lib/crm-store";
 
 export function LeadStockNotifications() {
   const { user } = useCrm();
-  return user?.role === "admin" ? <LeadStockInbox key={user.id} /> : null;
+  return user && hasAdminAccess(user.role) ? <LeadStockInbox key={user.id} /> : null;
 }
 
 function LeadStockInbox() {

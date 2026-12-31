@@ -44,9 +44,19 @@ export function CompanyRecords<T extends { id: string }>({ companyId, kind, rows
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const [reverse, setReverse] = useState(false);
+  const [beforeAdd, setBeforeAdd] = useState<Set<string>>();
+  const [addedId, setAddedId] = useState<string>();
+  const added = beforeAdd && rows.find(row => !beforeAdd.has(row.id));
+  if (added) {
+    setBeforeAdd(undefined);
+    setAddedId(added.id);
+    setSearch("");
+    setOpen(true);
+  }
   const query = search.trim().toLowerCase();
   const matches = rows.filter((row) => fields(row).some((value) => value?.toLowerCase().includes(query)))
-    .sort((a, b) => (reverse ? -1 : 1) * fields(a)[0].localeCompare(fields(b)[0]));
+    .sort((a, b) => Number(b.id === addedId) - Number(a.id === addedId) ||
+      (reverse ? -1 : 1) * fields(a)[0].localeCompare(fields(b)[0]));
   const SortIcon = reverse ? ArrowUpZA : ArrowDownAZ;
 
 
@@ -68,7 +78,7 @@ export function CompanyRecords<T extends { id: string }>({ companyId, kind, rows
           onClick={() => { setOpen(true); setSearching(!open || !searching); setSearch(""); }}>
           <Search className="size-4" />
         </button>}
-        {addAction !== undefined ? addAction : <Link href={{ pathname, query: addQuery }} aria-label={sampleCustomerId ? `Add ${label}` : undefined}
+        {addAction !== undefined ? <div className="contents" onClickCapture={() => setBeforeAdd(new Set(rows.map(row => row.id)))}>{addAction}</div> : <Link href={{ pathname, query: addQuery }} aria-label={sampleCustomerId ? `Add ${label}` : undefined}
           className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline">
           <Plus className="size-4" /> Add
         </Link>}
@@ -81,7 +91,7 @@ export function CompanyRecords<T extends { id: string }>({ companyId, kind, rows
               onClick={() => { setSearching(!searching); setSearch(""); }}>
               <Search className="size-4" />
             </button>}
-            <button type="button" className="btn-secondary text-xs" onClick={() => setReverse(!reverse)}
+            <button type="button" className="btn-secondary text-xs" onClick={() => { setAddedId(undefined); setReverse(!reverse); }}
               title={reverse ? "Sort A to Z" : "Sort Z to A"}>
               <SortIcon className="size-4" /> Sort
             </button>

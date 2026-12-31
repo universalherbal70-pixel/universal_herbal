@@ -1,11 +1,12 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { productCategories } from "@herbal/config";
 import { currency } from "@herbal/shared";
-import { chemicalProductForms, isChemicalCategory, legacyProductForms, type Product, type ProductForm } from "@herbal/types";
+import { isChemicalCategory, type Product, type ProductForm } from "@herbal/types";
 import { AddProductModal } from "@/components/products/add-product-modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -99,10 +100,10 @@ export function ProductManagement({ section, title, sectionTabs }: { section: st
     : isPricing ? [["price", "Selling price (INR)"], ["cost", "Cost price (INR)"]] as const
     : isPackaging ? [["packaging", "Packaging"], ["unit", "Unit"]] as const
       : [["brand", "Brand"], ["principal", "Principal"]] as const;
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const { settings, error: settingsError, retry, saved } = useProductCategorySettings();
   const categorySettings = new Map(settings.map((setting) => [setting.id, setting]));
-  const canAdd = isAdmin || user?.role === "sales";
+  const canAdd = isAdmin;
   const columns = productColumns[section] ?? [];
   const headers = isCategories ? ["Category", "Products", "Active", ...(isAdmin ? ["Actions"] : [])] : [
     "Product", ...(isDetails ? ["Details"] : ["SKU", ...columns.map(({ label }) => label)]), ...(isAdmin ? ["Actions"] : []),
@@ -256,9 +257,7 @@ export function ProductManagement({ section, title, sectionTabs }: { section: st
           placeholder={isCategories ? "Search categories" : "Search products or SKU"}>
           <select aria-label={isCategories ? "Sort categories" : "Sort products"} className="select w-auto py-2 text-[11.5px]"
             value={sort} onChange={(event) => setSort(event.target.value)}>
-            <option value="default">Default order</option>
-            <option value="ascending">Name A to Z</option>
-            <option value="descending">Name Z to A</option>
+            <ApiOptions group="productSort" />
           </select>
           {search && <button type="button" className="btn-secondary" onClick={() => setSearch("")}>Clear search</button>}
         </SearchFilters>
@@ -298,10 +297,10 @@ export function ProductManagement({ section, title, sectionTabs }: { section: st
                   required={isChemicalCategory(detailsAction.product.category) || Boolean(detailsAction.product.chemicalName)} defaultValue={detailsAction.product.chemicalName} />
               </label>
               <label className="grid gap-1 text-sm font-semibold">Form
-                <select className="select" name="form" defaultValue={detailsAction.product.form}>
-                  {(isChemicalCategory(detailsAction.product.category) ? chemicalProductForms : [...chemicalProductForms, ...legacyProductForms])
-                    .map((form) => <option key={form} value={form}>{form}</option>)}
-                </select>
+                <ApiSelect className="select" name="form" defaultValue={detailsAction.product.form}>
+                  <ApiOptions group="chemicalForms" />
+                  {!isChemicalCategory(detailsAction.product.category) && <ApiOptions group="legacyForms" />}
+                </ApiSelect>
               </label>
               {optionalSpecifications.map(({ key, label, ...attributes }) => <label key={key} className="grid gap-1 text-sm font-semibold">{label}
                 <input className="input" name={key} defaultValue={detailsAction.product[key]} {...attributes} />

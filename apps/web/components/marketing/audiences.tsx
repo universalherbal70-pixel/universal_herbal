@@ -1,4 +1,5 @@
 "use client";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { useState } from "react";
 import { Pagination, usePagination } from "@/components/ui/pagination";
@@ -99,7 +100,7 @@ export function Audiences({
                 });
               }}
             >
-              <select
+              <ApiSelect
                 className="select w-auto py-2 text-[11.5px]"
                 aria-label="Update consent"
                 name="state"
@@ -109,9 +110,8 @@ export function Audiences({
                 <option disabled value="">
                   Choose action
                 </option>
-                <option value="Suppressed">Suppress</option>
-                <option value="Granted">Record opt-in</option>
-              </select>
+                <ApiOptions group="consent" />
+              </ApiSelect>
               <input
                 className="input max-w-52"
                 placeholder="Source, date or reason"

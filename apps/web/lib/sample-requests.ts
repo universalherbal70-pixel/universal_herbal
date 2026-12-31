@@ -30,9 +30,10 @@ export const sampleStages = [
 export function sampleWorkflow(request: Pick<SampleRequest, "trialStatus" | "dispatchedOn">) {
   if (request.trialStatus === "Delivered") return { view: "delivered", label: "Delivered" } as const;
   if (request.trialStatus === "Dispatched") return { view: "shipped", label: "Shipped" } as const;
-  if (request.dispatchedOn || ["Testing in progress", "Trial complete"].includes(request.trialStatus)) {
-    return { view: null, label: "Dispatched" } as const;
+  if (request.trialStatus === "Testing in progress" || request.trialStatus === "Trial complete") {
+    return { view: "delivered", label: request.trialStatus } as const;
   }
+  if (request.dispatchedOn) return { view: "shipped", label: "Dispatched" } as const;
   if (request.trialStatus === "Awaiting approval") return { view: "approvals", label: "Awaiting approval" } as const;
   if (request.trialStatus === "Packed") return { view: "packed", label: "Packed" } as const;
   if (sampleProgressStatus(request.trialStatus) === "Awaiting dispatch") return { view: "approvals", label: "Approved" } as const;
@@ -46,5 +47,7 @@ export const sampleStatusStyles = {
   Packed: "bg-purple-100 text-purple-800 ring-purple-600/20",
   Shipped: orderStatusStyles.shipped,
   Delivered: orderStatusStyles.delivered,
+  "Testing in progress": "bg-purple-100 text-purple-800 ring-purple-500/20",
+  "Trial complete": orderStatusStyles.delivered,
   Dispatched: orderStatusStyles.shipped,
 } satisfies Record<ReturnType<typeof sampleWorkflow>["label"], string>;

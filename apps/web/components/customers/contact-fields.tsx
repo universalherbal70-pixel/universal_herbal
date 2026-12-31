@@ -1,13 +1,13 @@
 "use client";
-
+import { ApiSelect, ApiOptions, useOptions } from "@/components/ui/api-options";
 import { useState, type FormEvent } from "react";
 import { Copy, ExternalLink } from "lucide-react";
-import { customerTypeLabels, customerTypes, type Customer, type BusinessAccount, type CustomerContactDetails, type LeadSource } from "@herbal/types";
+import { type Customer, type BusinessAccount, type CustomerContactDetails, type LeadSource } from "@herbal/types";
 import { customerSchema } from "@herbal/validations";
 import { AddressFields, copyAddressFields, Field, readAddress } from "@/components/ui/address-fields";
 import { useToast } from "@/components/ui/toast";
-import { useCrm, type AddCustomerInput } from "@/lib/crm-store";
-import { leadSourceLabels } from "@/lib/lead-sources";
+import type { AddCustomerInput } from "@/lib/crm-store";
+
 
 export function readContact(read: (key: string) => string, company: BusinessAccount | undefined, directory: BusinessAccount[]): AddCustomerInput {
     const mailing = readAddress(read, "mailing");
@@ -47,7 +47,6 @@ export function readContact(read: (key: string) => string, company: BusinessAcco
     return {
       linkCompanyId: company?.id ?? matches[0]?.id,
       ...parsed.data,
-      ownerId: read("ownerId") || undefined,
       line1: mailing.line1,
       postalCode: mailing.postalCode,
       country: mailing.country,
@@ -95,17 +94,15 @@ function syncName(event: FormEvent<HTMLInputElement>) {
   }
 }
 
-export function ContactFields({ company, initialCompany, directory, started, editing }: {
+export function ContactFields({ company, initialCompany, started, editing }: {
   editing?: Customer;
-  company?: BusinessAccount; initialCompany?: string; directory: BusinessAccount[]; started: boolean;
+  company?: BusinessAccount; initialCompany?: string; started: boolean;
 }) {
-  const { user, state } = useCrm();
   const { toast } = useToast();
   const details = editing?.contactDetails;
+  const defaultType = useOptions("contactDefaultType")[0]?.value;
   const [first, ...last] = editing?.name.split(/\s+/) ?? [];
   const split = !details?.firstName && !details?.lastName;
-  const team = state.insights.team.filter(member => member.id !== user?.id);
-  const companies = [...new Set([...directory.map(row => row.name), ...state.customers.flatMap(row => row.company?.trim() ? [row.company.trim()] : [])])].sort();
   const [edit, setEdit] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
   const groups = ["First and last names", "Other address", "Notes and tags"];
@@ -130,17 +127,12 @@ export function ContactFields({ company, initialCompany, directory, started, edi
     <Field label="Full name *"><input name="name" defaultValue={editing?.name} minLength={2} maxLength={201} className="input" required autoComplete="name" onInput={syncName} /></Field>
     <div className="relative">
       <fieldset disabled={!started} className="min-w-0 space-y-4 disabled:opacity-20">
-            <Field label="Contact owner">
-              <select name="ownerId" className="select" defaultValue={editing?.ownerId ?? ""}>
-                <option value={editing ? user?.id : ""}>{user?.name ?? "Current user"}</option>
-                {editing?.ownerId && editing.ownerId !== user?.id && !team.some(row => row.id === editing.ownerId) &&
-                  <option value={editing.ownerId}>{editing.ownerName ?? "Current owner"}</option>}
-                {user?.role === "admin" ? team.map((member) => <option key={member.id} value={member.id}>{member.name}</option>) : null}
-              </select>
+            <Field label="Lead source"><ApiSelect name="leadSource" defaultValue={details?.leadSource} className="select"><ApiOptions group="contactOptional" /><ApiOptions group="leadSourceLabels" current={details?.leadSource} /></ApiSelect></Field>
+              <Field label="Salutation"><ApiSelect name="salutation" defaultValue={details?.salutation} className="select"><ApiOptions group="contactOptional" /><ApiOptions group="salutation" current={details?.salutation} /></ApiSelect></Field>
+            <Field label="Company name">
+              <input name="company" type="text" className="input" autoComplete="off" placeholder="Enter company name"
+                defaultValue={editing?.company ?? company?.name ?? initialCompany} readOnly={Boolean(company)} />
             </Field>
-            <Field label="Lead source"><select name="leadSource" defaultValue={details?.leadSource} className="select"><option value="">None</option>{Object.entries(leadSourceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
-              <Field label="Salutation"><select name="salutation" defaultValue={details?.salutation} className="select"><option value="">None</option>{["Mr.", "Ms.", "Mrs.", "Dr.", "Prof."].map((item) => <option key={item}>{item}</option>)}</select></Field>
-            <Field label="Company name"><input name="company" defaultValue={editing?.company ?? company?.name ?? initialCompany} readOnly={Boolean(company)} list="customer-account-options" className="input" autoComplete="organization" /><datalist id="customer-account-options">{companies.map((company) => <option key={company} value={company} />)}</datalist></Field>
             <Field label="Job title"><input name="title" defaultValue={details?.title} maxLength={120} className="input" autoComplete="organization-title" /></Field>
             <Field label="Phone *"><input name="phone" defaultValue={editing?.phone} type="tel" className="input" autoComplete="tel" required minLength={8} /></Field>
             <Field label="Department"><input name="department" defaultValue={details?.department} maxLength={120} className="input" /></Field>
@@ -150,11 +142,11 @@ export function ContactFields({ company, initialCompany, directory, started, edi
             <Field label="Date of birth"><input name="dateOfBirth" defaultValue={details?.dateOfBirth} type="date" className="input" /></Field>
             <Field label="Website"><input name="website" defaultValue={editing?.website} type="url" className="input" placeholder="https://example.com" /></Field>
             <Field label="Customer type">
-              <select name="type" className="select" defaultValue={editing?.type ?? "retail"}>
-                {customerTypes.map((type) => <option key={type} value={type}>{customerTypeLabels[type]}</option>)}
-              </select>
+              <ApiSelect name="type" className="select" defaultValue={editing?.type ?? defaultType}>
+                <ApiOptions group="customerTypes" current={editing?.type} />
+              </ApiSelect>
             </Field>
-            <Field label="Status"><select name="status" defaultValue={editing?.status} className="select"><option value="new">New</option><option value="active">Active</option><option value="vip">VIP</option><option value="at-risk">At risk</option><option value="inactive">Inactive</option></select></Field>
+            <Field label="Status"><ApiSelect name="status" defaultValue={editing?.status} className="select"><ApiOptions group="customerStatus" current={editing?.status} /></ApiSelect></Field>
         <h3 className="border-t border-line pt-5 text-lg font-semibold">Address information</h3>
         <AddressFields variant="mailing" label="Mailing address" primary showCoordinates={false}
           defaultValues={editing ? { ...editing.address, building: details?.mailingBuilding } : { city: company?.billingAddress?.city, state: company?.billingAddress?.state, country: company?.billingAddress?.country }} />

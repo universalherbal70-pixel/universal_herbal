@@ -1,4 +1,3 @@
-import { SalesCrmWrite } from "../common/sales-crm-write";
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import type { SessionUser } from "@herbal/types";
 import { CurrentUser } from "../common/current-user.decorator";
@@ -39,7 +38,6 @@ export class LeadsController {
     return this.leads.saveForecastTarget(dto);
   }
 
-  @SalesCrmWrite()
   @Post(":id/convert")
   async convert(@Param("id") id: string, @Body() dto: ConvertLeadDto, @CurrentUser() user: SessionUser) {
     await this.users.requireAdmin(user.id);
@@ -57,7 +55,6 @@ export class LeadsController {
     return this.leads.inventoryStatus(id);
   }
 
-  @SalesCrmWrite()
   @Post()
   async create(@Body() dto: CreateLeadDto, @CurrentUser() user: SessionUser) {
     const ownerId = dto.ownerId || user.id;
@@ -68,7 +65,6 @@ export class LeadsController {
     return this.leads.create(dto, user.id, ownerId);
   }
 
-  @SalesCrmWrite()
   @Patch(":id")
   async update(@Param("id") id: string, @Body() dto: UpdateLeadDto, @CurrentUser() user: SessionUser) {
     const changesDetails = Object.entries(dto).some(([field, value]) =>

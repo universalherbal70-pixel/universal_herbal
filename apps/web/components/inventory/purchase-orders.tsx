@@ -1,4 +1,6 @@
 "use client";
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { PurchaseProgress } from "./purchase-progress";
 
@@ -79,7 +81,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
     }
   }
   const inWorkflow = workflowSearch !== undefined;
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const canManage = (!approvalQueue || embedded) && hydrated && isAdmin && orders !== null;
 
   useEffect(() => {
@@ -189,8 +191,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
       </select>
       {!inWorkflow && <select aria-label="Approval status" className="select w-auto max-w-full py-2 text-[11.5px]" value={approval} onChange={(event) => setApproval(event.target.value)}>
         <option value="all">All approvals</option>
-        <option value="pending">Awaiting approval</option>
-        <option value="approved">Approved</option>
+        <ApiOptions group="approvalStatus" />
       </select>}
     </>}
     {!inWorkflow && (search || status !== "all" || supplier !== "all" || approval !== "all") && <button type="button" className="btn-ghost text-xs" onClick={resetFilters}>
@@ -323,7 +324,7 @@ export function PurchaseOrders({ approvalQueue = false, heading, embedded = fals
       </Modal>}
 
       {selected && <Modal open onClose={() => { setSelected(null); setApprovalError(""); }} title={selected.number} description={[selected.details?.subject, selected.supplier].filter(Boolean).join(" / ")} size="lg"
-        footer={user?.role === "admin" && selected.status === "ordered" && !selected.approvedAt &&
+        footer={hasAdminAccess(user?.role) && selected.status === "ordered" && !selected.approvedAt &&
           <button type="button" className="btn-primary" disabled={approving} onClick={() => void approve(selected)}>
             {approving ? "Approving…" : "Approve purchase order"}
           </button>}>

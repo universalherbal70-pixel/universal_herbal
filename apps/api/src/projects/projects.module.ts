@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import {
   BadRequestException,
   Body,
@@ -67,7 +68,7 @@ export class ProjectsController {
   async list(@CurrentUser() user: SessionUser) {
     const [projects, groups, contacts, owners] = await Promise.all([
       this.db.crmProject.findMany({
-        where: user.role === "admin" ? {} : { OR: [{ ownerId: user.id }, { isPublic: true }] },
+        where: hasAdminAccess(user.role) ? {} : { OR: [{ ownerId: user.id }, { isPublic: true }] },
         orderBy: { number: "desc" },
       }),
       this.db.projectGroup.findMany({ orderBy: { name: "asc" } }),

@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { Body, Controller, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import type { SessionUser } from "@herbal/types";
@@ -46,7 +47,7 @@ class LogisticsController {
 
   @Post()
   create(@Body() input: JobWorkDispatchDto, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException();
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException();
     return this.prisma.jobWorkDispatch.upsert({
       where: { id: input.id },
       update: {},
@@ -60,7 +61,7 @@ class LogisticsController {
 
   @Patch(":id/received")
   async receive(@Param("id") id: string, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException();
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException();
     await this.prisma.jobWorkDispatch.updateMany({ where: { id, receivedAt: null }, data: { receivedAt: new Date() } });
     const record = await this.prisma.jobWorkDispatch.findUnique({ where: { id } });
     if (!record) throw new NotFoundException("Job work dispatch not found.");

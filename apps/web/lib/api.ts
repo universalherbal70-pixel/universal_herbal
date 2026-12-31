@@ -83,6 +83,7 @@ import type {
   QuoteDraft,
   QuoteOverviewData,
   RegionSales,
+  ActivityFeed,
   SalesActivityEntry,
   SalesActivityInput,
   MeetingComment,
@@ -97,6 +98,7 @@ import type {
   SupportSolutionInput,
   StockItem,
   User,
+  WorkspaceOptions,
   WorkspaceCharts,
   WorkspaceSettings,
 } from "@herbal/types";
@@ -136,10 +138,10 @@ export function workspaceApi() {
   if (typeof window === "undefined") return "/api";
   let slot = sessionStorage.getItem(slotKey);
   if (slot === null) {
-    slot = localStorage.getItem(slotKey) ?? "";
-    sessionStorage.setItem(slotKey, slot);
+    slot = localStorage.getItem(slotKey);
+    if (slot) sessionStorage.setItem(slotKey, slot);
   }
-  return /^[a-f0-9]{32}$/.test(slot) ? "/api/t/" + slot : "/api";
+  return slot && /^[a-f0-9]{32}$/.test(slot) ? "/api/t/" + slot : "/api";
 }
 
 function redirectToLogin() {
@@ -151,35 +153,44 @@ function redirectToLogin() {
   window.location.assign(loginUrl);
 }
 
+// Keep retries on the original tab's route. Never replay a write.
+async function fetchApi(url: string, init: RequestInit = {}) {
+  const retryable = (init.method ?? "GET").toUpperCase() === "GET";
+  for (let attempt = 0; ; attempt++) {
+    init.signal?.throwIfAborted();
+    try {
+      const response = await fetch(url, { ...init, credentials: "same-origin", cache: "no-store" });
+      if (!retryable || attempt || ![502, 503, 504].includes(response.status)) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      init.signal?.throwIfAborted();
+      if (error instanceof Error && error.name === "AbortError") throw error;
+      if (!retryable || attempt) {
+        throw new Error("Cannot reach the CRM API. Check that the API server is running.", { cause: error });
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  const isForm =
-    (typeof FormData !== "undefined" && init.body instanceof FormData) ||
-    (typeof Blob !== "undefined" && init.body instanceof Blob);
-  if (!headers.has("content-type") && !isForm) {
+  if (typeof init.body === "string" && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
-
-  let response: Response;
-  try {
-    response = await fetch(`${workspaceApi()}/crm/${path.replace(/^\/+/, "")}`, {
-      ...init,
-      cache: "no-store",
-      headers,
-    });
-  } catch {
-    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
-  }
-
+  if (!headers.has("accept")) headers.set("accept", "application/json");
+  const route = path.replace(/^\/+/, "");
+  const response = await fetchApi(workspaceApi() + "/crm/" + route, { ...init, headers });
   if (response.status === 401) {
     redirectToLogin();
     throw new Error("Your session expired — sign in again.");
   }
   if (!response.ok) {
-    const payload = await parse<unknown>(response, "The request could not be completed.");
-    throw new Error(messageFrom(payload, `Request failed (${response.status}).`));
+    const fallback = `Request to ${route.split("?")[0]} failed (${response.status}).`;
+    const payload = await parse<unknown>(response, fallback);
+    throw new Error(messageFrom(payload, fallback));
   }
-  return parse<T>(response, "The API returned an invalid response.");
+  return parse<T>(response, "Invalid response from " + route.split("?")[0] + ".");
 }
 
 function get<T>(path: string) {
@@ -196,12 +207,7 @@ function send<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body
 /* ------------------------------- Auth -------------------------------- */
 
 export async function getSession(): Promise<SessionUser | null> {
-  let response: Response;
-  try {
-    response = await fetch(workspaceApi() + "/auth/session", { cache: "no-store" });
-  } catch {
-    throw new Error("Cannot reach the CRM API. Check that the API server is running.");
-  }
+  const response = await fetchApi(workspaceApi() + "/auth/session");
   if (response.status === 401) return null;
   if (!response.ok) {
     const payload = await parse<unknown>(response, "Unable to load your session.");
@@ -286,14 +292,19 @@ export async function listCustomers() {
 export const listCompanies = () => get<import("@herbal/types").CompanyDirectoryEntry[]>("customers/companies");
 export const listBusinessAccounts = () => listAll<BusinessAccount>("accounts");
 export const getBusinessAccount = (id: string) => get<BusinessAccount>(`accounts/${encodeURIComponent(id)}`);
-export const createBusinessAccount = (input: BusinessAccountInput) => send<BusinessAccount>("POST", "accounts", input);
+export const createBusinessAccount = (input: BusinessAccountInput, existingDealId?: string, customerId?: string) => {
+  const params = new URLSearchParams();
+  if (existingDealId) params.set("existingDealId", existingDealId);
+  if (customerId) params.set("customerId", customerId);
+  return send<BusinessAccount & { linkedDeal?: Lead }>("POST", params.size ? "accounts?" + params : "accounts", input);
+};
 export const updateBusinessAccount = (id: string, patch: Partial<BusinessAccountInput>) =>
   send<BusinessAccount>("PATCH", `accounts/${encodeURIComponent(id)}`, patch);
 export const deleteBusinessAccount = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `accounts/${encodeURIComponent(id)}`);
 export const getCustomer = (id: string) => get<Customer>(`customers/${encodeURIComponent(id)}`);
 export const createCustomer = (input: AddCustomerInput) => send<Customer>("POST", "customers", input);
-export const updateCustomer = (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string }) =>
+export const updateCustomer = (id: string, patch: Partial<AddCustomerInput> & { linkCompanyId?: string; unlinkCompanyId?: string }) =>
   send<Customer>("PATCH", `customers/${encodeURIComponent(id)}`, patch);
 
 export const updateCustomerCompany = (currentName: string, name: string | null) =>
@@ -302,14 +313,26 @@ export const updateCustomerCompany = (currentName: string, name: string | null) 
 export const deleteCustomer = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `customers/${encodeURIComponent(id)}`);
 
-async function listAll<T extends { id: string }>(resource: string) {
+export type SearchResources = { accounts: BusinessAccount; customers: Customer; orders: Order; products: Product; deals: Lead; leads: Lead };
+
+export function searchRecords<K extends keyof SearchResources>(resource: K, filters: string, signal: AbortSignal) {
+  return listAll<SearchResources[K]>(resource, filters, signal);
+}
+
+async function listAll<T extends { id: string }>(resource: string, filters = "", signal?: AbortSignal) {
   const pageSize = 100;
-  const first = await get<Paginated<T>>(`${resource}?pageSize=${pageSize}`);
+  const params = new URLSearchParams(filters);
+  params.delete("page");
+  params.set("pageSize", String(pageSize));
+  const fetchPage = (page: number) => request<Paginated<T>>(
+    resource + "?" + params + "&page=" + page, { signal },
+  );
+  const first = await fetchPage(1);
   const records = new Map(first.data.map((record) => [record.id, record]));
   const pages = Math.ceil(first.total / first.pageSize);
 
   for (let page = 2; page <= pages; page += 1) {
-    const { data } = await get<Paginated<T>>(`${resource}?pageSize=${pageSize}&page=${page}`);
+    const { data } = await fetchPage(page);
     for (const record of data) records.set(record.id, record);
   }
 
@@ -357,6 +380,33 @@ export const updateLead = (id: string, patch: Partial<Lead>) =>
 export const deleteLead = (id: string) =>
   send<{ id: string; deleted: true }>("DELETE", `leads/${encodeURIComponent(id)}`);
 
+export const getWorkspaceOptions = (signal: AbortSignal) =>
+  request<WorkspaceOptions>("workspace-options", { signal });
+
+export async function searchWorkspace(search: string, signal: AbortSignal) {
+  const params = new URLSearchParams({ search, pageSize: "14" });
+  const results = await Promise.allSettled([
+    request<Paginated<Customer | { id: string; status: "archived" }>>("customers?" + params, { signal }),
+    request<Paginated<Order>>("orders?" + params, { signal }),
+    request<Paginated<Product>>("products?" + params, { signal }),
+    request<Paginated<BusinessAccount>>("accounts?" + params, { signal }),
+    request<Paginated<Lead>>("deals?" + params, { signal }),
+  ]);
+  signal.throwIfAborted();
+  if (results[0].status === "rejected" && results.every(result => result.status === "rejected")) {
+    throw results[0].reason;
+  }
+  const [customers, orders, products, accounts, deals] = results;
+  return {
+    customers: customers.status === "fulfilled"
+      ? customers.value.data.filter((row): row is Customer => row.status !== "archived") : [],
+    orders: orders.status === "fulfilled" ? orders.value.data : [],
+    products: products.status === "fulfilled" ? products.value.data.filter(row => row.status !== "archived") : [],
+    accounts: accounts.status === "fulfilled" ? accounts.value.data : [],
+    deals: deals.status === "fulfilled" ? deals.value.data : [],
+  };
+}
+
 export const listOrders = () => listAll<Order>("orders");
 export type BillingSchedule = { interval: string; nextBillingOn: string };
 const subscriptionPath = (id: string) => "orders/" + encodeURIComponent(id) + "/subscription";
@@ -371,7 +421,7 @@ export const quoteOrder = (input: Pick<AddOrderInput, "items" | "discount">) =>
   send<Pick<Order, "subtotal" | "tax" | "shipping" | "discount" | "total">>("POST", "orders/quote", input);
 export const createOrder = (input: AddOrderInput) =>
   send<Order>("POST", "orders", { ...input, channel: "web" });
-export type OrderChanges = Partial<Pick<Order, "status" | "paymentMethod" | "discount" | "expectedAt" | "note" | "courierPartner">>;
+export type OrderChanges = { addItems?: AddOrderInput["items"] } & Partial<Pick<Order, "status" | "paymentMethod" | "discount" | "expectedAt" | "note" | "courierPartner">>;
 
 export const updateOrder = (id: string, patch: OrderChanges) =>
   send<Order>("PATCH", `orders/${encodeURIComponent(id)}`, patch);
@@ -680,6 +730,7 @@ export const emptyInsights: DashboardInsights = {
 };
 
 export const getDashboardInsights = () => get<DashboardInsights>("insights/dashboard");
+export const getActivityFeed = () => get<ActivityFeed>("insights/all-activities");
 export const getSalesActivity = (history = false) => get<{ entries: SalesActivityEntry[]; now: string }>(`insights/sales-activity${history ? "?history=true" : ""}`);
 export const deleteActivity = (id: string) =>
   send<{ id: string }>("DELETE", "insights/sales-activity/" + encodeURIComponent(id));
@@ -1013,7 +1064,7 @@ export const updateSampleProgress = (id: string, input: Pick<Partial<SampleReque
   send<SampleRequest>("PATCH", `samples/${encodeURIComponent(id)}/progress`, input);
 
 export const listSampleAssignees = (signal?: AbortSignal) =>
-  request<{ id: string; name: string }[]>("samples/assignees", { method: "GET", signal });
+  request<{ id: string; name: string; availableForNew: boolean }[]>("samples/assignees", { method: "GET", signal });
 
 export const getSampleProducts = (id: string, signal?: AbortSignal) =>
   request<SampleRequest[]>("samples/" + encodeURIComponent(id) + "/products", { method: "GET", signal });

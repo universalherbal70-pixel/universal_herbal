@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRecordSearch } from "@/lib/use-record-search";
+import { ApiOptions } from "@/components/ui/api-options";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { NewDealForm } from "@/components/deals/new-deal-form";
 import { Briefcase, Building2, CircleX, IndianRupee, Plus, Target, TrendingUp, Trophy, UserRound, X } from "lucide-react";
@@ -52,7 +54,9 @@ export function SalesPipeline({ initialSource = "all" }: { initialSource?: strin
   const owners = new Map(state.insights.team.map(member => [member.id, member.name]));
   if (user) owners.set(user.id, user.name);
   for (const row of records) if (row.ownerId && row.ownerName) owners.set(row.ownerId, row.ownerName);
-  const matches = records.filter((deal) =>
+  const raw = useMemo(() => records.map(row => ({ ...row, id: row.recordId })), [records]);
+  const results = useRecordSearch("deals", raw, search, { source, ownerId: owner === "unassigned" ? "" : owner });
+  const matches = results.map(pipelineDeal).filter((deal) =>
     (source === "all" || deal.source === source) &&
     (owner === "all" || (deal.ownerId || "unassigned") === owner) &&
     [deal.name, deal.company, deal.email, deal.phone, deal.city, deal.details?.requestedItem, deal.details?.mobile, deal.details?.deal?.contactName, ownerName(deal), ...deal.tags].some((value) => value?.toLowerCase().includes(query)),
@@ -122,10 +126,10 @@ export function SalesPipeline({ initialSource = "all" }: { initialSource?: strin
         <SearchFilters search={search} onSearch={setSearch} label="Search deals" placeholder="Search name, company, email or phone">
           <select className="select w-auto text-xs" aria-label="Source" value={source} onChange={event => setSource(event.target.value)}>
             <option value="all">All sources</option>
-            {Object.entries(leadSourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            <ApiOptions group="leadSourceLabels" />
           </select>
-          <select className="select w-auto text-xs" aria-label="Owner" value={owner} onChange={event => setOwner(event.target.value)}>
-            <option value="all">All owners</option>
+          <select className="select w-auto text-xs" aria-label="Created by" value={owner} onChange={event => setOwner(event.target.value)}>
+            <option value="all">Created by</option>
             <option value="unassigned">Unassigned</option>
             {[...owners].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>

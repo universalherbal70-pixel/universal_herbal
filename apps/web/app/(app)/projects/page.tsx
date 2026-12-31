@@ -1,4 +1,5 @@
 "use client";
+import { hasAdminAccess } from "@herbal/types";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SummaryCards } from "@/components/ui/summary-cards";
 import Link from "next/link";
@@ -171,7 +172,7 @@ export default function Projects() {
   const [client] = useState(() => new QueryClient());
   const [browse, setBrowse] = useState(false);
   const [automation, setAutomation] = useState(false);
-  const admin = user?.role === "admin";
+  const admin = hasAdminAccess(user?.role);
   const { data, error, refetch } = useQuery(
     {
       queryKey: ["projects", user?.id, user?.role],

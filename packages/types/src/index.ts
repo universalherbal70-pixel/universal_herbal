@@ -126,6 +126,7 @@ export interface CustomerContactDetails {
 }
 
 export interface Customer {
+  createdBy?: { id: string; email: string };
   id: string;
   name: string;
   company?: string;
@@ -368,6 +369,8 @@ export interface OrderItem {
 }
 
 export interface Order {
+  name?: string;
+  companyId?: string;
   quoteId?: string;
   id: string;
   number: string;
@@ -475,6 +478,14 @@ export interface SaveCallInput extends CallDetails {
   companyId?: string;
   contactId?: string | null;
   notes?: string;
+}
+
+export interface ActivityFeed {
+  entries: SalesActivityEntry[];
+  tasks: CrmTask[];
+  mail: MailMessage[];
+  now: string;
+  unavailable: string[];
 }
 
 export interface SalesActivityEntry extends SalesActivityInput {
@@ -1513,4 +1524,82 @@ export interface TransporterInbox {
   lastSync: string | null;
   receipts: TransporterReceipt[];
   total: number;
+}
+
+export type OptionGroup =
+  | "quoteCurrency"
+  | "managedRole"
+  | "dealStage"
+  | "recordKind"
+  | "timelineType"
+  | "returnFilter"
+  | "courier"
+  | "campaignChannel"
+  | "campaignGoal"
+  | "batchAlert"
+  | "linkedStage"
+  | "directoryDate"
+  | "activityType"
+  | "activityCall"
+  | "supportChannels"
+  | "chemicalForms"
+  | "legacyForms"
+  | "warehouse"
+  | `quality-${QualityRecordKind}`
+  | `returnStock-${ProductReturnKind}`
+  | `returnCredit-${ProductReturnKind}`
+  | "ownership"
+  | "contactSort"
+  | "contactCreatorFallback"
+  | "contactOptional"
+  | "contactDefaultType"
+  | "orderStatus"
+  | "activityDate"
+  | "activityKind"
+  | "activityScope"
+  | "approvalStatus"
+  | "callDirection"
+  | "callDirectionFilter"
+  | "callOutcomeLabels"
+  | "consent"
+  | "currency"
+  | "customerStatus"
+  | "customerTypes"
+  | "dealFormStages"
+  | "dealSort"
+  | "dealTypeLabels"
+  | "documentCategories"
+  | "exportFormat"
+  | "financeMethod"
+  | "forecastPeriod"
+  | "industry"
+  | "invoiceStatus"
+  | "leadSourceLabels"
+  | "leadStatuses"
+  | "meetingDate"
+  | "meetingOutcomes"
+  | "orderCatalogues"
+  | "orderMethod"
+  | "orderSort"
+  | "paymentStatus"
+  | "productRanking"
+  | "productSort"
+  | "purchaseStatus"
+  | "returnKind"
+  | "salutation"
+  | "supplierFilter"
+  | "supplierStatus"
+  | "supportPriorities"
+  | "supportStatuses"
+  | "taskDue"
+  | "taskPriorities"
+  | "taskStatuses"
+  | "taskTypes"
+  | "warehouseFilter";
+
+export type WorkspaceOptions = Record<OptionGroup, { value: string; label: string }[]>;
+
+/** Workspace permissions are independent of the role shown in reports. */
+export function hasAdminAccess(role: string | null | undefined): boolean {
+  return role === "admin" || role === "sales";
 }

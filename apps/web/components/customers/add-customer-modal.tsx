@@ -1,8 +1,8 @@
 "use client";
-
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
-import { customerTypeLabels, customerTypes, type Customer, type CustomerStatus, type CustomerType } from "@herbal/types";
+import { type Customer, type CustomerStatus, type CustomerType } from "@herbal/types";
 import type { AddCustomerInput } from "@/lib/crm-store";
 import { customerSchema } from "@herbal/validations";
 import { useCrm } from "@/lib/crm-store";
@@ -137,7 +137,7 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
         {errors.form ? <p role="alert" className="text-sm text-clay">{errors.form}</p> : null}
         <Field label="Customer type" error={errors.type}>
           <select className="select" value={type} onChange={(event) => setType(event.target.value as CustomerType)}>
-            {customerTypes.map((id) => <option key={id} value={id}>{customerTypeLabels[id]}</option>)}
+            <ApiOptions group="customerTypes" />
           </select>
         </Field>
 
@@ -167,13 +167,9 @@ export function AddCustomerModal({ open, onClose, customer, onCreateOrder, accou
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Status" error={errors.status}>
-            <select name="status" className="select" defaultValue={customer?.status ?? "new"}>
-              <option value="new">New</option>
-              <option value="active">Active</option>
-              <option value="vip">VIP</option>
-              <option value="at-risk">At risk</option>
-              <option value="inactive">Inactive</option>
-            </select>
+            <ApiSelect name="status" className="select" defaultValue={customer?.status ?? "new"}>
+              <ApiOptions group="customerStatus" />
+            </ApiSelect>
           </Field>
           <Field label="Tags" error={errors.tags}>
             <input name="tags" className="input" placeholder="Separate tags with commas" defaultValue={customer?.tags.join(", ")} />

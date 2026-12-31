@@ -3,7 +3,7 @@
 import { EditableContent, EditLog, type EditableLog } from "./edit-activity";
 import { ComposeMail } from "./compose-mail";
 import { CompanyNote, NoteText } from "./company-note";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Activity, CalendarDays, ClipboardCheck, Mail, Phone, Plus, StickyNote, X } from "lucide-react";
@@ -18,7 +18,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { TaskDrawer } from "@/components/tasks/task-drawer";
 import { TaskPriorityBadge, TaskStatusBadge } from "@/components/tasks/task-badges";
 import { Modal } from "@/components/ui/modal";
-import { commentOnMeeting, changeMail, editActivity, deleteActivity, deleteTask, getSalesActivity, listMail, listTasks } from "@/lib/api";
+import { commentOnMeeting, changeMail, editActivity, deleteActivity, deleteTask, getActivityFeed } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { activityTimestamp, activityType } from "@/lib/sales-activity";
 import { taskRecordHref } from "@/lib/tasks";
@@ -94,7 +94,8 @@ export type RecordScope = {
   contacts?: Customer[];
   deals?: ReturnType<typeof pipelineDeal>[];
   account?: BusinessAccount;
-  contact?: { id: string; name: string; email?: string; phone?: string; company?: string };
+  contact?: { id: string; name: string; email?: string; phone?: string; company?: string; ownerName?: string; website?: string };
+  relationshipNotes?: string;
   deal?: { id: string; name: string; kind: "deal" | "lead"; createdAt: string; email: string };
   records: Set<string>;
   emails: Set<string>;
@@ -125,6 +126,7 @@ export function AllActivities({ company }: { company?: RecordScope }) {
   const taskLink = target && !company?.salesOrder && !company?.sample && !company?.deal
     ? { kind: company?.account ? "company" as const : "contact" as const, id: target.id, name: target.name }
     : undefined;
+  const reveal = useRef<(tab: string) => void>(null);
   const [logging, setLogging] = useState(false);
   const [logKind, setLogKind] = useState<SalesActivityEntry["kind"]>();
 
@@ -141,22 +143,17 @@ export function AllActivities({ company }: { company?: RecordScope }) {
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    void Promise.allSettled([getSalesActivity(true), listTasks(), listMail()]).then(([activity, tasks, mail]) => {
+    void getActivityFeed().then(({ entries, tasks, mail, now, unavailable }) => {
       if (!active) return;
-      const failed = [
-        activity.status === "rejected" && "activity logs",
-        tasks.status === "rejected" && "tasks",
-        mail.status === "rejected" && "email",
-      ].filter(Boolean);
-      setError(failed.length ? `Could not load ${failed.join(", ")}.` : "");
-      if (failed.length === 3) return;
+      setError(unavailable.length ? "Could not load " + unavailable.join(", ") + "." : "");
       setData({
-        userId,
-        entries: activity.status === "fulfilled" ? activity.value.entries.filter(sinceReset) : [],
-        now: activity.status === "fulfilled" ? activity.value.now : new Date().toISOString(),
-        tasks: tasks.status === "fulfilled" ? (includeExistingTasks ? tasks.value : tasks.value.filter(sinceReset)) : [],
-        mail: mail.status === "fulfilled" ? mail.value.filter(sinceReset) : [],
+        userId, now,
+        entries: entries.filter(sinceReset),
+        tasks: includeExistingTasks ? tasks : tasks.filter(sinceReset),
+        mail: mail.filter(sinceReset),
       });
+    }).catch((error: unknown) => {
+      if (active) setError(error instanceof Error ? error.message : "Could not load activities.");
     });
     return () => { active = false; };
   }, [attempt, userId, includeExistingTasks]);
@@ -165,13 +162,10 @@ export function AllActivities({ company }: { company?: RecordScope }) {
   const mailById = new Map((current?.mail ?? []).map((message) => [message.id, message]));
   const logs = current?.entries ?? [];
   const loggedIds = new Set(logs.map(({ id }) => id));
-  // Prefer the editable task over its original completion log.
-  const taskIds = new Set(current?.tasks.map(({ id }) => id));
   const entries = logs.filter((entry) => {
-    if (entry.kind === "task" && taskIds.has(entry.id)) return false;
     const message = mailById.get(entry.id);
-    if (message?.trashed) return false;
     if (!company) return true;
+    if (taskLink?.kind === "contact" && message?.contactId) return message.contactId === taskLink.id;
     if (company.account && message?.companyId) return message.companyId === company.account.id;
     if (entry.link) return company.records.has(`${entry.link.kind}:${entry.link.id}`);
     if (entry.recordId) return company.records.has(`${entry.recordKind}:${entry.recordId}`);
@@ -284,6 +278,7 @@ export function AllActivities({ company }: { company?: RecordScope }) {
     <MeetingForm entry={editingMeeting} logging={!editingMeeting && logging}
       record={taskLink}
       onClose={closeLog} onSaved={entry => {
+        if (!editingMeeting) reveal.current?.("Meetings");
         setData(previous => previous && { ...previous, entries: [entry, ...previous.entries.filter(item => item.id !== entry.id)] });
         refreshEdited();
       }} />
@@ -291,6 +286,7 @@ export function AllActivities({ company }: { company?: RecordScope }) {
     <CallForm entry={editingCall} initialContact={editingCall ? undefined : company?.contact} account={company?.account ? { id: company.account.id, name: company.account.name,
       contactIds: new Set(company.contacts?.map(contact => contact.id)) } : undefined}
       onClose={closeLog} onSaved={entry => {
+        if (!editingCall) reveal.current?.("Calls");
         setData(previous => previous && { ...previous, entries: [entry, ...previous.entries.filter(item => item.id !== entry.id)] });
         refreshEdited();
       }} />
@@ -299,24 +295,27 @@ export function AllActivities({ company }: { company?: RecordScope }) {
     : user && (editingTask || (taskLink && (company?.quickKind ?? logKind) === "task"))
     ? <TaskDrawer user={user} task={editingTask} initialLink={editingTask ? undefined : taskLink}
         onClose={closeLog} onSaved={saved => {
+          if (!editingTask) reveal.current?.("Tasks");
           setData(previous => previous && { ...previous, tasks: [saved, ...previous.tasks.filter(task => task.id !== saved.id)] });
           setAttempt(value => value + 1);
           closeLog();
         }} />
     : user && taskLink && (company?.quickKind ?? logKind) === "note"
     ? <CompanyNote record={taskLink} userId={user.id} onClose={closeLog} onSaved={entry => {
+        reveal.current?.("Notes");
         setData(previous => previous && { ...previous, entries: [entry, ...previous.entries], now: entry.createdAt });
         setAttempt(value => value + 1);
         closeLog();
       }} />
     : (logging || company?.quickKind) && <LogActivityModal full company={company?.account} contact={company?.contact} deal={company?.deal} initialKind={company?.quickKind ?? logKind} onClose={closeLog} onSaved={(entry) => {
+        if (activityType(entry.kind) === "email") reveal.current?.("Emails");
         setData((current) => current && { ...current, entries: [entry, ...current.entries], now: entry.createdAt });
         closeLog();
       }} />;
 
   if (company) return (
     <>
-      <CompanyTimeline key={company.account?.id ?? company.contact?.id ?? company.deal?.id}
+      <CompanyTimeline reveal={taskLink ? reveal : undefined} key={company.account?.id ?? company.contact?.id ?? company.deal?.id}
         onEditTask={taskLink ? setEditingTask : undefined}
         availableDrafts={current?.mail.filter(mail => mail.folder === "drafts" && !mail.trashed && !mail.companyId && !mail.quoteId &&
           !company.emails.has(mail.address?.trim().toLowerCase() ?? ""))}

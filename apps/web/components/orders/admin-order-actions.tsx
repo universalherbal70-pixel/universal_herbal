@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2, Truck } from "lucide-react";
@@ -21,7 +23,7 @@ export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatc
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [assigning, setAssigning] = useState(false);
-  if (user?.role !== "admin") return null;
+  if (!hasAdminAccess(user?.role)) return null;
   const openCourier = onAssignCourier ?? (() => setAssigning(true));
 
   const paymentEditable = ["pending", "overdue"].includes(order.paymentStatus);
@@ -116,11 +118,9 @@ export function AdminOrderActions({ order, onDeleted, onAssignCourier, onDispatc
                   </label>
                   <label className="block text-xs font-semibold">
                     Payment method
-                    <select name="paymentMethod" className="select mt-1 w-full" defaultValue={order.paymentMethod} disabled={!paymentEditable}>
-                      <option value="upi">UPI</option><option value="card">Card</option>
-                      <option value="bank-transfer">Bank transfer</option><option value="cash">Cash</option>
-                      <option value="cod">Cash on delivery</option>
-                    </select>
+                    <ApiSelect name="paymentMethod" className="select mt-1 w-full" defaultValue={order.paymentMethod} disabled={!paymentEditable}>
+                      <ApiOptions group="orderMethod" />
+                    </ApiSelect>
                   </label>
                   <label className="block text-xs font-semibold">
                     Expected date

@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpRight, CircleGauge, Target, TrendingUp, X } from "lucide-react";
@@ -58,8 +60,7 @@ export default function ForecastPage() {
   const toolbar = (
     <SearchFilters search={search} onSearch={setSearch} label="Search forecast deals" placeholder="Search deals, accounts or contacts">
       <select aria-label="Period" className="select w-auto py-2 text-[11.5px]" value={period} onChange={(event) => setPeriod(event.target.value as ForecastPeriod)}>
-        <option value="month">This Month</option>
-        <option value="quarter">This Quarter</option>
+        <ApiOptions group="forecastPeriod" />
       </select>
       <select aria-label="Salesperson" className="select w-auto py-2 text-[11.5px]" value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
         <option value="">Team</option>
@@ -90,7 +91,7 @@ export default function ForecastPage() {
             <button type="button" className="btn-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
           </div>
         ) : <p className="p-4 text-sm text-muted" role="status">Loading forecast...</p>}
-        targetControl={result?.data && user?.role === "admin" && (teamMonth ? (
+        targetControl={result?.data && hasAdminAccess(user?.role) && (teamMonth ? (
           <Link href="/settings?tab=data" className="btn-secondary">Manage monthly team target</Link>
         ) : (
           <TargetForm key={`${period}:${periodStart}:${ownerId}`} target={result.data.target} onSave={async (amount) => {

@@ -97,14 +97,30 @@
 }
 .deal-workspace {
   container-type: inline-size;
+  padding: 12px;
+  border-radius: 16px;
+}
+.deal-workspace:not(.record-details) {
   --surface: #fff;
   --paper: #f5f5f5;
   --paper-deep: #efefef;
   --line: #d2d2d2;
   --muted: #555d69;
   background: #efefef;
-  padding: 12px;
-  border-radius: 16px;
+}
+.record-details {
+  background: var(--paper);
+  color: var(--ink);
+}
+.record-details .deal-summary button > svg.rounded-full {
+  color: var(--forest);
+  background: var(--mint);
+}
+.record-details .deal-summary button:hover > svg.rounded-full {
+  background: var(--mint-deep);
+}
+.record-details :is(summary, .section-title) {
+  color: var(--forest);
 }
 @container (max-width: 53rem) {
   .deal-workspace > .company-overview {
@@ -146,6 +162,15 @@
 }
 .deal-workspace .deal-feed nav button[aria-pressed="true"] {
   border-bottom: 4px solid #e54a00;
+}
+.record-details .card,
+.record-details .deal-feed article {
+  border-color: var(--line);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--forest) 8%, transparent);
+}
+.record-details .deal-feed nav button[aria-pressed="true"] {
+  border-bottom-color: var(--emerald);
+  color: var(--forest);
 }
 .deal-workspace .deal-feed input[type="search"] {
   border-radius: 9999px;

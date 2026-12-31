@@ -134,7 +134,8 @@ module.exports = async ({ base, token, other, call, plan }) => {
         await dialog.locator("select").nth(1).selectOption({ index: 1 });
         await dialog.locator("[name=quantity]").fill("50 g");
         await dialog.locator("[name=application]").fill("Lotion");
-        await click("Create request");
+        await dialog.locator("select[name=assigneeId]").selectOption({ index: 1 });
+        await click("Create Sample Request");
         await button("Unlink").first().waitFor();
         const campaignId = new URL(page.url()).searchParams.get("campaign");
         const sampleId = (await call("marketing/campaigns/" + campaignId)).links.find(
@@ -142,10 +143,18 @@ module.exports = async ({ base, token, other, call, plan }) => {
         ).recordId;
         const path = "samples/" + sampleId;
         await call(path + "/approve", {}, "PATCH");
-        for (const trialStatus of ["Dispatched", "Testing in progress", "Trial complete"])
-          await call(path + "/progress", { trialStatus }, "PATCH");
+        await call(path + "/progress", { trialStatus: "Packed" }, "PATCH");
+        await call(path + "/progress", { trialStatus: "Dispatched", courierPartner: "Test courier" }, "PATCH");
+        await call(path + "/progress", { trialStatus: "Delivered" }, "PATCH");
+        const campaignUrl = page.url();
+        for (const [action, status] of [["Start trial", "Testing in progress"], ["Complete trial", "Trial complete"]]) {
+          await page.goto(origin + "/" + path, { waitUntil: "domcontentloaded" });
+          await click(action);
+          await page.waitForURL(origin + "/samples?view=delivered");
+          assert.equal((await call(path)).trialStatus, status);
+        }
         await call(path, { ...(await call(path)), feedback: "Trial passed" }, "PATCH");
-        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.goto(campaignUrl, { waitUntil: "domcontentloaded" });
         await click("Samples");
         await page.locator("input[name=value]").fill("1250");
         await click("Convert to deal");

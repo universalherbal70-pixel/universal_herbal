@@ -96,7 +96,7 @@ export class MailService {
         }[]>`
           SELECT id, number, currency, lines, "dealId" FROM quotes
           WHERE id = ${dto.quoteId} AND status = 'Draft' AND NOT "isSample"
-            AND ("ownerId" = ${user.id} OR EXISTS (SELECT 1 FROM users WHERE id = ${user.id} AND role = 'admin'))
+            AND ("ownerId" = ${user.id} OR EXISTS (SELECT 1 FROM users WHERE id = ${user.id} AND role IN ('admin', 'sales')))
           FOR UPDATE
         `;
         if (!quote) throw new BadRequestException("This quotation is unavailable or was already sent.");

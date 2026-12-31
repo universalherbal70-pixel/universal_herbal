@@ -134,12 +134,50 @@ async function test() {
     };
     await call("projects", { ...project, strict: true }, "POST", 400);
     const p = await call("projects", project);
+    const sales = await user("sales");
+    const salesToken = await login(sales.email);
+    assert(salesToken);
+    assert.equal((await call("users/me", undefined, "GET", 200, salesToken)).role, "sales");
+    await call("users", undefined, "GET", 200, salesToken);
+    await call("users", undefined, "GET", 403, other);
+    await call("users/" + sales.id, undefined, "DELETE", 403, salesToken);
+    assert.equal((await call("projects", undefined, "GET", 200, salesToken)).projects.length, 1);
+    await call("projects/" + p.id, project, "PATCH", 200, salesToken);
+    const company = await call("accounts", { name: "Admin company", ownerId: admin.id });
+    const path = "accounts/" + company.id;
+    await call(path, { name: "Updated by sales" }, "PATCH", 200, salesToken);
+    assert.equal((await call(path)).name, "Updated by sales");
+    await call(path, undefined, "DELETE", 403, other);
+    await call(path, undefined, "DELETE", 200, salesToken);
+    const deal = await db.deal.findFirstOrThrow({ where: { name: "Admin company" } });
+    const contact = await db.customer.findFirstOrThrow();
+    const added = await call("accounts?existingDealId=" + deal.id, { name: "Linked company" }, "POST", 201, salesToken);
+    assert.deepEqual(added.linkedDeal.details.linkedCompanyIds, [company.id, added.id]);
+    assert.equal(await db.deal.count(), 1);
+    const existing = await call("accounts?customerId=" + contact.id, { name: "Existing company" }, "POST", 201, salesToken);
+    assert.deepEqual((await call("customers/" + contact.id)).contactDetails.linkedCompanyIds, [existing.id]);
+    for (const key of ["existingDealId", "customerId"]) {
+      await call("accounts?" + key + "=missing", { name: "Rollback" }, "POST", 404, salesToken);
+    }
+    assert.equal(await db.businessAccount.count(), 2);
     assert.equal((await call("projects", undefined, "GET", 200, other)).projects.length, 0);
     await call("projects/" + p.id, project, "PATCH", 403, other);
     await call("projects/" + p.id, { ...project, isPublic: true }, "PATCH");
     assert.equal((await call("projects", undefined, "GET", 200, other)).projects.length, 1);
     console.log("Projects API passed");
-    if (process.env.PROJECT_BROWSER) await require("./projects.browser.cjs")({ base, token, other, call });
+    if (process.env.PROJECT_BROWSER) {
+      await db.workspaceOption.createMany({ data: [
+        { group: "customerTypes", value: "clinic", label: "Clinic", position: 0 },
+        { group: "customerStatus", value: "new", label: "New", position: 0 },
+        { group: "activityKind", value: "email", label: "Email sent", position: 0 },
+        { group: "callDirection", value: "outbound", label: "Outbound", position: 0 },
+        { group: "callOutcomeLabels", value: "connected", label: "Connected", position: 1 },
+        { group: "meetingOutcomes", value: "scheduled", label: "Scheduled", position: 0 },
+      ] });
+      await db.customer.update({ where: { id: contact.id }, data: { notes: "Previous contact note" } });
+      const browser = require("./projects.browser.cjs");
+      await browser({ base, token: salesToken, other, call, dealId: deal.id, contactId: contact.id });
+    }
   } finally {
     await app.close();
     if (started) {

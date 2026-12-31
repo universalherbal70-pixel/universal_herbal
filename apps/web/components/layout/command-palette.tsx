@@ -1,11 +1,13 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, CornerDownLeft, Package, Receipt, Search, Users } from "lucide-react";
+import { ArrowRight, Briefcase, Building2, CornerDownLeft, Package, Receipt, Search, Users } from "lucide-react";
 import { navigation, supportNavigation } from "@herbal/config";
 import { currency } from "@herbal/shared";
+import { searchWorkspace } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 import { cn } from "@/lib/utils";
 import { NavGlyph } from "@/components/icons";
@@ -27,11 +29,28 @@ interface Result {
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
   const { state, user } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  const term = query.trim();
+  const [response, setResponse] = useState<{ term: string; data?: Awaited<ReturnType<typeof searchWorkspace>> }>();
+  const matches = response?.term === term ? response : undefined;
+
+  useEffect(() => {
+    if (!open || !term) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchWorkspace(term, controller.signal).then(data => {
+        if (!controller.signal.aborted) { setResponse({ term, data }); setActive(0); }
+      }, () => {
+        if (!controller.signal.aborted) setResponse({ term });
+      });
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [open, term]);
 
   const results = useMemo<Result[]>(() => {
     const pages: Result[] = [...navigation, supportNavigation].flatMap((section) =>
@@ -45,7 +64,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       })),
     );
 
-    const customers: Result[] = state.customers.map((customer) => ({
+    const records = matches?.data ?? state;
+    const customers: Result[] = records.customers.map((customer) => ({
       id: customer.id,
       title: customer.name,
       subtitle: `${customer.company ?? customer.type} · ${customer.city}`,
@@ -54,7 +74,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       icon: <Users className="size-4" />,
     }));
 
-    const orders: Result[] = state.orders.map((order) => ({
+    const orders: Result[] = records.orders.map((order) => ({
       id: order.id,
       title: `${order.number} · ${currency(order.total, true)}`,
       subtitle: `${order.customerName} · ${order.status}`,
@@ -63,16 +83,33 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       icon: <Receipt className="size-4" />,
     }));
 
-    const products: Result[] = state.products.map((product) => ({
+    const products: Result[] = records.products.map((product) => ({
       id: product.id,
       title: product.name,
       subtitle: `${product.sku} · ${product.stock} in stock`,
-      href: "/products",
+      href: "/products?search=" + encodeURIComponent(product.sku),
       group: "Products",
       icon: <Package className="size-4" />,
     }));
 
-    const all = [...pages, ...customers, ...orders, ...products];
+    const accounts: Result[] = (matches?.data?.accounts ?? []).map(account => ({
+      id: account.id,
+      title: account.name,
+      subtitle: account.email ?? account.phone,
+      href: "/accounts/" + encodeURIComponent(account.id),
+      group: "Companies",
+      icon: <Building2 className="size-4" />,
+    }));
+    const deals: Result[] = records.deals.map(deal => ({
+      id: deal.id,
+      title: deal.name,
+      subtitle: deal.company ?? deal.email,
+      href: "/deals/" + encodeURIComponent(deal.id),
+      group: "Deals",
+      icon: <Briefcase className="size-4" />,
+    }));
+    const sections = [customers, accounts, deals, orders, products];
+    const all = matches?.data ? pages : [...pages, ...sections.flat()];
     const search = query.trim().toLowerCase();
     if (!search) {
       return [...pages, ...orders.slice(0, 4), ...customers.slice(0, 3)];
@@ -81,8 +118,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       .filter((result) =>
         `${result.title} ${result.subtitle ?? ""} ${result.group}`.toLowerCase().includes(search),
       )
+      .concat(matches?.data ? [
+        ...sections.flatMap(rows => rows.slice(0, 2)),
+        ...sections.flatMap(rows => rows.slice(2)),
+      ] : [])
       .slice(0, 14);
-  }, [isAdmin, query, state.customers, state.orders, state.products]);
+  }, [isAdmin, query, matches, state]);
 
   useEffect(() => {
     if (!open) return;
@@ -131,7 +172,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
-                setActive((current) => Math.min(current + 1, results.length - 1));
+                setActive((current) => Math.max(0, Math.min(current + 1, results.length - 1)));
               }
               if (event.key === "ArrowUp") {
                 event.preventDefault();
@@ -139,7 +180,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               }
               if (event.key === "Enter") {
                 event.preventDefault();
-                go(results[active]);
+                go(Object.values(groups).flat()[active] ?? results[0]);
               }
               if (event.key === "Escape") {
                 onOpenChange(false);
@@ -152,10 +193,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 ref={inputRef}
                 value={query}
                 onChange={(event) => {
+                  setResponse(undefined);
                   setQuery(event.target.value);
                   setActive(0);
                 }}
-                placeholder="Search contacts, orders, products or jump to…"
+                placeholder="Search CRM records or jump to a page..."
                 className="h-14 w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-muted/70"
                 aria-label="Search CRM"
               />
@@ -163,7 +205,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             </div>
 
             <div ref={listRef} className="scroll-thin max-h-[52vh] overflow-y-auto p-2">
-              {results.length === 0 ? (
+              {term && !matches && <p role="status" className="p-2 text-xs">Searching...</p>}
+              {matches && !matches.data && <p role="status" className="p-2 text-xs">Search unavailable. Showing local matches.</p>}
+              {results.length === 0 && (!term || matches) ? (
                 <div className="px-4 py-10 text-center">
                   <p className="text-sm font-semibold text-ink">No matches for “{query}”</p>
                   <p className="mt-1 text-[12px] text-muted">Try a contact name, order number or SKU.</p>

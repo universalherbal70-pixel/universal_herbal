@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { InventoryMovement, StockItem, SupplierDirectoryEntry, Vendor } from "@herbal/types";
-import { warehouseLocation, warehouseLocations } from "@herbal/config";
+import { warehouseLocation } from "@herbal/config";
 import { Prisma, type Product } from "@prisma/client";
 import { mapMovement } from "../common/mappers";
 import { pageParams, paginate, type PageQuery } from "../common/pagination";
@@ -75,8 +75,7 @@ export class InventoryService {
         tx.warehouseCondition.findMany({ select: { location: true } }),
         tx.warehouseDirectorySetting.findMany({ where: { scope: "warehouse" } }),
       ]);
-      if (warehouseLocations.some((location) => location.toLowerCase() === normalized) ||
-        stock.some(({ warehouse }) => warehouseLocation(warehouse).toLowerCase() === normalized) ||
+      if (stock.some(({ warehouse }) => warehouseLocation(warehouse).toLowerCase() === normalized) ||
         conditions.some(({ location }) => warehouseLocation(location).toLowerCase() === normalized) ||
         directory.some((item) => item.name.toLowerCase() === normalized || item.label.toLowerCase() === label.toLowerCase())) {
         throw new ConflictException("A warehouse with this name is already registered.");
@@ -101,7 +100,7 @@ export class InventoryService {
       ]);
       const matches = (location: string) => (scope === "warehouse" ? warehouseLocation(location) : location) === name;
       const inUse = locations.some(({ warehouse }) => matches(warehouse)) || conditions.some(({ location }) => matches(location));
-      if (!inUse && !existing && !warehouseLocations.some((location) => location === name)) {
+      if (!inUse && !existing) {
         throw new NotFoundException("Warehouse entry not found.");
       }
       if (label === undefined && inUse) {

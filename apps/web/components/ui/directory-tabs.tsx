@@ -9,7 +9,7 @@ const builtins = (kind: string) => [
   { id: "all", label: kind === "company" ? "All Companies" : "All Contacts" },
   { id: "mine", label: kind === "company" ? "My Companies" : "My Contacts" },
 ];
-export type QuickFilters = Partial<Record<"owner" | "stage" | "created" | "activity" | "status" | "type", { exclude?: boolean; values?: string[]; from?: string; to?: string; preset?: string }>>;
+export type QuickFilters = Partial<Record<"creator" | "stage" | "created" | "activity" | "status" | "type", { exclude?: boolean; values?: string[]; from?: string; to?: string; preset?: string }>>;
 const emptyFilters = { quick: {} as QuickFilters, search: "", owner: "", type: "all", status: "all" };
 type DirectoryTab = { id: string; label: string; filters?: typeof emptyFilters };
 
@@ -78,9 +78,10 @@ export function useDirectoryTabs(kind: "company" | "contact", user: { id: string
 
   const tabBar = (
     <>
-      <Tabs className={kind === "company" ? "max-sm:flex-wrap max-sm:rounded-2xl max-sm:[&_button]:max-w-full max-sm:[&_button]:[overflow-wrap:anywhere]" : undefined}
+      <Tabs className={kind === "company" ? "max-sm:[&_button]:min-h-10 max-sm:[&_button]:whitespace-nowrap" : undefined}
         items={tabs.map((tab) => ({
         ...tab,
+        mobileLabel: kind !== "company" ? undefined : tab.id === "all" ? "All" : tab.id === "mine" ? "Mine" : undefined,
         onRemove: tab === active && showClose && (tabs.length > 1 || tab.filters) ? () => {
           const remaining = tabs.filter((item) => item !== tab);
           if (!remaining.length) remaining.push(defaults[0]);

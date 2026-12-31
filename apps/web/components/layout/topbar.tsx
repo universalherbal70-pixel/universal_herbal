@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -166,7 +167,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
           <Menu className="size-4" />
         </button>
 
-        <Link href={account?.role === "admin" ? "/admin" : "/dashboard"} className="app-mobile-logo flex items-center gap-2">
+        <Link href={hasAdminAccess(account?.role) ? "/admin" : "/dashboard"} className="app-mobile-logo flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-[10px] bg-forest text-gold">
             <SampleMark className="size-5" />
           </span>
@@ -178,7 +179,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
           </span>
           <span className="text-muted/50">/</span>
           <span className="truncate text-[12.5px] font-bold text-ink">
-            {pathname === "/admin" && account?.role === "admin" ? "Admin dashboard" : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : current?.href === "/accounts" ? "Companies" : current?.label ?? "Overview"}
+            {pathname === "/admin" && hasAdminAccess(account?.role) ? "Admin dashboard" : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : current?.href === "/accounts" ? "Companies" : current?.label ?? "Overview"}
           </span>
         </div>
 
@@ -340,7 +341,7 @@ export function Topbar({ onOpenMenu, onOpenCommand }: TopbarProps) {
                   >
                     <CircleUserRound className="size-3.5" /> Profile &amp; preferences
                   </Link>
-                  {account?.role === "admin" && (
+                  {hasAdminAccess(account?.role) && (
                     <a
                       href="/login"
                       target="_blank"

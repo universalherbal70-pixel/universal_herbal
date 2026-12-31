@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 interface TabItem {
   id: string;
   label: string;
+  mobileLabel?: string;
   count?: number;
   onRemove?: () => void;
 }
@@ -78,7 +79,7 @@ export function Tabs({ items, value, onChange, className, layoutId = "tabs", onR
               />
             ) : null}
             <span className="relative flex items-center gap-1.5">
-              {item.label}
+              {item.mobileLabel ? <><span className="sm:hidden">{item.mobileLabel}</span><span className="hidden sm:inline">{item.label}</span></> : item.label}
               {typeof item.count === "number" ? (
                 <span
                   className={cn(

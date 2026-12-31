@@ -1,10 +1,10 @@
 "use client";
-
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import type { CrmTask, TaskStatus, User } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
-import { taskRecordHref, taskStatuses } from "@/lib/tasks";
+import { taskRecordHref } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 import { TaskDue, TaskPriorityBadge, TaskStatusBadge } from "./task-badges";
 
@@ -43,7 +43,7 @@ export function TaskRow({ task, actions, board = false }: { task: CrmTask; actio
         {board ? (
           <select aria-label={`Change status for ${task.title}`} value={task.status} disabled={busy} className="select w-auto text-[11px]"
             onChange={(event) => onStatus(task, event.target.value as TaskStatus)}>
-            {Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <ApiOptions group="taskStatuses" />
           </select>
         ) : (
           <>

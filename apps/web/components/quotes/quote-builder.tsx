@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -16,7 +17,6 @@ import { useCrm } from "@/lib/crm-store";
 import { useHasHydrated } from "@/lib/use-has-hydrated";
 import { blankLine, quoteMoney, quoteTotals, quotesPath, clearLocalQuoteDraft, useQuoteDrafts, useQuotes, type QuoteDraft, type QuoteLine } from "./quotes";
 
-const currencies = [...new Set([brand.currency, "USD", "EUR", "GBP"])];
 const lineColumns = ["Product", "Qty", "Unit price", "Discount (%)", "Tax (%)", "Total"];
 
 function QuoteCard({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
@@ -135,7 +135,7 @@ function ExistingOrSampleQuote() {
 
 function QuoteForm({ draft, editing, samples }: { draft: QuoteDraft; editing: boolean; samples?: SampleRequest[] }) {
   const router = useRouter();
-  const { state, hydrated, reloadWorkspace } = useCrm();
+  const { state, reloadWorkspace } = useCrm();
   const [quotation, setQuotation] = useState<{ subject: string; body: string; quoteId: string; quoteTotal: string }>();
   const form = useRef<HTMLFormElement>(null);
   const [quote, setQuote] = useState<QuoteDraft>(draft);
@@ -278,7 +278,7 @@ function QuoteForm({ draft, editing, samples }: { draft: QuoteDraft; editing: bo
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="min-w-0"><span className="label">Issue Date</span><input className="input" type="date" required value={quote.issuedOn} onChange={(event) => update("issuedOn", event.target.value)} /></label>
                 <label className="min-w-0"><span className="label">Valid Until</span><input className="input" type="date" min={quote.issuedOn} value={quote.validUntil} onChange={(event) => update("validUntil", event.target.value)} /></label>
-                <label><span className="label">Currency</span><select className="select" value={quote.currency} onChange={(event) => update("currency", event.target.value)}>{currencies.map((value) => <option key={value}>{value}</option>)}</select></label>
+                <label><span className="label">Currency</span><select className="select" value={quote.currency} onChange={(event) => update("currency", event.target.value)}><ApiOptions group="quoteCurrency" current={quote.currency} /></select></label>
               </div>
             </div>
           </QuoteCard>

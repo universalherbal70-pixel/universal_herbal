@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -61,7 +62,7 @@ function ReceiptList({ path, id }: { path: string; id: string }) {
           {data.lastSync && " | Last sync " + date(data.lastSync)}
         </span>
       </div>
-      {user?.role === "admin" && <ConnectForm refresh={refresh} connected={data.sync === "Connected"} />}
+      {hasAdminAccess(user?.role) && <ConnectForm refresh={refresh} connected={data.sync === "Connected"} />}
       {!data.total && <p className="card p-6 text-sm text-muted">{id ? "Receipt not found." : "No transporter receipts have been imported yet."}</p>}
       {data.receipts.map(row => <Receipt key={row.id} row={row} expanded={Boolean(id)} refresh={refresh} />)}
       {(data.total > 25 || page > 1) && <div className="flex items-center justify-end gap-3 text-sm">

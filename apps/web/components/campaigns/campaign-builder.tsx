@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { ApiOptions, useOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -10,12 +11,10 @@ import { useCrm } from "@/lib/crm-store";
 import { campaignPath, saveCampaignDraft, type CampaignDraft } from "./campaign-drafts";
 
 const steps = ["Setup", "Audience", "Content", "Schedule", "Review"];
-const channels = ["Email", "SMS", "WhatsApp", "Paid ads", "LinkedIn", "Webinar"];
-const goals = ["Lead Generation", "Brand Awareness", "Customer Retention", "Sales"];
 const initialDraft = {
   name: "",
-  channel: channels[0],
-  goal: goals[0],
+  channel: "",
+  goal: "",
   budget: "",
   description: "",
   audience: "",
@@ -27,7 +26,10 @@ export function CampaignBuilder() {
   const router = useRouter();
   const { user } = useCrm();
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState(initialDraft);
+  const channels = useOptions("campaignChannel");
+  const goals = useOptions("campaignGoal");
+  const [fields, setDraft] = useState(initialDraft);
+  const draft = { ...fields, channel: fields.channel || channels[0]?.value || "", goal: fields.goal || goals[0]?.value || "" };
   const [owner, setOwner] = useState<string>();
   const [error, setError] = useState("");
   const selectedOwner = owner ?? user?.name ?? "";
@@ -96,7 +98,7 @@ export function CampaignBuilder() {
                 <label>
                   <span className="label">Channel</span>
                   <select className="select" value={draft.channel} onChange={(event) => update("channel", event.target.value)}>
-                    {channels.map((channel) => <option key={channel}>{channel}</option>)}
+                    <ApiOptions group="campaignChannel" />
                   </select>
                 </label>
               </div>
@@ -104,7 +106,7 @@ export function CampaignBuilder() {
                 <label>
                   <span className="label">Goal</span>
                   <select className="select" value={draft.goal} onChange={(event) => update("goal", event.target.value)}>
-                    {goals.map((goal) => <option key={goal}>{goal}</option>)}
+                    <ApiOptions group="campaignGoal" />
                   </select>
                 </label>
                 <label>

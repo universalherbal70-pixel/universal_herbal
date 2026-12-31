@@ -14,9 +14,9 @@ const destinations = [
   label: href === "/accounts" ? "Companies" : href === "/customers" ? "Contacts" : href === "/activity/email" ? "Emails" : label,
 })).sort((a, b) => a.label.localeCompare(b.label));
 
-export function CompaniesHeader({ actions, contacts = false, current = contacts ? "/customers" : "/accounts",
+export function CompaniesHeader({ compactMobile, actions, contacts = false, current = contacts ? "/customers" : "/accounts",
   title = contacts ? "Contacts" : "Companies", titleBadge, description }: {
-  actions: ReactNode; contacts?: boolean; current?: string; title?: string; titleBadge?: ReactNode; description?: string;
+  compactMobile?: boolean; actions: ReactNode; contacts?: boolean; current?: string; title?: string; titleBadge?: ReactNode; description?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -49,7 +49,7 @@ export function CompaniesHeader({ actions, contacts = false, current = contacts 
 
   return (
     <div className="relative">
-      <PageHeader eyebrow="Sales" actions={actions} titleBadge={titleBadge} description={description} title={
+      <PageHeader className={compactMobile ? "max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:gap-2 max-sm:[&_h1]:text-2xl" : undefined} eyebrow="Sales" actions={actions} titleBadge={titleBadge} description={description} title={
         <button ref={trigger} type="button" className="inline-flex cursor-pointer items-center gap-2 rounded-lg focus-visible:outline-emerald"
           aria-expanded={open} aria-controls={open ? "company-navigation" : undefined}
           onClick={() => { setSearch(""); setOpen(!open); }}>

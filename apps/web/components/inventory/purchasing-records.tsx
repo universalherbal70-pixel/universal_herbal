@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
@@ -63,8 +64,8 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
       .some((value) => value?.toLowerCase().includes(query)),
   );
   const pagination = usePagination([...readySources, ...visible], JSON.stringify([kind, query]));
-  const canCreate = user?.role === "admin";
-  const isAdmin = user?.role === "admin";
+  const canCreate = hasAdminAccess(user?.role);
+  const isAdmin = hasAdminAccess(user?.role);
   const canEdit = !!user && (isAdmin || (requests && dialog?.item?.createdBy === user.id));
   const headings = requests
     ? ["Number", "Product or material", "Requested by", "Needed by", "Action"]
@@ -95,7 +96,7 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
   }
 
   async function removeRecord() {
-    if (user?.role !== "admin" || !deleteTarget || deletionPending.current) return;
+    if (!hasAdminAccess(user?.role) || !deleteTarget || deletionPending.current) return;
     deletionPending.current = true;
     setDeleting(true);
     setDeleteError("");
@@ -115,7 +116,7 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
   }
 
   async function createOrder(quotation: PurchasingRecord) {
-    if (user?.role !== "admin" || conversionPending.current.has(quotation.id)) return;
+    if (!hasAdminAccess(user?.role) || conversionPending.current.has(quotation.id)) return;
     conversionPending.current.add(quotation.id);
     setConverting((ids) => [...ids, quotation.id]);
     try {
@@ -172,7 +173,7 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
         ? <Link className="font-semibold text-forest hover:underline" href={`/purchasing?section=purchase-orders&search=${encodeURIComponent(item.purchaseOrder.number)}`}>
           {item.purchaseOrder.number}
         </Link>
-        : user?.role === "admin" && item.status === "Received"
+        : hasAdminAccess(user?.role) && item.status === "Received"
           ? <button type="button" className="btn-secondary h-8 whitespace-nowrap rounded-lg px-3 py-0 text-xs shadow-none" disabled={converting.includes(item.id)}
             aria-label={`Create PO for ${recordNumber(kind, item.number)}`} onClick={() => void createOrder(item)}>
             {converting.includes(item.id) ? "Creating..." : "Create PO"}
@@ -238,7 +239,7 @@ export function PurchasingRecords({ kind, allRequests, title, search, onAdvance,
     </section>
     {dialog && <RecordForm item={dialog.item} kind={kind} canEdit={canEdit} isAdmin={isAdmin} sourceKind={sourceKind} sources={sources}
       onClose={() => setDialog(undefined)} onSaved={saveRecord} />}
-    {user?.role === "admin" && deleteTarget && <Modal open size="sm" title={`Delete ${recordNumber(kind, deleteTarget.number)}?`}
+    {hasAdminAccess(user?.role) && deleteTarget && <Modal open size="sm" title={`Delete ${recordNumber(kind, deleteTarget.number)}?`}
       description={deleteTarget.subject} onClose={() => { if (!deletionPending.current) setDeleteTarget(undefined); }}
       footer={<><button type="button" className="btn-secondary" disabled={deleting} onClick={() => setDeleteTarget(undefined)}>Cancel</button>
         <button type="button" className="btn-secondary text-clay" disabled={deleting} onClick={() => void removeRecord()}>{deleting ? "Deleting..." : "Delete record"}</button></>}>

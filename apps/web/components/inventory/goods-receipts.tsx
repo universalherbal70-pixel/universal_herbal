@@ -1,4 +1,5 @@
 "use client";
+import { hasAdminAccess } from "@herbal/types";
 import { PurchaseProgress, ShipmentPanel, shipmentAction } from "./purchase-progress";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -50,12 +51,12 @@ export function GoodsReceipts({ workflowSearch, toolbar, initialOrderId }: { wor
     const orders = await listPurchaseOrders();
     setOrders(orders.filter(item => item.status === "ordered" || item.approvedAt));
     setSelected(orders.find(item => item.id === selected.id));
-  }} workflow={inWorkflow} order={selected} canEdit={user?.role === "admin" && Boolean(selected.approvedAt)} onClose={() => setSelected(undefined)} />;
+  }} workflow={inWorkflow} order={selected} canEdit={hasAdminAccess(user?.role) && Boolean(selected.approvedAt)} onClose={() => setSelected(undefined)} />;
 
   return <div className="space-y-5">
     <PageHeader eyebrow="ERP / Purchasing" title="Shipments & Goods Receipts" titleAs="h2"
       description="Assign couriers, track dispatches and receive goods into the warehouse."
-      actions={!inWorkflow && user?.role === "admin" && <Link className="btn-secondary" href="/purchasing?section=approvals" scroll={false}>Purchase Approvals</Link>} />
+      actions={!inWorkflow && hasAdminAccess(user?.role) && <Link className="btn-secondary" href="/purchasing?section=approvals" scroll={false}>Purchase Approvals</Link>} />
     <section className="card overflow-hidden" aria-label="Goods receipts">
       {toolbar}
       {error ? <div className="flex flex-wrap items-center gap-3 p-4">
@@ -86,7 +87,7 @@ export function GoodsReceipts({ workflowSearch, toolbar, initialOrderId }: { wor
                   <td className="tabular">{ordered}</td><td className="tabular">{received}</td>
                   <td><PurchaseProgress order={order} /></td>
                   <td><button type="button" className="btn-secondary" onClick={() => setSelected(order)}>
-                    {user?.role === "admin" ? shipmentAction(order) : "View details"} <ArrowRight className="size-3.5" />
+                    {hasAdminAccess(user?.role) ? shipmentAction(order) : "View details"} <ArrowRight className="size-3.5" />
                   </button></td>
                 </tr>;
               })}</tbody>

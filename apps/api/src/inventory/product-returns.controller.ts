@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Res, StreamableFile, UploadedFiles, UseInterceptors } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
 import { Prisma } from "@prisma/client";
@@ -108,7 +109,7 @@ export class ProductReturnsController {
 
   @Patch(":id/status")
   async updateStatus(@Param("id") id: string, @Body() dto: ProductReturnStatusDto, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator access is required.");
     const record = await this.prisma.productReturn.findUnique({ where: { id }, select: { kind: true } });
     if (!record) throw new NotFoundException("Return not found.");
     const kind = record.kind as ProductReturnKind;
@@ -121,7 +122,7 @@ export class ProductReturnsController {
 
   @Delete(":id")
   async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator access is required.");
     const result = await this.prisma.productReturn.deleteMany({ where: { id, creditStatus: "Pending" } });
     if (!result.count) throw new ConflictException("Only returns with pending credit can be deleted.");
     return { id };

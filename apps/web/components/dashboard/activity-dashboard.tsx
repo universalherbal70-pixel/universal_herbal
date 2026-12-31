@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, ClipboardCheck, Mail, Phone, Plus, SlidersHorizontal, StickyNote } from "lucide-react";
@@ -73,10 +75,9 @@ export function ActivityDashboard() {
         description="Track calls, emails, meetings, and completed tasks over the last 30 days."
         actions={
           <>
-            {user?.role === "admin" ? (
+            {hasAdminAccess(user?.role) ? (
               <select aria-label="Activity scope" className="select w-auto" value={scope} onChange={(event) => setScope(event.target.value)}>
-                <option value="team">Whole team</option>
-                <option value="mine">My activity</option>
+                <ApiOptions group="activityScope" />
               </select>
             ) : null}
             <button type="button" className="btn-secondary" aria-expanded={showFilters} aria-controls="activity-dashboard-filters" onClick={() => setShowFilters(!showFilters)}>
@@ -94,7 +95,7 @@ export function ActivityDashboard() {
           <label htmlFor="activity-type-filter" className="text-sm font-semibold text-ink">Activity type</label>
           <select id="activity-type-filter" className="select w-auto" value={filter} onChange={(event) => setFilter(event.target.value as ActivityFilter)}>
             <option value="all">All activities</option>
-            {activityTypes.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+            <ApiOptions group="activityType" />
           </select>
         </div>
       </div>

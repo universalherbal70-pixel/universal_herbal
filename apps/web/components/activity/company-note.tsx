@@ -124,7 +124,7 @@ export function CompanyNote({ record, userId, onClose, onSaved }: {
       </header>
       {!small && <>
         <div className="flex items-center gap-3 px-6 py-5 font-medium">For <span className="truncate rounded-lg bg-neutral-100 px-3 py-1 text-neutral-600">{record.name}</span></div>
-        <div className="flex flex-1 flex-col px-6 pt-5 pb-2">
+        <div className="mx-4 mb-3 flex flex-1 flex-col rounded-xl border border-line px-3 pt-3 pb-2 focus-within:border-emerald">
           {preview ? <div className="min-h-36 flex-1 whitespace-pre-wrap break-words text-base"><NoteText text={body}/></div>
             : <textarea ref={editor} aria-label="Note body" placeholder="Write a note…" maxLength={1000} value={body} disabled={busy || !!saved}
               onChange={e => write(e.target.value)} className="min-h-36 w-full flex-1 resize-none bg-transparent text-base outline-none" />}

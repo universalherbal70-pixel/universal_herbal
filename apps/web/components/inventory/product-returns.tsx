@@ -1,19 +1,12 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, Download, Pencil, Plus, Trash2 } from "lucide-react";
-import { warehouseLocations } from "@herbal/config";
 import { formatDate } from "@herbal/shared";
-import {
-  productReturnCreditStatuses,
-  productReturnStockStatuses,
-  type Product,
-  type ProductReturn,
-  type ProductReturnKind,
-  type ProductReturnOptions,
-} from "@herbal/types";
+import { productReturnStockStatuses, type Product, type ProductReturn, type ProductReturnKind, type ProductReturnOptions } from "@herbal/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,7 +14,7 @@ import { Pagination, usePagination } from "@/components/ui/pagination";
 import { Tabs } from "@/components/ui/tabs";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { useToast } from "@/components/ui/toast";
-import { createProductReturn, deleteProductReturn, getProductReturnOptions, listProductReturns, productReturnAttachmentUrl, updateProductReturnStatus } from "@/lib/api";
+import { createProductReturn, deleteProductReturn, getProductReturnOptions, listWarehouseDirectory, listProductReturns, productReturnAttachmentUrl, updateProductReturnStatus } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
 
 const tabs = [{ id: "customer", label: "Customer Returns" }, { id: "supplier", label: "Supplier Returns" }];
@@ -91,7 +84,7 @@ export function ProductReturns({ supplierOnly = false, embedded = false, workflo
         <SearchFilters search={search} onSearch={setSearch} label="Search returns" placeholder="Search return, product or original document">
           {viewFilter}
           <select aria-label="Return type" className="select w-auto max-w-full py-2 text-[11.5px]" value={kind} onChange={(event) => setKind(event.target.value as ProductReturnKind)}>
-            {tabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            <ApiOptions group="returnFilter" />
           </select>
         </SearchFilters>
         {sectionTabs}
@@ -169,12 +162,17 @@ function ReturnForm({ initialKind, supplierOnly, embedded, products, customers, 
   const requestId = useRef<string | null>(null);
   const customerReturn = kind === "customer";
   const parties = customerReturn ? customers : options?.vendors ?? [];
+  const [warehouseLocations, setWarehouseLocations] = useState<string[]>([]);
   const warehouses = [...new Set([...warehouseLocations, ...products.map((product) => product.warehouse).filter(Boolean)])];
 
   useEffect(() => {
     const controller = new AbortController();
-    getProductReturnOptions(controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setOptions(data); },
+    Promise.all([getProductReturnOptions(controller.signal), listWarehouseDirectory(controller.signal)]).then(
+      ([data, directory]) => {
+        if (controller.signal.aborted) return;
+        setOptions(data);
+        setWarehouseLocations(directory.filter(row => row.scope === "warehouse" && !row.archived).map(row => row.name));
+      },
       (cause) => { if (!controller.signal.aborted) setOptionsError(errorText(cause)); },
     );
     return () => controller.abort();
@@ -216,7 +214,7 @@ function ReturnForm({ initialKind, supplierOnly, embedded, products, customers, 
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
         {!supplierOnly && <label className="grid gap-1 text-xs font-semibold">Return type
           <select className="select" value={kind} onChange={(event) => setKind(event.target.value as ProductReturnKind)}>
-            <option value="customer">Customer return</option><option value="supplier">Supplier return</option>
+            <ApiOptions group="returnKind" />
           </select>
         </label>}
         <label className="grid gap-1 text-xs font-semibold">Return date
@@ -311,7 +309,7 @@ export function ReturnAdminActions({ record, onSaved, onDeleted }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const deleting = useRef(false);
-  if (user?.role !== "admin") return null;
+  if (!hasAdminAccess(user?.role)) return null;
 
   async function remove() {
     if (deleting.current) return;
@@ -397,12 +395,12 @@ function ReturnDetails({ record, onClose, onSaved }: { record: ProductReturn; on
         <fieldset className="grid gap-3 sm:grid-cols-2" disabled={busy}>
           <label className="grid gap-1 text-xs font-semibold">Stock status
             <select className="select" value={stockStatus} onChange={(event) => setStock(event.target.value)}>
-              {productReturnStockStatuses[record.kind].map((value) => <option key={value}>{value}</option>)}
+              <ApiOptions group={`returnStock-${record.kind}`} />
             </select>
           </label>
           <label className="grid gap-1 text-xs font-semibold">Credit status
             <select className="select" value={creditStatus} onChange={(event) => setCredit(event.target.value)}>
-              {productReturnCreditStatuses[record.kind].map((value) => <option key={value}>{value}</option>)}
+              <ApiOptions group={`returnCredit-${record.kind}`} />
             </select>
           </label>
         </fieldset>

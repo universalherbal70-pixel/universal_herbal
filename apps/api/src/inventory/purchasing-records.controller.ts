@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
@@ -97,7 +98,7 @@ export class PurchasingRecordsController {
     this.authorize(user, dto.kind, existing.createdBy);
     const status = dto.status ?? existing.status;
     if (dto.kind === "requests" && status !== existing.status &&
-      status !== nextPurchaseRequestStatus(existing.status, user.role === "admin")) {
+      status !== nextPurchaseRequestStatus(existing.status, hasAdminAccess(user.role))) {
       throw new BadRequestException("Choose the next allowed purchase request status.");
     }
     if (dto.kind === "rfq" && (dto.sourceId || null) !== existing.sourceId) {
@@ -113,7 +114,7 @@ export class PurchasingRecordsController {
 
   @Delete(":id")
   async remove(@Param("id") id: string, @CurrentUser() user: SessionUser) {
-    if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+    if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator access is required.");
     try {
       return await this.prisma.$transaction(async (tx) => {
         const record = await tx.purchasingRecord.findUnique({ where: { id } });
@@ -137,7 +138,7 @@ export class PurchasingRecordsController {
   }
 
   private authorize(user: SessionUser, kind: PurchasingRecordKind, owner = user.id) {
-    if (user.role === "admin" || (kind === "requests" && user.id === owner)) return;
+    if (hasAdminAccess(user.role) || (kind === "requests" && user.id === owner)) return;
     throw new ForbiddenException("Administrator access is required.");
   }
 

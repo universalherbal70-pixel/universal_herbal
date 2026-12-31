@@ -1,0 +1,31 @@
+UPDATE "workspace_options" SET "label" = replace("label", 'Call ? ', 'Call - ')
+WHERE "group" = 'activityCall' AND "label" LIKE 'Call ? %';
+
+INSERT INTO "workspace_options" ("group", "value", "label", "position") VALUES
+  ('quoteCurrency', 'INR', 'INR', 0),
+  ('quoteCurrency', 'USD', 'USD', 1),
+  ('quoteCurrency', 'EUR', 'EUR', 2),
+  ('quoteCurrency', 'GBP', 'GBP', 3),
+  ('managedRole', 'sales', 'Sales Executive', 0),
+  ('managedRole', 'accountant', 'Accountant', 1),
+  ('managedRole', 'qc_executive', 'QC Executive', 2),
+  ('managedRole', 'supplier', 'Supplier', 3),
+  ('managedRole', 'transporter', 'Transporter', 4),
+  ('managedRole', 'finance', 'Finance', 5),
+  ('dealStage', 'new', 'Lead In', 0),
+  ('dealStage', 'qualified', 'Qualified', 1),
+  ('dealStage', 'proposal', 'Proposal', 2),
+  ('dealStage', 'negotiation', 'Negotiation', 3),
+  ('dealStage', 'won', 'Closed Won', 4),
+  ('dealStage', 'lost', 'Closed Lost', 5),
+  ('recordKind', 'lead', 'Lead', 0),
+  ('recordKind', 'deal', 'Deal', 1),
+  ('recordKind', 'company', 'Company', 2),
+  ('recordKind', 'contact', 'Contact', 3),
+  ('timelineType', 'email', 'Emails', 0),
+  ('timelineType', 'call', 'Calls', 1),
+  ('timelineType', 'meeting', 'Meetings', 2),
+  ('timelineType', 'note', 'Notes', 3),
+  ('timelineType', 'task', 'Tasks', 4),
+  ('returnFilter', 'customer', 'Customer Returns', 0),
+  ('returnFilter', 'supplier', 'Supplier Returns', 1);

@@ -1,6 +1,8 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { RecordList } from "@/components/ui/record-list";
+import { OrderSummary } from "./order-summary";
 import type { Order, SupportCase, SavedInvoice } from "@herbal/types";
 import { ChevronDown, Plus } from "lucide-react";
 import Link from "next/link";
@@ -31,7 +33,7 @@ function Card({ title, count, control, children }: {
 
 export function OrderRelatedRecords({ order }: { order: Order }) {
   const { user } = useCrm();
-  const admin = user?.role === "admin";
+  const admin = hasAdminAccess(user?.role);
   const [tickets, setTickets] = useState<SupportCase[] | null>();
   const [invoices, setInvoices] = useState<SavedInvoice[] | null>();
   const [schedule, setSchedule] = useState<BillingSchedule | null>();
@@ -76,6 +78,7 @@ export function OrderRelatedRecords({ order }: { order: Order }) {
   }
 
   return <>
+    <OrderSummary order={order} />
     <Card title="Tickets" count={tickets?.length} control={eligible ?
       <Link className={action} href={"/support/cases?new=1&" + query}>{add}</Link> :
       <button type="button" disabled className={action + " opacity-40"}>{add}</button>}>

@@ -9,7 +9,8 @@ export function EditableContent({ label, onEdit, onDelete, children }: {
   label: string; onEdit?: () => void; onDelete?: () => void; children: ReactNode;
 }) {
   if (!onEdit) return <>{children}</>;
-  return <div className="group/edit flex min-h-11 min-w-0 flex-1 items-center rounded-[3px] border border-transparent pl-1 transition-colors hover:border-neutral-400 hover:bg-[#ebebeb] focus-within:border-neutral-400 focus-within:bg-[#ebebeb]">
+  return <div className={"group/edit flex min-h-11 min-w-0 flex-1 items-center rounded-[3px] pl-1 transition-colors " +
+    (label === "note" ? "border-0 hover:bg-paper focus-within:bg-paper" : "border border-transparent hover:border-neutral-400 hover:bg-[#ebebeb] focus-within:border-neutral-400 focus-within:bg-[#ebebeb]")}>
     <div className="min-w-0 flex-1">{children}</div>
     <div className="flex shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover/edit:opacity-100 group-focus-within/edit:opacity-100">
     <button type="button" onClick={onEdit} title={"Edit " + label} aria-label={"Edit " + label}

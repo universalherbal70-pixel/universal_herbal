@@ -1,10 +1,12 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Boxes, Package, Plus, TriangleAlert, Warehouse } from "lucide-react";
-import { warehouseLocations, warehouseSections } from "@herbal/config";
+import { warehouseSections } from "@herbal/config";
 import type { StockItem } from "@herbal/types";
 import { PageHeader } from "@/components/ui/page-header";
 import { SummaryCards } from "@/components/ui/summary-cards";
@@ -23,7 +25,7 @@ import { warehouseLocation } from "@/lib/warehouses";
 
 function stockByLocation(stock: StockItem[], registered: Iterable<string>) {
   const locations = new Map<string, { skus: number; attention: number; reserved: number; held: number }>();
-  for (const name of [...warehouseLocations, ...registered]) locations.set(name, { skus: 0, attention: 0, reserved: 0, held: 0 });
+  for (const name of registered) locations.set(name, { skus: 0, attention: 0, reserved: 0, held: 0 });
   for (const item of stock) {
     const name = warehouseLocation(item.warehouse);
     const location = locations.get(name) ?? { skus: 0, attention: 0, reserved: 0, held: 0 };
@@ -58,7 +60,7 @@ function WarehouseDashboard() {
   const active = sections.find(({ id }) => id === section)?.id ?? "all";
   const [adding, setAdding] = useState(false);
   const [overviewVersion, setOverviewVersion] = useState(0);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
 
   const sectionTabs = <nav aria-label="Warehouse dashboard sections">
     <Tabs items={sections} value={active} layoutId="warehouse-dashboard-tabs" onChange={(id) => {
@@ -187,8 +189,7 @@ function WarehouseOverview({ sectionTabs }: { sectionTabs: ReactNode }) {
           <select aria-label="Warehouse stock filter" className="select w-auto max-w-full py-2 text-[11.5px]"
             value={filter} onChange={(event) => setFilter(event.target.value)}>
             <option value="all">All stock levels</option>
-            <option value="assigned">With assigned stock</option>
-            <option value="attention">Need attention</option>
+            <ApiOptions group="warehouseFilter" />
           </select>
         </SearchFilters>
         {sectionTabs}

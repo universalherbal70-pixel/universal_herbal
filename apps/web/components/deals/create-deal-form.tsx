@@ -1,5 +1,6 @@
 "use client";
-
+import { hasAdminAccess } from "@herbal/types";
+import { ApiSelect, ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,8 +11,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { associateDeal, createDeal, editDeal, listBusinessAccounts } from "@/lib/api";
 import { useCrm } from "@/lib/crm-store";
-import { dealFormStages, defaultDealFormStage, dealTypeLabels } from "@/lib/deals";
-import { leadSourceLabels } from "@/lib/lead-sources";
+import { dealFormStages, defaultDealFormStage } from "@/lib/deals";
+
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
@@ -143,12 +144,12 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
         <p className="mb-5 mt-1 text-sm text-muted">Fields marked * are required.</p>
         <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
           <Field label="Deal owner">
-            <select name="ownerId" className="select" disabled={!!initial && user?.role !== "admin"} defaultValue={initial?.ownerId}>
+            <select name="ownerId" className="select" disabled={!!initial && !hasAdminAccess(user?.role)} defaultValue={initial?.ownerId}>
               <option value="" disabled={!!initial?.ownerId}>{initial ? "Unassigned" : user?.name ?? "Current user"}</option>
               {initial && user && <option value={user.id}>{user.name}</option>}
-              {initial?.ownerId && initial.ownerId !== user?.id && (user?.role !== "admin" || !state.insights.team.some(row => row.id === initial.ownerId)) &&
+              {initial?.ownerId && initial.ownerId !== user?.id && (!hasAdminAccess(user?.role) || !state.insights.team.some(row => row.id === initial.ownerId)) &&
                 <option value={initial.ownerId}>{initial.ownerName ?? "Current owner"}</option>}
-              {user?.role === "admin" ? state.insights.team.filter(({ id }) => id !== user.id).map(({ id, name }) => (
+              {user && hasAdminAccess(user.role) ? state.insights.team.filter(({ id }) => id !== user.id).map(({ id, name }) => (
                 <option key={id} value={id}>{name}</option>
               )) : null}
             </select>
@@ -163,14 +164,14 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
           </Field>
           <Field label="Stage *" error={errors.stage}>
             <select name="stage" className="select" value={stage} onChange={(event) => setStage(event.target.value as LeadStage)}>
-              {dealFormStages.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              <ApiOptions group="dealFormStages" />
             </select>
           </Field>
           <Field label="Type">
-            <select name="type" defaultValue={initial?.details?.deal?.type} className="select">
+            <ApiSelect name="type" defaultValue={initial?.details?.deal?.type} className="select">
               <option value="">None</option>
-              {Object.entries(dealTypeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
+              <ApiOptions group="dealTypeLabels" />
+            </ApiSelect>
           </Field>
           <Field label="Probability (%)" error={errors.probability}>
             <input name="probability" className="input" type="number" min={0} max={100} step={1} value={probability} onChange={(event) => setProbability(event.target.value)} />
@@ -178,9 +179,9 @@ export function CreateDealForm({ initial, onClose }: { initial?: Lead; onClose?:
           <Field label="Next step" error={errors.nextStep}><input name="nextStep" defaultValue={initial?.details?.deal?.nextStep} className="input" maxLength={240} /></Field>
           <Field label="Expected revenue"><input className="input bg-paper/70 tabular-nums" readOnly value={expectedRevenue === undefined ? "" : inr.format(expectedRevenue)} /></Field>
           <Field label="Source">
-            <select name="source" className="select" defaultValue={initial?.source ?? "unknown"}>
-              {Object.entries(leadSourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            <ApiSelect name="source" className="select" defaultValue={initial?.source ?? "unknown"}>
+              <ApiOptions group="leadSourceLabels" />
+            </ApiSelect>
           </Field>
           <Field label="Campaign source" error={errors.campaignSource}><input name="campaignSource" defaultValue={initial?.details?.deal?.campaignSource} className="input" maxLength={160} /></Field>
           <Field label="Contact name" error={errors.contactName}><input name="contactName" defaultValue={initial?.details?.deal?.contactName ?? customer?.name} list="deal-contact-names" className="input" maxLength={160} /></Field>

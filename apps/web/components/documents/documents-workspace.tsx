@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Download, FilePlus2, FileText, MoreHorizontal, Upload } from "lucide-react";
@@ -93,7 +94,7 @@ export function DocumentsWorkspace({ scope, onChange }: { scope?: DocumentLink; 
       <FilePlus2 aria-hidden="true" className="size-4" /> {template ? "Generate template" : "Generate document"}
     </button>
   );
-  const canUpload = !!user && (!template || user.role === "admin");
+  const canUpload = !!user && (!template || hasAdminAccess(user.role));
   const filtered = Boolean(search || category || record.kind || uploadedOn);
   const data = current?.data;
 

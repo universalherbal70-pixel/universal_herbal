@@ -1,3 +1,4 @@
+import { hasAdminAccess } from "@herbal/types";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, type BatchLot } from "@prisma/client";
 import { Transform } from "class-transformer";
@@ -61,7 +62,7 @@ class ArrivalBatchDto extends BatchDetailsDto {
 }
 
 function admin(user: SessionUser) {
-  if (user.role !== "admin") throw new ForbiddenException("Administrator access is required.");
+  if (!hasAdminAccess(user.role)) throw new ForbiddenException("Administrator access is required.");
 }
 
 function details(dto: BatchDetailsDto) {

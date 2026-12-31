@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Pencil, Plus, Search } from "lucide-react";
@@ -42,7 +43,7 @@ export function SampleProducts() {
   const [addTarget, setAddTarget] = useState<{ customerId?: string; contact?: string } | null>(null);
   const [description, setDescription] = useState<SampleRequest>();
   const [editing, setEditing] = useState<SampleRequest>();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
 
   useEffect(() => {
     const controller = new AbortController();

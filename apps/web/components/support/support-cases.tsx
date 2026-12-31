@@ -1,10 +1,10 @@
 "use client";
-
+import { ApiOptions } from "@/components/ui/api-options";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Plus } from "lucide-react";
-import { supportChannels, supportPriorities, supportStatuses, type SupportCase } from "@herbal/types";
+import { supportStatuses, type SupportCase } from "@herbal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TicketDrawer } from "./deal-ticket-drawer";
@@ -13,7 +13,7 @@ import { Pagination, usePagination } from "@/components/ui/pagination";
 import { SearchFilters } from "@/components/ui/search-filters";
 import { Tabs } from "@/components/ui/tabs";
 import { listSupportCases } from "@/lib/api";
-import { caseNumber, errorText, initials, priorityLabels, responseSla, statusLabels, SupportChip } from "./support-ui";
+import { caseNumber, errorText, initials, responseSla, statusLabels, SupportChip } from "./support-ui";
 
 export function SupportCases() {
   const router = useRouter();
@@ -68,11 +68,11 @@ export function SupportCases() {
         <SearchFilters search={query} onSearch={setQuery} label="Search tickets" placeholder="Search ticket, order, subject or customer">
           <select aria-label="Case priority" className="select w-auto py-2 text-[11.5px]" value={priority} onChange={(event) => setPriority(event.target.value)}>
             <option value="">All priorities</option>
-            {supportPriorities.map((value) => <option key={value} value={value}>{priorityLabels[value]}</option>)}
+            <ApiOptions group="supportPriorities" />
           </select>
           <select aria-label="Support channel" className="select w-auto py-2 text-[11.5px]" value={channel} onChange={(event) => setChannel(event.target.value)}>
             <option value="">All channels</option>
-            {supportChannels.map((value) => <option key={value} value={value}>{value}</option>)}
+            <ApiOptions group="supportChannels" />
           </select>
           {(query || status || priority || channel) && <button type="button" className="btn-ghost text-xs" onClick={() => {
             setQuery(""); setStatus(""); setPriority(""); setChannel("");

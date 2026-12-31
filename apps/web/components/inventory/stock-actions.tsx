@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
@@ -13,7 +14,7 @@ type StockProduct = Pick<Product, "id" | "name" | "stock" | "warehouse">;
 export function StockActions({ product }: { product: StockProduct }) {
   const { user } = useCrm();
   const [action, setAction] = useState<"edit" | "clear">();
-  if (user?.role !== "admin") return null;
+  if (!hasAdminAccess(user?.role)) return null;
 
   return (
     <div className="flex flex-wrap gap-1.5">

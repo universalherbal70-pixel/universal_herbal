@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -74,7 +75,7 @@ export function WarehouseArrivals({ batches = false, onAssigned }: { batches?: b
             <td><span className={`chip whitespace-nowrap ${r.releasedAt ? "bg-emerald-100 text-emerald-900" : r.status === "Failed" ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}>
               {r.releasedAt ? "Released" : !r.batch ? "Awaiting batch" : r.status === "Failed" ? "QC failed / Held" : "QC pending"}
             </span></td>
-            <td>{!r.batch ? batches ? user?.role === "admin" ? <button className="btn-primary whitespace-nowrap" onClick={() => edit(r)}>Assign batch</button> : "Admin required"
+            <td>{!r.batch ? batches ? hasAdminAccess(user?.role) ? <button className="btn-primary whitespace-nowrap" onClick={() => edit(r)}>Assign batch</button> : "Admin required"
               : <Link className="btn-secondary whitespace-nowrap" href={"/batch-expiry?arrival=" + encodeURIComponent(r.id)}>Batches &amp; Expiry</Link>
               : <Link className="btn-secondary whitespace-nowrap" href={qualityLink(r.inspectionNumber ? qcNumber(r.inspectionNumber) : r.grn)}>{r.releasedAt ? "View QC" : "Open QC"}</Link>}</td>
           </tr>)}</tbody>

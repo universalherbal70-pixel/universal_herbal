@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CompanyRecords } from "@/components/accounts/company-records";
@@ -43,7 +44,7 @@ export function SampleRequestProducts({ sample, onUpdated, backHref }: {
     <CompanyRecords heading="Sample products" kind="products" rows={rows ?? []} sampleCustomerId={sample.customerId}
       fields={row => [row.productName, row.productSku, sampleNumber(row.number), row.application, sampleWorkflow(row).label,
         row.discussion ?? "", row.samplingNotes ?? "", row.feedback ?? "", row.followUpNotes ?? ""]}
-      addAction={user?.role === "admin" ? <button type="button" aria-label="Add product" aria-haspopup="dialog"
+      addAction={hasAdminAccess(user?.role) ? <button type="button" aria-label="Add product" aria-haspopup="dialog"
         className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline disabled:opacity-50"
         disabled={!items || !hydrated} onClick={() => setAdding(true)}>
         <Plus className="size-4" /> Add
@@ -61,24 +62,24 @@ export function SampleRequestProducts({ sample, onUpdated, backHref }: {
         {row.discussion && <p className="line-clamp-2 text-xs text-ink-soft">
           <strong>Discussed</strong> &middot; {row.discussion}
         </p>}
-        {(user?.role !== "admin" || !(row.discussion || row.samplingNotes || row.feedback || row.followUpNotes || row.followUpOn)) && (
+        {(!hasAdminAccess(user?.role) || !(row.discussion || row.samplingNotes || row.feedback || row.followUpNotes || row.followUpOn)) && (
           <button type="button" aria-haspopup="dialog" aria-label={"Product details for " + row.productName}
           className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-forest hover:underline"
           onClick={() => setSelectedId(row.id)}>
           <MessageSquare className="size-3.5" aria-hidden="true" />
-          {user?.role !== "admin" ? "View details" : "Add details"}
+          {!hasAdminAccess(user?.role) ? "View details" : "Add details"}
           </button>
         )}
       </>}
     </CompanyRecords>
-    {selected && <SampleDescriptionModal key={selected.id} item={selected} editable={user?.role === "admin"}
+    {selected && <SampleDescriptionModal key={selected.id} item={selected} editable={hasAdminAccess(user?.role)}
       close={() => setSelectedId(undefined)} saved={updated => {
         setItems(current => current?.map(row => row.id === updated.id ? updated : row));
         if (updated.id === sample.id) onUpdated(updated);
         setSelectedId(undefined);
         toast({ title: "Product details saved", description: updated.productName });
       }} />}
-    {user?.role === "admin" && hydrated && items && !available.length &&
+    {hasAdminAccess(user?.role) && hydrated && items && !available.length &&
       <p className="mt-2 text-xs text-muted">{catalogueError || "No other catalogue products are available."}</p>}
     {adding && <SampleProductAddModal existing={sample}
       related={rows?.map(row => ({ id: row.id, name: row.productName,

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { Pagination, usePagination } from "@/components/ui/pagination";
 import Link from "next/link";
 import type { QuoteRecord } from "@herbal/types";
@@ -43,7 +44,7 @@ export function QuoteList() {
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const pending = useRef(false);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = hasAdminAccess(user?.role);
   const records = data?.rows ?? [];
   const persistedIds = new Set(records.map(({ id }) => id));
   const local = drafts.filter(({ id }) => !persistedIds.has(id));

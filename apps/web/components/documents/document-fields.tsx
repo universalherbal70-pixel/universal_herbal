@@ -1,13 +1,13 @@
 "use client";
-
+import { ApiOptions } from "@/components/ui/api-options";
 import type { DocumentCategory, DocumentRecordKind } from "@herbal/types";
-import { documentCategories, recordKinds } from "@/lib/documents";
+import { recordKinds } from "@/lib/documents";
 
 export type RecordChoice = { kind: DocumentRecordKind | ""; id: string };
 export type RecordOptions = Record<DocumentRecordKind, { id: string; name: string }[]>;
 
 export function CategoryOptions() {
-  return Object.entries(documentCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>);
+  return <ApiOptions group="documentCategories" />;
 }
 
 export function RecordFields({ value, onChange, records, filter = false, loadingCompanies = false }: {
@@ -24,7 +24,7 @@ export function RecordFields({ value, onChange, records, filter = false, loading
         <span className={filter ? "sr-only" : undefined}>Linked record type</span>
         <select className={selectClass} value={value.kind} onChange={(event) => onChange({ kind: event.target.value as RecordChoice["kind"], id: "" })}>
           <option value="">{filter ? "All record types" : "No linked record"}</option>
-          {Object.entries(recordKinds).filter(([key]) => key !== "lead" || value.kind === "lead").map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+          <ApiOptions group="recordKind" exclude={value.kind === "lead" ? undefined : "lead"} />
         </select>
       </label>
       {value.kind && (

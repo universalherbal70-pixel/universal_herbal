@@ -1,5 +1,7 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
+import { ApiOptions } from "@/components/ui/api-options";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -85,8 +87,8 @@ function validateFile(file: File) {
 export function DataJobPanel({ initialImportResource }: { initialImportResource?: ImportResource }) {
   const { user } = useCrm();
   const fileInput = useRef<HTMLInputElement>(null);
-  const isAdmin = user?.role === "admin";
-  const importResources = IMPORT_RESOURCES.filter((item) => isAdmin || (user?.role === "sales" ? item === "products" : item === "leads"));
+  const isAdmin = hasAdminAccess(user?.role);
+  const importResources = IMPORT_RESOURCES.filter((item) => isAdmin || item === "leads");
   const [requestedImportResource, setImportResource] = useState<ImportResource>(initialImportResource ?? "customers");
   const importResource = importResources.includes(requestedImportResource) ? requestedImportResource : importResources[0];
   const [exportResource, setExportResource] = useState<ExportResource>("customers");
@@ -167,7 +169,7 @@ export function DataJobPanel({ initialImportResource }: { initialImportResource?
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, setError]);
 
   useEffect(() => {
     // Load the initial job history from the API.
@@ -360,8 +362,7 @@ export function DataJobPanel({ initialImportResource }: { initialImportResource?
               className="select"
               aria-label="Export format"
             >
-              <option value="csv">CSV</option>
-              <option value="json">JSON</option>
+              <ApiOptions group="exportFormat" />
             </select>
           </div>
           <button

@@ -1,14 +1,16 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bell, Building2, ChevronLeft, MessageSquarePlus, Plus, Send, StickyNote } from "lucide-react";
+import { ArrowLeft, Bell, Building2, ChevronLeft, Plus } from "lucide-react";
 import { AddRelatedOrder } from "@/components/orders/new-order-modal";
 import { RelatedPayments } from "@/components/accounts/related-payments";
 import { QuickActions, RecordOverview } from "@/components/accounts/record-overview";
 import { DealLineItems } from "@/components/deals/deal-products";
 import { AddRelatedDeal } from "@/components/deals/new-deal-form";
+import { AccountActions } from "@/components/accounts/account-actions";
 import { CompanyRecords } from "@/components/accounts/company-records";
 import { CompanyTickets } from "@/components/accounts/company-tickets";
 import { AllActivities } from "@/components/activity/all-activities";
@@ -26,13 +28,12 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RecordSamples } from "@/components/products/record-samples";
-import { useToast } from "@/components/ui/toast";
 import { CustomerReminderModal } from "@/components/customers/customer-reminder-modal";
 const normalize = (text?: string) => text?.trim().toLowerCase() ?? "";
 
 export function CustomerDetail({ id }: { id: string }) {
-  const { state, hydrated, updateCustomer, user } = useCrm();
-  const isAdmin = user?.role === "admin";
+  const { state, hydrated, user, updateCustomer, reloadWorkspace, error: workspaceError } = useCrm();
+  const isAdmin = hasAdminAccess(user?.role);
   const { team } = state.insights;
   const router = useRouter();
   const [directory, setDirectory] = useState<BusinessAccount[] | null>();
@@ -47,9 +48,6 @@ export function CustomerDetail({ id }: { id: string }) {
     }).catch(() => { if (active) setDirectory(null); });
     return () => { active = false; };
   }, []);
-  const { toast } = useToast();
-  const [note, setNote] = useState("");
-  const [savingNote, setSavingNote] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
 
   const cachedCustomer = state.customers.find((item) => item.id === id);
@@ -102,29 +100,6 @@ export function CustomerDetail({ id }: { id: string }) {
 
   const owner = team.find((member) => member.id === customer.ownerId);
   const ownerName = customer.ownerName ?? owner?.name ?? (customer.ownerId ? "Owner unavailable" : "Unassigned");
-  const noteLines = (customer.notes ?? "").split("\n\n").filter(Boolean);
-
-  const addNote = async () => {
-    if (!isAdmin || !note.trim() || savingNote) return;
-    const stamped = `${note.trim()} · ${new Intl.DateTimeFormat("en-IN", {
-      day: "numeric",
-      month: "short",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date())}`;
-    setSavingNote(true);
-    try {
-      await updateCustomer(customer.id, {
-        notes: customer.notes ? `${customer.notes}\n\n${stamped}` : stamped,
-      });
-      setNote("");
-      toast({ title: "Note saved" });
-    } catch (caught) {
-      toast({ title: "Could not save note", description: caught instanceof Error ? caught.message : undefined, tone: "error" });
-    } finally {
-      setSavingNote(false);
-    }
-  };
 
   if (documents) return (
     <div className="space-y-4">
@@ -149,10 +124,10 @@ export function CustomerDetail({ id }: { id: string }) {
     (!row.details?.linkedContactIds?.length && uniqueContact && normalize(row.company) === companyName && normalize(row.details?.deal?.contactName) === name));
   const email = normalize(customer.email);
   const emails = new Set<string>();
-  if (email && directory && hydrated && !directory.some((row) => normalize(row.email) === email) &&
+  if (email && directory && hydrated && !workspaceError && !directory.some((row) => normalize(row.email) === email) &&
     !state.customers.some((row) => row.id !== id && normalize(row.email) === email)) emails.add(email);
   const scope = {
-    activityTabs, contact: customer, deals, emails, records: new Set([`contact:${id}`, ...(customer.contactDetails?.convertedLeadIds ?? []).map((leadId) => `lead:${leadId}`), ...deals.map((deal) => deal.id)]),
+    activityTabs, contact: customer, relationshipNotes: customer.notes, deals, emails, records: new Set([`contact:${id}`, ...(customer.contactDetails?.convertedLeadIds ?? []).map((leadId) => `lead:${leadId}`), ...deals.map((deal) => deal.id)]),
     quickKind, closeQuickAction: () => setQuickKind(undefined),
   };
   const address = customer.address;
@@ -170,6 +145,16 @@ export function CustomerDetail({ id }: { id: string }) {
     ["Lifetime value", currency(customer.lifetimeValue)],
   ] as const;
 
+  const companyActions = (company: BusinessAccount) => (
+    <AccountActions compact account={company}
+      onUpdated={saved => setDirectory(rows => rows?.map(row => row.id === saved.id ? saved : row) ?? rows)}
+      onUnlink={() => updateCustomer(id, { unlinkCompanyId: company.id })}
+      onDeleted={() => {
+        setDirectory(rows => rows?.filter(row => row.id !== company.id) ?? rows);
+        void reloadWorkspace();
+      }} />
+  );
+
   const relatedRecords = (
     <>
       <CompanyRecords kind="companies" rows={linked} fields={(row) => [row.name, row.website, row.email, row.phone]}
@@ -181,9 +166,12 @@ export function CustomerDetail({ id }: { id: string }) {
           </button>
         ) : null}>
         {(company) => <>
+          <div className="flex flex-wrap items-start justify-between gap-2">
           <Link className="flex items-start gap-2 font-semibold text-forest hover:underline" href={`/accounts/${encodeURIComponent(company.id)}`}>
             <Building2 className="size-4 shrink-0" />{company.name}
           </Link>
+          {companyActions(company)}
+          </div>
           {company.website && <p>{company.website}</p>}
           {company.email && <a className="block hover:underline" href={`mailto:${company.email}`}>{company.email}</a>}
           {company.phone && <a className="block hover:underline" href={`tel:${company.phone}`}>{company.phone}</a>}
@@ -191,7 +179,7 @@ export function CustomerDetail({ id }: { id: string }) {
         </>}
       </CompanyRecords>
       {linked.length > 0 && unresolved && <p className="text-sm text-muted">{unresolved}</p>}
-      {addingCompany && <DealRecordDrawer kind="company" customerId={id} directory={directory} linked={linkedIds}
+      {addingCompany && <DealRecordDrawer kind="company" customerId={id} directory={directory} linked={linkedIds} companyActions={companyActions}
         onCompany={row => setDirectory(previous => [row, ...(previous ?? []).filter(item => item.id !== row.id)])}
         close={() => setAddingCompany(false)} />}
       <CompanyRecords kind="deals" rows={deals}
@@ -219,7 +207,7 @@ export function CustomerDetail({ id }: { id: string }) {
   return (
     <RecordOverview contact onDocuments={() => setDocuments(true)} timeline={<AllActivities company={scope} />} relatedRecords={relatedRecords}>
       <section className="card">
-        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-1 rounded-t-[15px] border-b border-line bg-mint px-3 py-2">
           <Link className="inline-flex items-center gap-1 text-sm font-semibold text-forest" href="/customers">
             <ChevronLeft className="size-4" /> Contacts
           </Link>
@@ -228,7 +216,7 @@ export function CustomerDetail({ id }: { id: string }) {
         <div className="flex items-start gap-3 p-4">
           <Avatar initials={customer.initials} name={customer.name} size="sm" />
           <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-            <h1 className="text-lg font-bold leading-tight text-ink">{customer.name}</h1>
+            <h1 className="text-lg font-bold leading-tight text-forest">{customer.name}</h1>
             {customer.contactDetails?.title && <p className="text-sm">{customer.contactDetails.title}</p>}
             <StatusBadge kind="customer" value={customer.status} />
           </div>
@@ -256,43 +244,7 @@ export function CustomerDetail({ id }: { id: string }) {
         {reminderOpen && <CustomerReminderModal customerId={id} customerName={customer.name} onClose={() => setReminderOpen(false)} />}
       </details>
       {customer.contactDetails && <AdditionalContactDetails details={customer.contactDetails} />}
-      <section className="card p-5 [overflow-wrap:anywhere]">
-        <div className="flex items-center gap-2">
-          <StickyNote className="size-4 text-emerald" />
-          <h2 className="section-title">Relationship notes</h2>
-        </div>
-        <div className="mt-4 space-y-2.5">
-          {noteLines.length === 0 ? (
-            <EmptyState
-              title="A blank page, for now"
-              description="No notes have been recorded for this customer."
-            />
-          ) : (
-            noteLines.map((line, index) => (
-              <div key={`${line}-${index}`} className="rounded-xl border border-line/60 bg-paper/35 p-3">
-                <p className="text-[12px] leading-relaxed text-ink-soft">{line}</p>
-              </div>
-            ))
-          )}
-        </div>
-        {isAdmin ? <div className="mt-4 rounded-2xl border border-line bg-paper/30 p-3">
-          <label htmlFor="note" className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
-            <MessageSquarePlus className="size-3.5" /> Add a note
-          </label>
-          <textarea
-            id="note"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            className="textarea bg-surface"
-            placeholder="Add context for the next conversation…"
-          />
-          <div className="mt-2 flex justify-end">
-            <button type="button" onClick={() => void addNote()} disabled={savingNote || !note.trim()} className="btn-primary text-[11.5px]">
-              <Send className="size-3" /> {savingNote ? "Saving…" : "Save note"}
-            </button>
-          </div>
-        </div> : null}
-      </section>
+
     </RecordOverview>
   );
 }
@@ -311,16 +263,16 @@ function AdditionalContactDetails({ details }: { details: NonNullable<Customer["
 
   if (!fields.length) return null;
   return (
-    <section className="card p-5">
-      <h3 className="section-title">Additional contact details</h3>
-      <dl className="mt-3 space-y-2 text-sm">
+    <details className="card p-5">
+      <summary className="cursor-pointer font-semibold">Additional contact details</summary>
+      <dl className="mt-2 divide-y divide-line">
         {fields.map(([label, value]) => (
-          <div key={label} className="grid grid-cols-2 gap-2">
-            <dt className="text-muted">{label}</dt>
-            <dd className="break-words text-ink-soft">{value}</dd>
+          <div key={label} className="py-2.5">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="mt-1 break-words text-sm font-medium text-ink">{value}</dd>
           </div>
         ))}
       </dl>
-    </section>
+    </details>
   );
 }

@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { Sidebar, type SidebarPanel } from "./sidebar";
 import { Topbar } from "./topbar";
 import { MobileNav } from "./mobile-nav";
+import { OptionsProvider } from "@/components/ui/api-options";
 import { CommandPalette } from "./command-palette";
 
 function PageTransition({ children, pathname }: { children: ReactNode; pathname: string }) {
@@ -66,7 +67,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Suspense>
         <main className="app-main w-full flex-1">
           <Suspense fallback={<p role="status" className="text-sm text-muted">Loading workspace…</p>}>
-            <PageTransition pathname={pathname}>{children}</PageTransition>
+            <OptionsProvider>
+              <PageTransition pathname={pathname}>{children}</PageTransition>
+            </OptionsProvider>
           </Suspense>
         </main>
       </div>

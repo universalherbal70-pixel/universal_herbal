@@ -67,7 +67,7 @@ export class LeadsService {
     const stock = await this.resolveRequestedStock(tx, details);
     if (!stock) return;
     const recipients = await tx.user.findMany({
-      where: { role: "admin", notificationPreferences: { none: { inApp: false } } },
+      where: { role: { in: ["admin", "sales"] }, notificationPreferences: { none: { inApp: false } } },
       select: { id: true },
     });
     if (!recipients.length) return;
@@ -98,6 +98,7 @@ export class LeadsService {
             OR: [
               { name: { contains: query.search, mode: "insensitive" as const } },
               { company: { contains: query.search, mode: "insensitive" as const } },
+              { phone: { contains: query.search } },
               { email: { contains: query.search, mode: "insensitive" as const } },
               { city: { contains: query.search, mode: "insensitive" as const } },
             ],

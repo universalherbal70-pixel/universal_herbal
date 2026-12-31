@@ -49,7 +49,9 @@ export interface AddLeadInput {
 }
 
 export interface AddOrderInput {
-  quoteId: string;
+  quoteId?: string;
+  name?: string;
+  companyId?: string;
   customerId: string;
   items: Array<{ productId: string; quantity: number }>;
   status: OrderStatus;

@@ -270,7 +270,12 @@ async function test() {
     const convert = p + "/samples/" + sample.id + "/convert";
     await call(convert, { value: 500 }, "POST", 400);
     await call(sampleRoute + "/approve", {}, "PATCH");
-    for (const trialStatus of ["Dispatched", "Testing in progress", "Trial complete"])
+    const progress = sampleRoute + "/progress";
+    await call(progress, { trialStatus: "Dispatched" }, "PATCH", 409);
+    await call(progress, { trialStatus: "Packed" }, "PATCH");
+    await call(progress, { trialStatus: "Dispatched" }, "PATCH", 400);
+    await call(progress, { trialStatus: "Dispatched", courierPartner: "Test courier" }, "PATCH");
+    for (const trialStatus of ["Delivered", "Testing in progress", "Trial complete"])
       await call(sampleRoute + "/progress", { trialStatus }, "PATCH");
     await call(
       sampleRoute,

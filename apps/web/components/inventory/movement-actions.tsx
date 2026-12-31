@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
@@ -19,7 +20,7 @@ export function canEditMovement(item: InventoryMovement) {
 export function MovementActions({ item, onChanged }: { item: InventoryMovement; onChanged?: () => void }) {
   const { state, user } = useCrm();
   const [action, setAction] = useState<MovementAction>();
-  if (user?.role !== "admin") return null;
+  if (!hasAdminAccess(user?.role)) return null;
   if (item.type === "out") {
     const order = state.orders.find(({ number }) => number === item.reference);
     return order ? <AdminOrderActions order={order} compact onDeleted={onChanged} /> : <span className="text-xs text-muted">Order unavailable</span>;

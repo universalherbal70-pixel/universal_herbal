@@ -10,7 +10,7 @@ type PipelineItem = { id: string; stage: string; value?: number };
 type PipelineStage<Stage extends string> = { id: Stage; label: string; accent: string };
 
 export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
-  label, itemLabel, addLabel, stages, items, onMove, canMove, addAction, emptyText, renderCard, showValue = true,
+  label, itemLabel, addLabel, stages, items, onMove, canMove, canDrop, addAction, emptyText, renderCard, showValue = true,
 }: {
   label: string;
   itemLabel: string;
@@ -19,6 +19,7 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
   items: Item[];
   onMove: (item: Item, stage: Stage) => void;
   canMove: (item: Item) => boolean;
+  canDrop?: (item: Item, stage: Stage) => boolean;
   addAction?: (stage: Stage) => (() => void) | undefined;
   emptyText?: string;
   showValue?: boolean;
@@ -48,7 +49,7 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
               aria-label={stage.label}
               onDragOver={(event) => {
                 const item = active.current;
-                if (!item || item.stage === stage.id || !canMove(item)) return;
+                if (!item || item.stage === stage.id || !canMove(item) || (canDrop && !canDrop(item, stage.id))) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "move";
                 setDestination(stage.id);
@@ -59,7 +60,7 @@ export function PipelineBoard<Item extends PipelineItem, Stage extends string>({
               }}
               onDrop={(event) => {
                 const item = active.current;
-                if (!item || item.stage === stage.id || !canMove(item)) return;
+                if (!item || item.stage === stage.id || !canMove(item) || (canDrop && !canDrop(item, stage.id))) return;
                 event.preventDefault();
                 finishDrag();
                 onMove(item, stage.id);

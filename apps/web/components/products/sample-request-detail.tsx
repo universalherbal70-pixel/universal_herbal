@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAdminAccess } from "@herbal/types";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,6 +25,8 @@ const nextActions = {
   "Awaiting dispatch": "Confirm material packed",
   Packed: "Assign courier",
   Dispatched: "Mark Delivered",
+  Delivered: "Start trial",
+  "Testing in progress": "Complete trial",
 } as const;
 
 export function SampleRequestDetail({ id, backHref }: { id: string; backHref: string }) {
@@ -91,7 +94,7 @@ export function SampleRequestDetail({ id, backHref }: { id: string; backHref: st
   const nextStatus = sampleTrialStatuses[currentStep + 1];
   const nextLabel = nextStatus ? nextActions[status as keyof typeof nextActions] : undefined;
   const workflow = sampleWorkflow(request);
-  const canAdvance = user?.role === "admin";
+  const canAdvance = hasAdminAccess(user?.role);
 
   const card = "card [overflow-wrap:anywhere]";
   const fields = (items: [string, string | null][]) => <dl className="grid gap-4 text-sm">
