@@ -47,7 +47,15 @@
 }
 .app-main {
   width: 100%;
-  padding: 20px 16px 7rem;
+  padding: 20px 16px calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+.app-mobile-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media screen and (max-width: 63.999rem) {
+  html:has(.app-mobile-nav) {
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 .app-desktop-only {
   display: none;

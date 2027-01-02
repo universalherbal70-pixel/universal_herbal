@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { useHasHydrated } from "@/lib/use-has-hydrated";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { Sidebar, type SidebarPanel } from "./sidebar";
@@ -11,11 +12,12 @@ import { CommandPalette } from "./command-palette";
 
 function PageTransition({ children, pathname }: { children: ReactNode; pathname: string }) {
   const reduced = useReducedMotion();
+  const hydrated = useHasHydrated();
 
   return (
     <motion.div
       key={pathname}
-      initial={reduced ? false : { opacity: 0, y: 10 }}
+      initial={!hydrated || reduced ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
     >

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The floating development badge covers the mobile Home tab.
+  devIndicators: false,
   transpilePackages: [
     "@herbal/config",
     "@herbal/shared",

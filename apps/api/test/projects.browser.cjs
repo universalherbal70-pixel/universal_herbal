@@ -155,6 +155,7 @@ module.exports = async ({ base, token, other, call, dealId, contactId }) => {
     await contacts.getByRole("checkbox", { name: /Newest Contact/ }).waitFor();
     if (await contacts.getByRole("button", { name: /^(Edit|Delete) / }).count()) throw Error("Contact actions visible in picker");
     await contacts.getByRole("button", { name: "Done" }).click();
+    console.log("Diagnostic", (await call("accounts/"+companyId)).name, await page.locator("section[aria-label^=Associated]").first().innerText(),await page.locator("button[aria-label^=Edit]").evaluateAll(els=>els.map(e=>e.ariaLabel)));
     await page.getByRole("button", { name: "Edit Newest Contact" }).click();
     const editor = page.getByRole("dialog", { name: "Edit Contact" });
     await editor.locator('input[name="name"]').fill("Renamed Contact");

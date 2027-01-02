@@ -30,7 +30,7 @@ await ctx.route('**/*',async route=>{
  await route.fulfill({status:res.status,contentType:res.headers.get('content-type')||'application/json',body:Buffer.from(await res.arrayBuffer())});
  }catch{await route.abort().catch(()=>{})}
 });
-if(process.env.CHECKS)await require("./checks.cjs")(ctx,origin,ids,out,()=>{auth=other});
+if(process.env.CHECKS)await require(process.env.CHECKS==="footer"?"./footer.cjs":"./checks.cjs")(ctx,origin,ids,out,()=>{auth=other});
 while(queue.length){
  const r=queue.shift(),name=fileName(r),url=origin+r.replace('[id]',ids[r.split("/[id]")[0].slice(1)]);
  const page=await ctx.newPage();errors=[];

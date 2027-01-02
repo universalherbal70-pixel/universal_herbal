@@ -2,7 +2,7 @@
 
 import { hasAdminAccess } from "@herbal/types";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
+import { useHasHydrated } from "@/lib/use-has-hydrated";
 import { motion } from "motion/react";
 import {
   ArrowRight,
@@ -54,7 +54,7 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
-  const adminSignIn = false;
+  const ready = useHasHydrated();
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -236,6 +236,7 @@ function LoginForm() {
             </motion.div>
 
             <motion.form
+              aria-busy={!ready || loading}
               onSubmit={submit}
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
@@ -270,6 +271,7 @@ function LoginForm() {
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted/70" />
                   <input
+                    disabled={!ready}
                     id="email"
                     type="email"
                     autoComplete="email"
@@ -289,6 +291,7 @@ function LoginForm() {
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted/70" />
                   <input
+                    disabled={!ready}
                     id="password"
                     type={showPassword ? "text" : "password"}
                     autoComplete={isSignup ? "new-password" : "current-password"}
@@ -359,7 +362,7 @@ function LoginForm() {
               )}
 
               {error ? (
-                <motion.p
+                <motion.p role="alert"
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="rounded-xl border border-clay/15 bg-clay/8 px-3 py-2 text-[11.5px] font-medium text-clay"
@@ -368,8 +371,8 @@ function LoginForm() {
                 </motion.p>
               ) : null}
 
-              <button type="submit" disabled={loading} className="btn-primary h-11 w-full text-[13.5px]">
-                {loading ? (
+              <button type="submit" disabled={!ready || loading} className="btn-primary h-11 w-full text-[13.5px]">
+                {!ready ? "Loading sign-in…" : loading ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
                     {isSignup ? "Sending your request…" : "Opening workspace…"}
